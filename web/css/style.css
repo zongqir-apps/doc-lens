@@ -6069,7 +6069,8 @@ body.is-resizing-toc .toc-sidebar {
   gap: 8px;
 }
 
-.theme-opt-btn {
+.theme-opt-btn,
+.lang-opt-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6085,12 +6086,14 @@ body.is-resizing-toc .toc-sidebar {
   transition: all var(--transition-fast);
 }
 
-.theme-opt-btn:hover {
+.theme-opt-btn:hover,
+.lang-opt-btn:hover {
   background: var(--bg-surface-hover);
   border-color: var(--border-strong);
 }
 
-.theme-opt-btn.active {
+.theme-opt-btn.active,
+.lang-opt-btn.active {
   border-color: var(--accent-color);
   background: var(--accent-subtle);
   color: var(--accent-color);

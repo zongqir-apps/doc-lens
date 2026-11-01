@@ -17,7 +17,7 @@
   <!-- 顶部导航栏 (Ultra Modern Glassmorphism Header) -->
   <header class="header">
     <div class="header-left">
-      <button class="btn btn-icon-only menu-toggle-btn" id="menuBtn" aria-label="切换目录树" title="切换目录树 (Alt+B)">
+      <button class="btn btn-icon-only menu-toggle-btn" id="menuBtn" aria-label="切换目录树" title="切换目录树 (Alt+B)" data-i18n-aria="header.toggleSidebar" data-i18n-title="header.toggleSidebar">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
       </button>
       <a href="/" class="brand-title">
@@ -25,7 +25,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" fill="rgba(255,255,255,0.2)"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" fill="rgba(255,255,255,0.36)"></path></svg>
         </div>
         <span class="brand-name">DocLens</span>
-        <span class="shared-reader-badge" id="sharedBadge" style="display:none;">分享</span>
+        <span class="shared-reader-badge" id="sharedBadge" style="display:none;" data-i18n="header.sharedBadge">分享</span>
       </a>
     </div>
 
@@ -33,96 +33,107 @@
       <nav class="header-breadcrumbs" id="headerBreadcrumbs" aria-label="文档层级面包屑">
         <span class="breadcrumb-item breadcrumb-home">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-          <span>知识库</span>
+          <span data-i18n="header.repoBreadcrumb">知识库</span>
         </span>
       </nav>
     </div>
 
     <div class="header-right">
-      <div class="quick-search-trigger" id="quickSearchBtn" title="快速聚焦搜索 (Ctrl+K)">
+      <div class="quick-search-trigger" id="quickSearchBtn" title="快速聚焦搜索 (Ctrl+K)" data-i18n-title="header.searchPlaceholder">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <span class="quick-search-text">搜索文件</span>
+        <span class="quick-search-text" data-i18n="header.searchPlaceholder">搜索文件</span>
         <kbd class="kbd-badge">⌘K</kbd>
       </div>
 
-      <!-- 统一外观偏好 (主题 + 字体 + 字号) -->
+      <!-- 统一外观偏好 (主题 + 字体 + 字号 + 界面语言) -->
       <!-- 兼容旧脚本的隐形 dummy 按钮，防止旧版缓存脚本抛出 TypeError -->
       <button id="themeBtn" style="display:none;" aria-hidden="true" tabindex="-1"></button>
 
       <div class="font-dropdown-container">
-        <button class="btn btn-icon-only font-toggle-btn" id="fontSettingBtn" aria-label="主题与阅读排版" title="外观与排版设置">
+        <button class="btn btn-icon-only font-toggle-btn" id="fontSettingBtn" aria-label="主题与阅读排版" title="外观与排版设置" data-i18n-aria="header.appearanceTitle" data-i18n-title="header.appearanceTitle">
           <span id="themeIcon" style="display:inline-flex;align-items:center;justify-content:center;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
           </span>
         </button>
         <div class="font-settings-popover" id="fontPopover" style="display:none;">
           <div class="popover-header">
-            <span>主题与排版偏好</span>
+            <span data-i18n="header.appearanceHeading">主题与排版偏好</span>
           </div>
 
           <!-- 外观主题选择 -->
-          <div class="popover-label">外观主题</div>
+          <div class="popover-label" data-i18n="header.themeLabel">外观主题</div>
           <div class="theme-option-grid">
             <button type="button" class="theme-opt-btn" data-theme="light">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-              <span>浅色</span>
+              <span data-i18n="header.themeLight">浅色</span>
             </button>
             <button type="button" class="theme-opt-btn" data-theme="dark">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-              <span>深色</span>
+              <span data-i18n="header.themeDark">深色</span>
             </button>
           </div>
 
-          <div class="popover-label">正文字体风格</div>
+          <!-- 界面语言选择 (i18n) -->
+          <div class="popover-label" data-i18n="header.languageLabel">界面语言</div>
+          <div class="theme-option-grid">
+            <button type="button" class="lang-opt-btn" data-lang="zh-CN">
+              <span>🇨🇳 简体中文</span>
+            </button>
+            <button type="button" class="lang-opt-btn" data-lang="en-US">
+              <span>🇺🇸 English</span>
+            </button>
+          </div>
+
+          <div class="popover-label" data-i18n="header.fontLabel">正文字体风格</div>
           <div class="font-option-grid">
             <button type="button" class="font-opt-btn active" data-font="system">
-              <span class="font-opt-name">系统原生</span>
-              <span class="font-opt-desc">苹方 / 微软雅黑</span>
+              <span class="font-opt-name" data-i18n="header.fontSystem">系统原生</span>
+              <span class="font-opt-desc" data-i18n="header.fontSystemDesc">苹方 / 微软雅黑</span>
             </button>
             <button type="button" class="font-opt-btn" data-font="puhuiti">
-              <span class="font-opt-name font-name-puhuiti">阿里普惠</span>
-              <span class="font-opt-desc">挺拔清爽 / 现代工业</span>
+              <span class="font-opt-name font-name-puhuiti" data-i18n="header.fontPuhuiti">阿里普惠</span>
+              <span class="font-opt-desc" data-i18n="header.fontPuhuitiDesc">挺拔清爽 / 现代工业</span>
             </button>
             <button type="button" class="font-opt-btn" data-font="wenkai">
-              <span class="font-opt-name font-name-wenkai">霞鹜文楷</span>
-              <span class="font-opt-desc">沉浸书卷 / 屏幕优化</span>
+              <span class="font-opt-name font-name-wenkai" data-i18n="header.fontWenkai">霞鹜文楷</span>
+              <span class="font-opt-desc" data-i18n="header.fontWenkaiDesc">沉浸书卷 / 屏幕优化</span>
             </button>
             <button type="button" class="font-opt-btn" data-font="serif">
-              <span class="font-opt-name font-name-serif">思源宋体</span>
-              <span class="font-opt-desc">严肃典雅 / 研报出版</span>
+              <span class="font-opt-name font-name-serif" data-i18n="header.fontSerif">思源宋体</span>
+              <span class="font-opt-desc" data-i18n="header.fontSerifDesc">严肃典雅 / 研报出版</span>
             </button>
           </div>
 
-          <div class="popover-label">阅读字号微调</div>
+          <div class="popover-label" data-i18n="header.fontSizeLabel">阅读字号微调</div>
           <div class="font-size-stepper">
-            <button type="button" class="stepper-btn" id="fontSmallerBtn" title="缩小字号">A-</button>
+            <button type="button" class="stepper-btn" id="fontSmallerBtn" title="缩小字号" data-i18n-title="header.fontSizeSmaller">A-</button>
             <span class="stepper-val" id="fontSizeLabel">15.5px</span>
-            <button type="button" class="stepper-btn" id="fontBiggerBtn" title="放大字号">A+</button>
+            <button type="button" class="stepper-btn" id="fontBiggerBtn" title="放大字号" data-i18n-title="header.fontSizeBigger">A+</button>
           </div>
         </div>
       </div>
 
-      <button class="btn btn-ai-write" id="aiDraftBtn" style="display:none;" title="发起 AI 创作或研报任务">
+      <button class="btn btn-ai-write" id="aiDraftBtn" style="display:none;" title="发起 AI 创作或研报任务" data-i18n-title="header.aiDraftBtnTitle">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-        <span class="btn-text">AI 创作</span>
+        <span class="btn-text" data-i18n="header.aiDraftBtn">AI 创作</span>
       </button>
 
-      <button class="btn btn-primary btn-task-center" id="aiTaskBtn" style="display:none;" title="查看后台持续运行的 AI 任务">
+      <button class="btn btn-primary btn-task-center" id="aiTaskBtn" style="display:none;" title="查看后台持续运行的 AI 任务" data-i18n-title="header.taskCenterBtnTitle">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-        <span class="btn-text">任务控制台</span>
+        <span class="btn-text" data-i18n="header.taskCenterBtn">任务控制台</span>
       </button>
 
-      <button class="btn btn-listen-queue" id="listenQueueBtn" title="打开稍后听队列">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg><span class="btn-text">稍后听</span><span class="listen-count-badge" id="listenQueueCount" style="display:none;">0</span>
+      <button class="btn btn-listen-queue" id="listenQueueBtn" title="打开稍后听队列" data-i18n-title="header.listenQueueBtnTitle">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg><span class="btn-text" data-i18n="header.listenQueueBtn">稍后听</span><span class="listen-count-badge" id="listenQueueCount" style="display:none;">0</span>
       </button>
 
-      <button class="btn btn-shares-hub" id="sharesHubBtn" title="统一管理所有对外公开分享链接">
+      <button class="btn btn-shares-hub" id="sharesHubBtn" title="统一管理所有对外公开分享链接" data-i18n-title="header.sharesHubBtnTitle">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
-        <span class="btn-text">公开链接</span>
+        <span class="btn-text" data-i18n="header.sharesHubBtn">公开链接</span>
         <span class="shares-count-badge" id="sharesCountBadge" style="display:none;">0</span>
       </button>
 
-      <a href="/" class="btn btn-sm btn-outline shared-home-btn" id="sharedHomeBtn" style="display:none;" title="访问 DocLens 知识库首页">主知识库</a>
+      <a href="/" class="btn btn-sm btn-outline shared-home-btn" id="sharedHomeBtn" style="display:none;" title="访问 DocLens 知识库首页" data-i18n-title="header.sharedHomeBtnTitle" data-i18n="header.sharedHomeBtn">主知识库</a>
     </div>
   </header>
 
