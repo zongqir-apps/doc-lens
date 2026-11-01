@@ -150,21 +150,21 @@
       <div class="sidebar-header">
         <!-- 现代化知识库工作区切换器 (动态自定义下拉框，省去独立旧式下拉行) -->
         <div class="repo-dropdown-container" id="repoDropdownContainer">
-          <button type="button" class="repo-switcher-btn" id="repoSwitcherBtn" aria-haspopup="true" aria-expanded="false" title="切换挂载知识库">
+          <button type="button" class="repo-switcher-btn" id="repoSwitcherBtn" aria-haspopup="true" aria-expanded="false" title="切换挂载知识库" data-i18n-title="sidebar.switchRepo">
             <span class="repo-switcher-icon">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
             </span>
-            <span class="repo-switcher-title" id="currentRepoName">知识库目录</span>
+            <span class="repo-switcher-title" id="currentRepoName" data-i18n="sidebar.repoIndex">知识库目录</span>
             <svg class="repo-switcher-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </button>
           <div class="sidebar-header-actions">
-            <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="收起目录树 (Alt+B)" aria-label="收起目录树">
+            <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="收起目录树 (Alt+B)" aria-label="收起目录树" data-i18n-title="sidebar.collapseTree" data-i18n-aria="sidebar.collapseTree">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="11 17 6 12 11 7"></polyline>
                 <polyline points="18 17 13 12 18 7"></polyline>
               </svg>
             </button>
-            <button class="btn btn-icon-only close-sidebar-btn" id="closeSidebarBtn" title="关闭目录">✕</button>
+            <button class="btn btn-icon-only close-sidebar-btn" id="closeSidebarBtn" title="关闭目录" data-i18n-title="sidebar.closeSidebar">✕</button>
           </div>
 
           <!-- 保持兼容性的隐藏 select 元素 -->
@@ -172,7 +172,7 @@
 
           <!-- 自定义浮层下拉菜单 (非系统原生，高质感悬浮卡片) -->
           <div class="repo-dropdown-menu" id="repoDropdownMenu" style="display:none;">
-            <div class="repo-menu-header">切换知识库空间</div>
+            <div class="repo-menu-header" data-i18n="sidebar.switchRepoSpace">切换知识库空间</div>
             <div class="repo-menu-list" id="repoMenuList"></div>
           </div>
         </div>
@@ -180,25 +180,25 @@
         <div class="search-box">
           <div class="search-wrapper">
             <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            <input type="text" class="search-input" id="searchInput" placeholder="过滤当前目录树..." autocomplete="off" spellcheck="false">
-            <button class="clear-search-btn" id="clearSearchBtn" title="清空搜索" style="display:none;">✕</button>
+            <input type="text" class="search-input" id="searchInput" placeholder="过滤当前目录树..." autocomplete="off" spellcheck="false" data-i18n-placeholder="sidebar.filterPlaceholder">
+            <button class="clear-search-btn" id="clearSearchBtn" title="清空搜索" style="display:none;" data-i18n-title="sidebar.clearSearch">✕</button>
           </div>
         </div>
 
         <!-- 侧边栏高质感分段导航条 (Segmented Nav Tabs) -->
         <nav class="sidebar-nav-tabs" id="sidebarNavTabs" aria-label="侧边栏模块切换">
-          <button class="nav-tab-item active" data-tab="tree" id="tabTreeBtn" type="button" aria-selected="true" title="知识库文件目录">
+          <button class="nav-tab-item active" data-tab="tree" id="tabTreeBtn" type="button" aria-selected="true" title="知识库文件目录" data-i18n-title="sidebar.tabTreeTitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-            <span>目录树</span>
+            <span data-i18n="sidebar.tabTree">目录树</span>
           </button>
-          <button class="nav-tab-item" data-tab="favorites" id="tabFavBtn" type="button" aria-selected="false" title="已收藏的文档与书签">
+          <button class="nav-tab-item" data-tab="favorites" id="tabFavBtn" type="button" aria-selected="false" title="已收藏的文档与书签" data-i18n-title="sidebar.tabFavTitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-            <span>收藏</span>
+            <span data-i18n="sidebar.tabFav">收藏</span>
             <span class="tab-badge" id="tabFavBadge" style="display:none;">0</span>
           </button>
-          <button class="nav-tab-item" data-tab="recent" id="tabRecentBtn" type="button" aria-selected="false" title="最近阅读记录与研报">
+          <button class="nav-tab-item" data-tab="recent" id="tabRecentBtn" type="button" aria-selected="false" title="最近阅读记录与研报" data-i18n-title="sidebar.tabRecentTitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-            <span>最近</span>
+            <span data-i18n="sidebar.tabRecent">最近</span>
           </button>
         </nav>
       </div>
@@ -209,7 +209,7 @@
           <div class="sidebar-section-header" id="headerFavorites">
             <div class="section-title">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="#f59e0b" stroke="#f59e0b" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-              <span>我的收藏与书签</span>
+              <span data-i18n="sidebar.sectionFavorites">我的收藏与书签</span>
             </div>
             <div class="section-actions">
               <span class="tree-badge" id="favoritesCountBadge">0 项</span>
@@ -219,7 +219,7 @@
             </div>
           </div>
           <div class="sidebar-section-body" id="favoritesList">
-            <div class="section-empty-hint">暂无收藏与书签，可收藏单篇文档或给目录打书签</div>
+            <div class="section-empty-hint" data-i18n="sidebar.emptyFavorites">暂无收藏与书签，可收藏单篇文档或给目录打书签</div>
           </div>
         </div>
 
@@ -228,16 +228,16 @@
           <div class="sidebar-section-header" id="headerFileTree">
             <div class="section-title">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-              <span>知识库目录</span>
+              <span data-i18n="sidebar.sectionFileTree">知识库目录</span>
             </div>
             <div class="section-actions">
-              <button class="tree-action-icon-btn" id="filterFavBtn" aria-label="仅看收藏" title="过滤：仅看已收藏文档">
+              <button class="tree-action-icon-btn" id="filterFavBtn" aria-label="仅看收藏" title="过滤：仅看已收藏文档" data-i18n-aria="sidebar.filterFavTitle" data-i18n-title="sidebar.filterFavTitle">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
               </button>
-              <button class="tree-action-icon-btn" id="collapseAllBtn" aria-label="全部折叠" title="折叠所有目录">
+              <button class="tree-action-icon-btn" id="collapseAllBtn" aria-label="全部折叠" title="折叠所有目录" data-i18n-aria="sidebar.collapseAllTitle" data-i18n-title="sidebar.collapseAllTitle">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
               </button>
-              <button class="tree-action-icon-btn" id="refreshTreeBtn" aria-label="强制刷新索引" title="强制刷新索引">
+              <button class="tree-action-icon-btn" id="refreshTreeBtn" aria-label="强制刷新索引" title="强制刷新索引" data-i18n-aria="sidebar.refreshTreeTitle" data-i18n-title="sidebar.refreshTreeTitle">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
               </button>
               <span class="section-toggle-chevron" aria-label="切换面板展开">
@@ -255,10 +255,10 @@
           <div class="sidebar-section-header" id="headerRecentReads">
             <div class="section-title">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-              <span>最近浏览过的文章</span>
+              <span data-i18n="sidebar.sectionRecentReads">最近浏览过的文章</span>
             </div>
             <div class="section-actions">
-              <button class="tree-action-icon-btn" id="clearRecentReadsBtn" aria-label="清空当前仓库浏览记录" title="清空浏览记录">
+              <button class="tree-action-icon-btn" id="clearRecentReadsBtn" aria-label="清空当前仓库浏览记录" title="清空浏览记录" data-i18n-aria="sidebar.clearRecentReadsTitle" data-i18n-title="sidebar.clearRecentReadsTitle">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
               </button>
               <span class="section-toggle-chevron" aria-label="切换面板展开">
@@ -267,7 +267,7 @@
             </div>
           </div>
           <div class="sidebar-section-body" id="recentReadsList">
-            <div class="section-empty-hint">暂无最近阅读记录</div>
+            <div class="section-empty-hint" data-i18n="sidebar.emptyRecentReads">暂无最近阅读记录</div>
           </div>
         </div>
 
@@ -276,10 +276,10 @@
           <div class="sidebar-section-header" id="headerRecentCreated">
             <div class="section-title">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-              <span>最新生成 / 变更研报</span>
+              <span data-i18n="sidebar.sectionRecentCreated">最新生成 / 变更研报</span>
             </div>
             <div class="section-actions">
-              <button class="tree-action-icon-btn" id="refreshRecentCreatedBtn" aria-label="刷新最新研报" title="刷新最新研报">
+              <button class="tree-action-icon-btn" id="refreshRecentCreatedBtn" aria-label="刷新最新研报" title="刷新最新研报" data-i18n-aria="sidebar.refreshRecentCreatedTitle" data-i18n-title="sidebar.refreshRecentCreatedTitle">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
               </button>
               <span class="section-toggle-chevron" aria-label="切换面板展开">
@@ -288,19 +288,19 @@
             </div>
           </div>
           <div class="sidebar-section-body" id="recentCreatedList">
-            <div class="section-empty-hint">正在读取最新文章...</div>
+            <div class="section-empty-hint" data-i18n="sidebar.readingRecentDocs">正在读取最新文章...</div>
           </div>
         </div>
       </div>
     </aside>
 
     <!-- 电脑端左侧目录树收起后的悬浮唤起按钮 (Desktop Sidebar Expand Button) -->
-    <button type="button" class="desktop-sidebar-float-btn" id="desktopSidebarFloatBtn" title="展开目录树 (Alt+B)" aria-label="展开目录树">
+    <button type="button" class="desktop-sidebar-float-btn" id="desktopSidebarFloatBtn" title="展开目录树 (Alt+B)" aria-label="展开目录树" data-i18n-title="sidebar.expandTree" data-i18n-aria="sidebar.expandTree">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <polyline points="13 17 18 12 13 7"></polyline>
         <polyline points="6 17 11 12 6 7"></polyline>
       </svg>
-      <span>目录树</span>
+      <span data-i18n="sidebar.tabTree">目录树</span>
     </button>
 
     <!-- 中间正文阅读区 -->
@@ -320,8 +320,8 @@
           <!-- 默认沉浸式仪表盘卡片 -->
           <div class="welcome-card" id="welcomeDashboard">
             <div class="welcome-badge">DocLens Central</div>
-            <h1 class="welcome-title">现代化知识库与代码投影</h1>
-            <p class="welcome-desc">
+            <h1 class="welcome-title" data-i18n="article.welcomeTitle">现代化知识库与代码投影</h1>
+            <p class="welcome-desc" data-i18n="article.welcomeDesc">
               从左侧目录树选择技术文档、研报或源码文件开启阅读。支持 Mermaid 矢量架构图无缝缩放、GitHub 级排版格式与离线后台 AI 创作。
             </p>
             <div class="welcome-repo-grid" id="welcomeRepoGrid"></div>
@@ -340,15 +340,15 @@
       <div class="toc-header">
         <div class="toc-header-title">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
-          <span>本页导航</span>
+          <span data-i18n="toc.pageNav">本页导航</span>
         </div>
         <div class="toc-header-actions">
           <div class="toc-level-ctrl" id="tocLevelCtrl" style="display:none;">
-            <button type="button" class="toc-level-btn" data-level="1" title="仅显示一级大章节 (快速收缩)">1级</button>
-            <button type="button" class="toc-level-btn active" data-level="2" title="显示一二级章节">2级</button>
-            <button type="button" class="toc-level-btn" data-level="all" title="展开全部层级">全部</button>
+            <button type="button" class="toc-level-btn" data-level="1" title="仅显示一级大章节 (快速收缩)" data-i18n="toc.tocLevel1" data-i18n-title="toc.tocLevel1Title">1级</button>
+            <button type="button" class="toc-level-btn active" data-level="2" title="显示一二级章节" data-i18n="toc.tocLevel2" data-i18n-title="toc.tocLevel2Title">2级</button>
+            <button type="button" class="toc-level-btn" data-level="all" title="展开全部层级" data-i18n="toc.tocLevelAll" data-i18n-title="toc.tocLevelAllTitle">全部</button>
           </div>
-          <button type="button" class="toc-collapse-btn" id="tocCollapseBtn" title="收起本页导航 (Alt+T)" aria-label="收起本页导航">
+          <button type="button" class="toc-collapse-btn" id="tocCollapseBtn" title="收起本页导航 (Alt+T)" aria-label="收起本页导航" data-i18n-title="toc.collapseTocTitle" data-i18n-aria="toc.collapseTocTitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="13 17 18 12 13 7"></polyline>
               <polyline points="6 17 11 12 6 7"></polyline>
@@ -364,24 +364,24 @@
     </nav>
 
     <!-- 电脑端大纲收起后的悬浮唤起按钮 (Desktop TOC Expand Button) -->
-    <button type="button" class="desktop-toc-float-btn" id="desktopTocFloatBtn" title="展开本页导航 (Alt+T)" aria-label="展开本页导航">
+    <button type="button" class="desktop-toc-float-btn" id="desktopTocFloatBtn" title="展开本页导航 (Alt+T)" aria-label="展开本页导航" data-i18n-title="toc.expandTocTitle" data-i18n-aria="toc.expandTocTitle">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <polyline points="11 17 6 12 11 7"></polyline>
         <polyline points="18 17 13 12 18 7"></polyline>
       </svg>
-      <span>本页导航</span>
+      <span data-i18n="toc.pageNav">本页导航</span>
     </button>
   </main>
 
   <!-- 手机端双悬浮球智能组合 (FAB Stack: 可拖动 + 左右贴边吸附 + 位置记忆) -->
   <div class="fab-container" id="fabContainer">
-    <button class="fab-btn fab-ai-btn" id="fabAiBtn" style="display:none;" aria-label="AI 创作协作" title="针对当前章节派发 AI 任务">
+    <button class="fab-btn fab-ai-btn" id="fabAiBtn" style="display:none;" aria-label="AI 创作协作" title="针对当前章节派发 AI 任务" data-i18n-aria="article.aiCollabTitle" data-i18n-title="article.aiCollabTitle">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M12 20h9"></path>
         <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
       </svg>
     </button>
-    <button class="fab-btn fab-toc-btn" id="fabTocBtn" aria-label="查看大纲" title="文章大纲导轨">
+    <button class="fab-btn fab-toc-btn" id="fabTocBtn" aria-label="查看大纲" title="文章大纲导轨" data-i18n-aria="toc.pageNav" data-i18n-title="toc.pageNav">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <line x1="4" y1="6" x2="20" y2="6"></line>
         <line x1="4" y1="12" x2="20" y2="12"></line>
@@ -397,16 +397,16 @@
       <div class="modal-header">
         <span class="modal-title-with-icon">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
-          <span>本页导航</span>
+          <span data-i18n="toc.pageNav">本页导航</span>
         </span>
-        <button type="button" class="btn btn-sm btn-mobile-mindmap" id="mobileMindmapBtn" title="查看文章思维导图（层级大纲脑图）">
+        <button type="button" class="btn btn-sm btn-mobile-mindmap" id="mobileMindmapBtn" title="查看文章思维导图（层级大纲脑图）" data-i18n-title="article.mindmapTitle">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
-          <span>导图</span>
+          <span data-i18n="article.mindmapShort">导图</span>
         </button>
         <div class="toc-level-ctrl" id="mobileTocLevelCtrl" style="display:none;margin-left:auto;margin-right:12px;">
-          <button type="button" class="toc-level-btn active" data-level="1" title="仅显示一级大纲 (快速收缩)">1级</button>
-          <button type="button" class="toc-level-btn" data-level="2" title="显示一二级大纲">2级</button>
-          <button type="button" class="toc-level-btn" data-level="all" title="展开全部">全部</button>
+          <button type="button" class="toc-level-btn active" data-level="1" title="仅显示一级大纲 (快速收缩)" data-i18n="toc.tocLevel1" data-i18n-title="toc.tocLevel1Title">1级</button>
+          <button type="button" class="toc-level-btn" data-level="2" title="显示一二级大纲" data-i18n="toc.tocLevel2" data-i18n-title="toc.tocLevel2Title">2级</button>
+          <button type="button" class="toc-level-btn" data-level="all" title="展开全部" data-i18n="toc.tocLevelAll" data-i18n-title="toc.tocLevelAllTitle">全部</button>
         </div>
         <button class="btn btn-icon-only close-modal-btn">✕</button>
       </div>
@@ -424,21 +424,21 @@
           <div class="auth-lock-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
           </div>
-          <span>身份权限认证</span>
+          <span data-i18n="auth.title">身份权限认证</span>
         </span>
       </div>
       <form id="loginForm">
         <div class="modal-body">
-          <p class="login-prompt-text">
+          <p class="login-prompt-text" data-i18n="auth.prompt">
             请输入系统授权密码。登录后将签发 180 天长效安全凭据，后续直接秒开无需频繁输入。
           </p>
           <div class="form-group">
-            <input type="password" id="loginPass" class="text-input" placeholder="输入访问密钥..." required autofocus>
+            <input type="password" id="loginPass" class="text-input" placeholder="输入访问密钥..." required autofocus data-i18n-placeholder="auth.inputPlaceholder">
           </div>
           <div id="loginError" class="form-error-msg"></div>
         </div>
         <div class="modal-footer">
-          <button type="submit" class="btn btn-primary" style="width:100%;height:40px;">认证并开启空间</button>
+          <button type="submit" class="btn btn-primary" style="width:100%;height:40px;" data-i18n="auth.submitBtn">认证并开启空间</button>
         </div>
       </form>
     </div>
@@ -458,7 +458,7 @@
               <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
             </svg>
           </div>
-          <span id="shareModalHeading">分享此文档</span>
+          <span id="shareModalHeading" data-i18n="share.modalHeading">分享此文档</span>
         </span>
         <button type="button" class="btn btn-icon-only close-modal-btn">✕</button>
       </div>
@@ -468,8 +468,8 @@
         <div class="share-doc-preview">
           <span class="share-doc-icon" id="shareModalDocIcon">📄</span>
           <div class="share-doc-info">
-            <div class="share-doc-title" id="shareModalDocTitle">文档标题</div>
-            <div class="share-doc-path" id="shareModalDocPath">路径</div>
+            <div class="share-doc-title" id="shareModalDocTitle" data-i18n="share.docTitle">文档标题</div>
+            <div class="share-doc-path" id="shareModalDocPath" data-i18n="share.docPath">路径</div>
           </div>
         </div>
 
@@ -478,12 +478,12 @@
           <div class="share-active-header">
             <div class="share-live-status" id="shareActiveStatusWrap">
               <span class="live-dot" id="shareLiveDot"></span>
-              <span class="share-live-text" id="shareLiveText">分享中</span>
+              <span class="share-live-text" id="shareLiveText" data-i18n="share.statusSharing">分享中</span>
               <span class="share-dot-sep">·</span>
               <span class="share-view-counter" id="shareViewCounter">0 次浏览</span>
             </div>
             <div class="share-header-actions">
-              <button type="button" class="btn-cancel-share" id="cancelShareBtn" title="取消公开分享，外部链接将立即失效">
+              <button type="button" class="btn-cancel-share" id="cancelShareBtn" title="取消公开分享，外部链接将立即失效" data-i18n-title="share.cancelShareTitle" data-i18n="share.cancelShareBtn">
                 取消分享
               </button>
             </div>
@@ -494,18 +494,18 @@
             <div class="share-channel-header">
               <span class="share-channel-label">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-                分享通道
+                <span data-i18n="share.channelLabel">分享通道</span>
               </span>
               <span class="share-channel-tip" id="shareChannelTip">已选：外网通用 (免端口·全网通)</span>
             </div>
             <div class="share-channel-pills" id="shareChannelPills">
-              <button type="button" class="share-channel-pill active" data-channel="doc" title="Cloudflare全球隧道加速通道，免端口号，最适合微信与外部好友阅读">
+              <button type="button" class="share-channel-pill active" data-channel="doc" title="Cloudflare全球隧道加速通道，免端口号，最适合微信与外部好友阅读" data-i18n-title="share.channelDocTitle" data-i18n="share.channelDoc">
                 🌐 外网通用 (doc.zongqir.com)
               </button>
-              <button type="button" class="share-channel-pill" data-channel="fn" title="IPv6 DDNS直连通道，国内直连高速传输">
+              <button type="button" class="share-channel-pill" data-channel="fn" title="IPv6 DDNS直连通道，国内直连高速传输" data-i18n-title="share.channelFnTitle" data-i18n="share.channelFn">
                 ⚡ 直连通道 (fn.zongqir.com)
               </button>
-              <button type="button" class="share-channel-pill" data-channel="current" title="使用当前网页所在的域名地址">
+              <button type="button" class="share-channel-pill" data-channel="current" title="使用当前网页所在的域名地址" data-i18n-title="share.channelCurrentTitle" data-i18n="share.channelCurrent">
                 📍 当前网络
               </button>
             </div>
@@ -514,12 +514,12 @@
           <div class="share-url-container">
             <input type="text" class="text-input share-url-input" id="shareActiveUrlInput" readonly spellcheck="false">
             <div class="share-url-actions">
-              <button type="button" class="btn btn-primary btn-copy-share-main" id="mainCopyShareBtn" title="一键复制免输直达链接，朋友点击直接进入阅读">
-                <span id="copyBtnText">一键复制</span>
+              <button type="button" class="btn btn-primary btn-copy-share-main" id="mainCopyShareBtn" title="一键复制免输直达链接，朋友点击直接进入阅读" data-i18n-title="share.mainCopyTitle">
+                <span id="copyBtnText" data-i18n="share.mainCopyBtn">一键复制</span>
               </button>
-              <button type="button" class="btn btn-secondary btn-copy-share-safe" id="safeCopyShareBtn" title="仅复制安全短链（不含密码），访客必须手动输入密码阅读" style="display:none;">
+              <button type="button" class="btn btn-secondary btn-copy-share-safe" id="safeCopyShareBtn" title="仅复制安全短链（不含密码），访客必须手动输入密码阅读" style="display:none;" data-i18n-title="share.safeCopyTitle">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                <span id="safeCopyBtnText">安全复制</span>
+                <span id="safeCopyBtnText" data-i18n="share.safeCopyBtn">安全复制</span>
               </button>
             </div>
           </div>
@@ -529,29 +529,29 @@
             <div class="share-control-item">
               <svg class="share-control-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
               <select id="activeShareExpireSelect" class="share-modern-select" title="直接更改有效期">
-                <option value="7">7 天有效</option>
-                <option value="1">1 天有效</option>
-                <option value="30">30 天有效</option>
-                <option value="0">永久有效</option>
+                <option value="7" data-i18n="share.expire7">7 天有效</option>
+                <option value="1" data-i18n="share.expire1">1 天有效</option>
+                <option value="30" data-i18n="share.expire30">30 天有效</option>
+                <option value="0" data-i18n="share.expire0">永久有效</option>
               </select>
               <span class="share-control-date" id="activeShareExpireDesc"></span>
             </div>
 
             <div class="share-control-item">
               <svg class="share-control-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-              <span class="share-control-desc" id="activeSharePassDesc">公开免密</span>
-              <button type="button" class="btn btn-xs btn-copy-passcode" id="activeShareCopyPassBtn" style="display:none;" title="单独复制访问密码">复制密码</button>
-              <button type="button" class="btn btn-sm btn-edit-pass-toggle" id="activeShareEditPassToggle">设置密码</button>
+              <span class="share-control-desc" id="activeSharePassDesc" data-i18n="share.publicNoPass">公开免密</span>
+              <button type="button" class="btn btn-xs btn-copy-passcode" id="activeShareCopyPassBtn" style="display:none;" title="单独复制访问密码" data-i18n-title="share.copyPassBtn" data-i18n="share.copyPassBtn">复制密码</button>
+              <button type="button" class="btn btn-sm btn-edit-pass-toggle" id="activeShareEditPassToggle" data-i18n="share.setPassBtn">设置密码</button>
             </div>
           </div>
 
           <!-- 密码编辑小抽屉 (仅在点击“设置密码”或“修改密码”展开) -->
           <div class="share-pass-drawer" id="activeSharePassDrawer" style="display:none;">
             <div class="share-pass-drawer-inner">
-              <input type="text" class="text-input share-pass-drawer-input" id="activeSharePassInput" placeholder="输入4位密码" maxlength="8">
-              <button type="button" class="btn btn-sm" id="activeShareDiceBtn" title="随机生成4位密码">🎲</button>
-              <button type="button" class="btn btn-sm btn-primary" id="activeShareSavePassBtn">保存</button>
-              <button type="button" class="btn btn-sm btn-danger-link" id="activeShareRemovePassBtn" style="display:none;">取消密码</button>
+              <input type="text" class="text-input share-pass-drawer-input" id="activeSharePassInput" placeholder="输入4位密码" maxlength="8" data-i18n-placeholder="share.passInputPlaceholder">
+              <button type="button" class="btn btn-sm" id="activeShareDiceBtn" title="随机生成4位密码" data-i18n-title="share.diceTitle">🎲</button>
+              <button type="button" class="btn btn-sm btn-primary" id="activeShareSavePassBtn" data-i18n="common.save">保存</button>
+              <button type="button" class="btn btn-sm btn-danger-link" id="activeShareRemovePassBtn" style="display:none;" data-i18n="share.removePassBtn">取消密码</button>
               <button type="button" class="btn btn-sm" id="activeShareClosePassBtn">✕</button>
             </div>
           </div>
@@ -559,7 +559,7 @@
 
         <!-- 场景 2：文档尚未分享时的初次配置卡片 -->
         <div class="share-create-panel" id="shareCreatePanel" style="display:none;">
-          <div class="share-create-intro" id="shareCreateIntro">
+          <div class="share-create-intro" id="shareCreateIntro" data-i18n="share.createIntro">
             生成免密只读专属链接后，可安全分享给他人阅读，全库其他资料安全隔离。
           </div>
 
@@ -567,37 +567,37 @@
             <div class="share-control-item">
               <svg class="share-control-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
               <select id="newShareExpireSelect" class="share-modern-select">
-                <option value="7" selected>7 天有效 (推荐)</option>
-                <option value="1">1 天有效 (临时阅读)</option>
-                <option value="30">30 天有效</option>
-                <option value="0">永久有效</option>
+                <option value="7" selected data-i18n="share.expire7Rec">7 天有效 (推荐)</option>
+                <option value="1" data-i18n="share.expire1Tmp">1 天有效 (临时阅读)</option>
+                <option value="30" data-i18n="share.expire30">30 天有效</option>
+                <option value="0" data-i18n="share.expire0">永久有效</option>
               </select>
             </div>
 
             <div class="share-control-item">
               <label class="share-checkbox-label">
                 <input type="checkbox" id="newShareEnablePass" style="cursor:pointer;">
-                <span>启用 4 位密码</span>
+                <span data-i18n="share.enablePassCheckbox">启用 4 位密码</span>
               </label>
             </div>
           </div>
 
           <div class="share-passcode-input-wrap" id="newSharePassWrap" style="display:none;">
-            <input type="text" id="newSharePassInput" class="text-input" placeholder="4位密码" maxlength="8">
-            <button type="button" class="btn btn-sm" id="newShareDiceBtn" title="随机生成 4 位数字密码">🎲 换一个</button>
+            <input type="text" id="newSharePassInput" class="text-input" placeholder="4位密码" maxlength="8" data-i18n-placeholder="share.passInputPlaceholder">
+            <button type="button" class="btn btn-sm" id="newShareDiceBtn" title="随机生成 4 位数字密码" data-i18n-title="share.diceTitle">🎲 换一个</button>
           </div>
 
-          <button type="button" class="btn btn-primary btn-submit-share" id="startShareBtn">
+          <button type="button" class="btn btn-primary btn-submit-share" id="startShareBtn" data-i18n="share.startShareBtn">
             🚀 开启分享并复制链接
           </button>
         </div>
 
         <!-- 站内原文档直达链接快捷复制 -->
         <div class="share-origin-link-bar">
-          <span class="share-origin-link-text">站内直达链接（内部成员阅读）</span>
-          <button type="button" class="btn-copy-origin-link" id="copyOriginDocLinkBtn" title="复制当前文档的系统内部直达链接">
+          <span class="share-origin-link-text" data-i18n="share.originLinkBarText">站内直达链接（内部成员阅读）</span>
+          <button type="button" class="btn-copy-origin-link" id="copyOriginDocLinkBtn" title="复制当前文档的系统内部直达链接" data-i18n-title="share.copyOriginLinkTitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-            <span id="copyOriginLinkText">复制原链接</span>
+            <span id="copyOriginLinkText" data-i18n="share.copyOrigin">复制原链接</span>
           </button>
         </div>
       </div>
@@ -618,7 +618,7 @@
               <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
             </svg>
           </div>
-          <span>公开分享统一管理中心</span>
+          <span data-i18n="share.hubHeading">公开分享统一管理中心</span>
         </span>
         <button type="button" class="btn btn-icon-only close-modal-btn">✕</button>
       </div>
@@ -628,23 +628,23 @@
         <div class="shares-metrics-bar">
           <div class="share-metric-card" data-filter="all">
             <span class="metric-num" id="metricTotalShares">0</span>
-            <span class="metric-label">全部记录</span>
+            <span class="metric-label" data-i18n="share.metricAll">全部记录</span>
           </div>
           <div class="share-metric-card active" data-filter="active">
             <span class="metric-num text-success" id="metricActiveShares">0</span>
-            <span class="metric-label">🟢 分享中</span>
+            <span class="metric-label" data-i18n="share.metricActive">🟢 分享中</span>
           </div>
           <div class="share-metric-card" data-filter="disabled">
             <span class="metric-num text-muted" id="metricDisabledShares">0</span>
-            <span class="metric-label">⏸️ 已关闭</span>
+            <span class="metric-label" data-i18n="share.metricDisabled">⏸️ 已关闭</span>
           </div>
           <div class="share-metric-card" data-filter="expired">
             <span class="metric-num text-warning" id="metricExpiredShares">0</span>
-            <span class="metric-label">⏰ 已过期</span>
+            <span class="metric-label" data-i18n="share.metricExpired">⏰ 已过期</span>
           </div>
           <div class="share-metric-card metric-views">
             <span class="metric-num text-primary" id="metricTotalViews">0</span>
-            <span class="metric-label">累计访客阅读</span>
+            <span class="metric-label" data-i18n="share.metricTotalViews">累计访客阅读</span>
           </div>
         </div>
 
@@ -652,23 +652,23 @@
         <div class="shares-toolbar">
           <div class="shares-search-input-wrap">
             <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            <input type="text" class="text-input shares-search-input" id="sharesSearchInput" placeholder="按文档标题、短链 ID 或路径过滤..." autocomplete="off">
+            <input type="text" class="text-input shares-search-input" id="sharesSearchInput" placeholder="按文档标题、短链 ID 或路径过滤..." autocomplete="off" data-i18n-placeholder="share.hubSearchPlaceholder">
             <button type="button" class="clear-search-btn" id="sharesClearSearchBtn" style="display:none;">✕</button>
           </div>
           <div class="shares-filter-group">
             <select class="custom-select shares-repo-filter" id="sharesRepoFilter">
-              <option value="">所有知识库空间</option>
+              <option value="" data-i18n="share.hubRepoAll">所有知识库空间</option>
             </select>
             <select class="custom-select shares-status-filter" id="sharesStatusFilter">
-              <option value="all">全部状态</option>
-              <option value="active" selected>仅看生效中</option>
-              <option value="disabled">仅看已关闭</option>
-              <option value="expired">仅看已过期</option>
+              <option value="all" data-i18n="share.hubStatusAll">全部状态</option>
+              <option value="active" selected data-i18n="share.hubStatusActive">仅看生效中</option>
+              <option value="disabled" data-i18n="share.hubStatusDisabled">仅看已关闭</option>
+              <option value="expired" data-i18n="share.hubStatusExpired">仅看已过期</option>
             </select>
           </div>
-          <button type="button" class="btn btn-sm btn-refresh-shares" id="refreshSharesBtn" title="刷新分享列表">
+          <button type="button" class="btn btn-sm btn-refresh-shares" id="refreshSharesBtn" title="刷新分享列表" data-i18n-title="share.hubRefreshTitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-            <span>刷新</span>
+            <span data-i18n="common.refresh">刷新</span>
           </button>
         </div>
 
@@ -688,21 +688,21 @@
           <div class="auth-lock-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
           </div>
-          <span>受密码保护的技术文档</span>
+          <span data-i18n="share.guestTitle">受密码保护的技术文档</span>
         </span>
       </div>
       <form id="sharePasscodeForm">
         <div class="modal-body">
-          <p class="login-prompt-text" id="sharePasscodePromptText">
+          <p class="login-prompt-text" id="sharePasscodePromptText" data-i18n="share.guestPromptText">
             作者为此文档设置了访问保护，请输入访问密码后开启阅读。
           </p>
           <div class="form-group" style="margin-top:16px;">
-            <input type="text" id="guestPasscodeInput" class="text-input passcode-input-large" placeholder="请输入提取密码..." maxlength="16" required autofocus autocomplete="off">
+            <input type="text" id="guestPasscodeInput" class="text-input passcode-input-large" placeholder="请输入提取密码..." maxlength="16" required autofocus autocomplete="off" data-i18n-placeholder="share.guestInputPlaceholder">
           </div>
           <div id="sharePasscodeError" class="form-error-msg"></div>
         </div>
         <div class="modal-footer">
-          <button type="submit" class="btn btn-primary" style="width:100%;height:40px;font-size:14px;font-weight:600;">解锁并阅读文档</button>
+          <button type="submit" class="btn btn-primary" style="width:100%;height:40px;font-size:14px;font-weight:600;" data-i18n="share.guestUnlockBtn">解锁并阅读文档</button>
         </div>
       </form>
     </div>
@@ -718,22 +718,22 @@
             <span class="dot dot-yellow"></span>
             <span class="dot dot-green"></span>
           </div>
-          <span class="terminal-title">AI 任务控制台</span>
+          <span class="terminal-title" data-i18n="ai.taskCenterTitle">AI 任务控制台</span>
         </div>
         <button class="btn btn-icon-only close-modal-btn">✕</button>
       </div>
 
       <!-- 手机端专用 Tab 切换条 -->
       <div class="terminal-mobile-tabs" id="terminalTabs">
-        <button class="terminal-tab active" data-tab="list">任务历史</button>
-        <button class="terminal-tab" data-tab="log">执行终端</button>
+        <button class="terminal-tab active" data-tab="list" data-i18n="ai.tabList">任务历史</button>
+        <button class="terminal-tab" data-tab="log" data-i18n="ai.tabLog">执行终端</button>
       </div>
 
       <div class="terminal-layout-body">
         <div class="terminal-sidebar" id="terminalSidebar">
           <div class="terminal-list-header">
-            <span>任务历史列表</span>
-            <button class="btn-refresh-task" id="refreshTasksBtn" title="刷新任务列表">
+            <span data-i18n="ai.taskListHeader">任务历史列表</span>
+            <button class="btn-refresh-task" id="refreshTasksBtn" title="刷新任务列表" data-i18n-title="ai.refreshTasksTitle">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
             </button>
           </div>
@@ -742,7 +742,7 @@
         <div class="terminal-main-view" id="terminalMainView">
           <div class="terminal-toolbar">
             <div class="terminal-meta-info" id="activeTaskMeta">
-              <span class="terminal-meta-label">未选择任务</span>
+              <span class="terminal-meta-label" data-i18n="ai.noTaskSelected">未选择任务</span>
             </div>
             <div class="terminal-actions" id="activeTaskActions"></div>
           </div>
@@ -760,7 +760,7 @@
           <div class="sparkle-icon-box">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
           </div>
-          <span id="draftModalTitle">AI 任务派发</span>
+          <span id="draftModalTitle" data-i18n="ai.draftModalTitle">AI 任务派发</span>
         </span>
         <button class="btn btn-icon-only close-modal-btn">✕</button>
       </div>
@@ -770,7 +770,7 @@
         <div class="modal-body draft-form-body">
           <!-- 第一步：目标领域 / 知识库 (自定义高质感浮层选择器) -->
           <div class="form-group">
-            <label class="form-label">目标领域 / 知识库</label>
+            <label class="form-label" data-i18n="ai.targetRepoLabel">目标领域 / 知识库</label>
             <div class="draft-repo-picker" id="draftRepoPicker">
               <!-- 保持原生字段兼容与静默回显 -->
               <select id="draftRepo" class="custom-select" style="display:none;"></select>
@@ -783,10 +783,10 @@
                   </span>
                   <div class="draft-repo-trigger-text">
                     <div class="draft-repo-trigger-title-row">
-                      <span class="draft-repo-trigger-name" id="draftRepoSelectedName">选择目标知识库</span>
+                      <span class="draft-repo-trigger-name" id="draftRepoSelectedName" data-i18n="ai.selectRepoPlaceholder">选择目标知识库</span>
                       <span class="draft-repo-trigger-prefix" id="draftRepoSelectedPrefix" style="display:none;"></span>
                     </div>
-                    <div class="draft-repo-trigger-desc" id="draftRepoSelectedDesc">点击选择此任务所属的领域知识库</div>
+                    <div class="draft-repo-trigger-desc" id="draftRepoSelectedDesc" data-i18n="ai.selectRepoDesc">点击选择此任务所属的领域知识库</div>
                   </div>
                 </div>
                 <svg class="draft-repo-trigger-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
@@ -795,7 +795,7 @@
               <!-- 悬浮卡片下拉菜单 -->
               <div class="draft-repo-menu" id="draftRepoMenu" style="display:none;">
                 <div class="draft-repo-menu-header">
-                  <span>选择目标领域知识库</span>
+                  <span data-i18n="ai.selectRepoMenuHeader">选择目标领域知识库</span>
                   <span class="draft-repo-count" id="draftRepoCount"></span>
                 </div>
                 <div class="draft-repo-menu-list" id="draftRepoMenuList"></div>
@@ -806,8 +806,8 @@
           <!-- 第三步：当前关联参考文章（如果在读某篇文章） -->
           <div class="form-group" id="draftDocContextGroup" style="display:none;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-              <label class="form-label" style="margin-bottom:0;">关联当前文档</label>
-              <button type="button" class="btn-clear-context" id="clearDraftContextBtn" title="解除关联，作为全局任务">✕ 解除关联</button>
+              <label class="form-label" style="margin-bottom:0;" data-i18n="ai.relatedDocLabel">关联当前文档</label>
+              <button type="button" class="btn-clear-context" id="clearDraftContextBtn" title="解除关联，作为全局任务" data-i18n="ai.clearContextBtn">✕ 解除关联</button>
             </div>
             <div class="draft-doc-context-pill">
               <span class="draft-doc-icon">📄</span>
@@ -817,25 +817,26 @@
 
           <!-- 第四步：操作类型 (新建 / 补充 / 修改 / 解剖) -->
           <div class="form-group">
-            <label class="form-label">操作类型</label>
+            <label class="form-label" data-i18n="ai.actionTypeLabel">操作类型</label>
             <div class="task-action-tabs" id="taskActionTabs">
-              <button type="button" class="task-action-tab active" data-action="new">📄 新增文档</button>
-              <button type="button" class="task-action-tab" data-action="append">📝 补充完善</button>
-              <button type="button" class="task-action-tab" data-action="modify">✏️ 修改重构</button>
-              <button type="button" class="task-action-tab" data-action="explain">🔍 深度解剖</button>
+              <button type="button" class="task-action-tab active" data-action="new" data-i18n="ai.actionNew">📄 新增文档</button>
+              <button type="button" class="task-action-tab" data-action="append" data-i18n="ai.actionAppend">📝 补充完善</button>
+              <button type="button" class="task-action-tab" data-action="modify" data-i18n="ai.actionModify">✏️ 修改重构</button>
+              <button type="button" class="task-action-tab" data-action="explain" data-i18n="ai.actionExplain">🔍 深度解剖</button>
             </div>
           </div>
 
           <!-- 第五步：具体要求与补充说明 -->
           <div class="form-group" style="margin-bottom:14px;">
-            <label class="form-label" id="draftPromptLabel">需求与具体要求</label>
-            <textarea class="text-input textarea-input" id="draftPrompt" rows="4" placeholder="请输入具体要求或问题（例如：结合朝韩历史与粮食账本，深入剖析平壤政权韧性的核心支柱与生存实相...）" required></textarea>
+            <label class="form-label" id="draftPromptLabel" data-i18n="ai.promptLabel">需求与具体要求</label>
+            <textarea class="text-input textarea-input" id="draftPrompt" rows="4" placeholder="请输入具体要求或问题（例如：结合朝韩历史与粮食账本，深入剖析平壤政权韧性的核心支柱与生存实相...）" required data-i18n-placeholder="ai.promptPlaceholder"></textarea>
           </div>
 
           <!-- 紧随输入框的确定与取消操作 -->
           <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;padding-top:4px;">
-            <button type="button" class="btn close-modal-btn" style="padding:7px 18px;">取消</button>
-            <button type="submit" class="btn btn-primary" id="submitDraftBtn" style="font-weight:600;padding:7px 24px;font-size:13.5px;">确定</button>
+            <button type="button" class="btn close-modal-btn" style="padding:7px 18px;" data-i18n="common.cancel">取消</button>
+            <button type="submit" class="btn btn-primary" id="submitDraftBtn" style="font-weight:600;padding:7px 24px;font-size:13.5px;" data-i18n="ai.submitDraftBtn">确定</button>
+          </div>
           </div>
         </div>
       </form>
@@ -848,20 +849,20 @@
       <div class="modal-header">
         <span class="modal-title-with-icon">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
-          <span>架构拓扑图全屏查看</span>
+          <span data-i18n="mindmap.modalTitle">架构拓扑图全屏查看</span>
         </span>
         <div class="mermaid-modal-actions">
           <div class="mermaid-zoom-controls">
-            <button type="button" class="btn btn-icon-only" id="mermaidZoomOutBtn" title="缩小 (-)">
+            <button type="button" class="btn btn-icon-only" id="mermaidZoomOutBtn" title="缩小 (-)" data-i18n-title="mindmap.zoomOutTitle">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </button>
-            <span class="mermaid-zoom-label" id="mermaidZoomLabel" title="点击复位 100%">100%</span>
-            <button type="button" class="btn btn-icon-only" id="mermaidZoomInBtn" title="放大 (+)">
+            <span class="mermaid-zoom-label" id="mermaidZoomLabel" title="点击复位 100%" data-i18n-title="mindmap.zoomResetTitle">100%</span>
+            <button type="button" class="btn btn-icon-only" id="mermaidZoomInBtn" title="放大 (+)" data-i18n-title="mindmap.zoomInTitle">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </button>
-            <button type="button" class="btn btn-sm" id="mermaidFitBtn" title="居中自适应视野">
+            <button type="button" class="btn btn-sm" id="mermaidFitBtn" title="居中自适应视野" data-i18n-title="mindmap.fitBtnTitle">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
-              <span>适配</span>
+              <span data-i18n="mindmap.fitBtn">适配</span>
             </button>
           </div>
           <button class="btn btn-icon-only close-modal-btn">✕</button>
@@ -880,9 +881,9 @@
     <div class="modal-card modal-mindmap-card">
       <div class="modal-header mindmap-modal-header">
         <div class="mindmap-header-nav">
-          <button type="button" class="mindmap-back-btn" id="mindmapBackBtn" style="display:none;" title="返回上一层级">
+          <button type="button" class="mindmap-back-btn" id="mindmapBackBtn" style="display:none;" title="返回上一层级" data-i18n-title="mindmap.backUpTitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
-            <span>返回上级</span>
+            <span data-i18n="mindmap.backUpBtn">返回上级</span>
           </button>
           <div class="mindmap-breadcrumbs-track" id="mindmapBreadcrumbsTrack">
             <!-- 面包屑路径动态渲染 -->
@@ -890,15 +891,15 @@
         </div>
         <div class="mindmap-header-tools">
           <div class="mindmap-depth-controls">
-            <span class="depth-ctrl-label">展开深度:</span>
-            <button type="button" class="btn btn-sm depth-btn active" data-depth="2" title="展开至二级核心章节">章节 (2层)</button>
-            <button type="button" class="btn btn-sm depth-btn" data-depth="3" title="展开至三级内容细节">细节 (3层)</button>
-            <button type="button" class="btn btn-sm depth-btn" data-depth="99" title="展开当前视角下的所有子分支">全部展开</button>
-            <button type="button" class="btn btn-sm depth-btn" data-depth="0" title="全部折叠只保留当前根节点">收拢</button>
+            <span class="depth-ctrl-label" data-i18n="mindmap.depthLabel">展开深度:</span>
+            <button type="button" class="btn btn-sm depth-btn active" data-depth="2" title="展开至二级核心章节" data-i18n="mindmap.depth2" data-i18n-title="mindmap.depth2Title">章节 (2层)</button>
+            <button type="button" class="btn btn-sm depth-btn" data-depth="3" title="展开至三级内容细节" data-i18n="mindmap.depth3" data-i18n-title="mindmap.depth3Title">细节 (3层)</button>
+            <button type="button" class="btn btn-sm depth-btn" data-depth="99" title="展开当前视角下的所有子分支" data-i18n="mindmap.depthAll" data-i18n-title="mindmap.depthAllTitle">全部展开</button>
+            <button type="button" class="btn btn-sm depth-btn" data-depth="0" title="全部折叠只保留当前根节点" data-i18n="mindmap.depthCollapse" data-i18n-title="mindmap.depthCollapseTitle">收拢</button>
           </div>
-          <button type="button" class="btn btn-sm" id="mindmapFitBtn" title="居中自适应视野">
+          <button type="button" class="btn btn-sm" id="mindmapFitBtn" title="居中自适应视野" data-i18n-title="mindmap.fitBtnTitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
-            <span>适配</span>
+            <span data-i18n="mindmap.fitBtn">适配</span>
           </button>
           <button type="button" class="btn btn-icon-only close-modal-btn">✕</button>
         </div>
@@ -906,7 +907,7 @@
       <div class="modal-body modal-mindmap-body" id="mindmapModalBody">
         <div class="mindmap-loading" id="mindmapLoading" style="display:none;">
           <div class="mindmap-spinner"></div>
-          <span>正在生成思维导图...</span>
+          <span data-i18n="mindmap.generating">正在生成思维导图...</span>
         </div>
         <div class="mindmap-empty-state" id="mindmapEmptyState" style="display:none;">
           <div class="empty-state-icon">
@@ -918,21 +919,21 @@
               <polyline points="10 9 9 9 8 9"></polyline>
             </svg>
           </div>
-          <div class="empty-state-title">未检测到文档层级大纲</div>
-          <div class="empty-state-desc">当前文档仅包含纯正文段落，未包含层级标题（#、##）或列表大纲。<br>在正文中添加章节标题后即可自动呈现全景思维导图。</div>
-          <button type="button" class="btn btn-sm empty-state-close-btn" onclick="closeModal(document.getElementById('mindmapModal'))">返回阅读正文</button>
+          <div class="empty-state-title" data-i18n="mindmap.emptyTitle">未检测到文档层级大纲</div>
+          <div class="empty-state-desc" data-i18n-html="mindmap.emptyDesc">当前文档仅包含纯正文段落，未包含层级标题（#、##）或列表大纲。<br>在正文中添加章节标题后即可自动呈现全景思维导图。</div>
+          <button type="button" class="btn btn-sm empty-state-close-btn" onclick="closeModal(document.getElementById('mindmapModal'))" data-i18n="mindmap.backToRead">返回阅读正文</button>
         </div>
         <svg id="mindmapSvg"></svg>
         <div id="mindmapToolbarMount" class="mindmap-toolbar-mount"></div>
         <!-- 悬浮操作气泡按钮（聚焦下钻 / 定位正文） -->
         <div id="mindmapFocusPill" class="mindmap-focus-pill" style="display:none;">
-          <button type="button" class="mindmap-pill-action mindmap-pill-focus" id="mindmapPillFocusBtn" title="下钻深入此分支（幕布聚焦）">
+          <button type="button" class="mindmap-pill-action mindmap-pill-focus" id="mindmapPillFocusBtn" title="下钻深入此分支（幕布聚焦）" data-i18n-title="mindmap.focusBtnTitle">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
-            <span>聚焦</span>
+            <span data-i18n="mindmap.focusBtn">聚焦</span>
           </button>
-          <button type="button" class="mindmap-pill-action mindmap-pill-locate" id="mindmapPillLocateBtn" title="在文章正文中定位并高亮此章节">
+          <button type="button" class="mindmap-pill-action mindmap-pill-locate" id="mindmapPillLocateBtn" title="在文章正文中定位并高亮此章节" data-i18n-title="mindmap.locateBtnTitle">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
-            <span>正文</span>
+            <span data-i18n="mindmap.locateBtn">正文</span>
           </button>
         </div>
       </div>
@@ -945,10 +946,10 @@
       <div class="search-modal-header">
         <div class="search-modal-input-wrap">
           <svg class="search-modal-input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="text" id="modalSearchInput" class="search-modal-input" placeholder="搜索文档标题、路径或正文内容..." autocomplete="off" spellcheck="false">
-          <button type="button" id="modalSearchClearBtn" class="search-modal-clear" title="清空" style="display:none;">✕</button>
+          <input type="text" id="modalSearchInput" class="search-modal-input" placeholder="搜索文档标题、路径或正文内容..." autocomplete="off" spellcheck="false" data-i18n-placeholder="search.inputPlaceholder">
+          <button type="button" id="modalSearchClearBtn" class="search-modal-clear" title="清空" style="display:none;" data-i18n-title="common.clear">✕</button>
         </div>
-        <button type="button" class="btn btn-icon-only close-modal-btn search-modal-close" aria-label="关闭搜索">✕</button>
+        <button type="button" class="btn btn-icon-only close-modal-btn search-modal-close" aria-label="关闭搜索" data-i18n-aria="search.hintClose">✕</button>
       </div>
 
       <!-- 二级模式分段选择器 (Segmented Tab) 与范围选择 -->
@@ -956,18 +957,18 @@
         <div class="search-mode-tabs" role="tablist">
           <button type="button" class="search-tab-btn active" data-mode="title" id="searchTabTitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="13" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg>
-            <span>搜标题 / 路径</span>
+            <span data-i18n="search.tabTitle">搜标题 / 路径</span>
             <kbd class="search-tab-kbd">Tab</kbd>
           </button>
           <button type="button" class="search-tab-btn" data-mode="content" id="searchTabContent">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="9" x2="20" y2="9"></line><line x1="4" y1="15" x2="20" y2="15"></line><line x1="10" y1="3" x2="8" y2="21"></line><line x1="16" y1="3" x2="14" y2="21"></line></svg>
-            <span>搜正文全文</span>
+            <span data-i18n="search.tabContent">搜正文全文</span>
           </button>
         </div>
         <div class="search-scope-wrap">
-          <select id="modalSearchScope" class="search-scope-select" title="搜索知识库范围">
-            <option value="">当前知识库</option>
-            <option value="all">跨全部知识库</option>
+          <select id="modalSearchScope" class="search-scope-select" title="搜索知识库范围" data-i18n-title="search.scopeTitle">
+            <option value="" data-i18n="search.scopeCurrent">当前知识库</option>
+            <option value="all" data-i18n="search.scopeAll">跨全部知识库</option>
           </select>
         </div>
       </div>
@@ -978,18 +979,18 @@
           <div class="search-empty-icon">
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
           </div>
-          <div class="search-empty-text">输入关键词即可秒级检索</div>
-          <div class="search-empty-sub">支持快速直达文档，或切换「搜正文全文」跨文件透视内容细节</div>
+          <div class="search-empty-text" data-i18n="search.emptyText">输入关键词即可秒级检索</div>
+          <div class="search-empty-sub" data-i18n="search.emptySub">支持快速直达文档，或切换「搜正文全文」跨文件透视内容细节</div>
         </div>
       </div>
 
       <!-- 底部快捷键操作栏 (手机端自动隐藏) -->
       <div class="search-modal-footer">
         <div class="search-footer-hints">
-          <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
-          <span><kbd>↵</kbd> 打开</span>
-          <span><kbd>Tab</kbd> 切换模式</span>
-          <span><kbd>Esc</kbd> 关闭</span>
+          <span><kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="search.hintSelect">选择</span></span>
+          <span><kbd>↵</kbd> <span data-i18n="search.hintOpen">打开</span></span>
+          <span><kbd>Tab</kbd> <span data-i18n="search.hintSwitchMode">切换模式</span></span>
+          <span><kbd>Esc</kbd> <span data-i18n="search.hintClose">关闭</span></span>
         </div>
         <div class="search-footer-count" id="modalSearchCount" style="display:none;"></div>
       </div>
@@ -1006,11 +1007,11 @@
             <circle cx="12" cy="12" r="10"></circle>
             <polyline points="12 6 12 12 14 14"></polyline>
           </svg>
-          <select id="diffCommitSelect" class="diff-commit-select" title="选择历史版本">
+          <select id="diffCommitSelect" class="diff-commit-select" title="选择历史版本" data-i18n-title="diff.selectCommitTitle">
             <!-- 动态填充 commits -->
           </select>
         </div>
-        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭">✕</button>
+        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">✕</button>
       </div>
 
       <!-- 提交时间提示条 -->
@@ -1020,7 +1021,7 @@
 
       <!-- 宏观增量摘要与定性看板 (无套话，纯数据) -->
       <div class="diff-summary-banner" id="diffSummaryBanner">
-        <div class="diff-summary-loading">正在提取结构性大块增量...</div>
+        <div class="diff-summary-loading" data-i18n="diff.summaryLoading">正在提取结构性大块增量...</div>
       </div>
 
       <!-- 结构性大块变动清单 (卡片式) -->
@@ -1029,65 +1030,67 @@
       </div>
 
       <div class="diff-modal-footer">
-        <div class="diff-footer-tip">💡 提示：点击任意增量卡片即可秒级关闭弹窗并平滑定位至正文该章节</div>
-        <button type="button" class="btn btn-sm close-modal-btn">关闭</button>
+        <div class="diff-footer-tip" data-i18n="diff.footerTip">💡 提示：点击任意增量卡片即可秒级关闭弹窗并平滑定位至正文该章节</div>
+        <button type="button" class="btn btn-sm close-modal-btn" data-i18n="common.close">关闭</button>
       </div>
     </div>
   </div>
 
   <!-- 底部高质感悬浮音频播客播放器 (Audio Overview / TTS) -->
-  <div class="doc-audio-bar" id="docAudioBar" style="display:none;" role="region" aria-label="文档音频朗读">
+  <!-- 底部高质感悬浮音频播客播放器 (Audio Overview / TTS) -->
+  <div class="doc-audio-bar" id="docAudioBar" style="display:none;" role="region" aria-label="文档音频朗读" data-i18n-aria="audio.regionLabel">
     <div class="audio-bar-inner">
       <!-- 左侧：播放按钮与曲目信息 -->
       <div class="audio-bar-left">
-        <button type="button" class="audio-tool-btn" id="audioPrevBtn" title="上一篇">‹</button>
-        <button type="button" class="audio-play-btn" id="audioPlayToggleBtn" aria-label="播放或暂停" title="播放 / 暂停">
+        <button type="button" class="audio-tool-btn" id="audioPrevBtn" title="上一篇" data-i18n-title="audio.prevTitle">‹</button>
+        <button type="button" class="audio-play-btn" id="audioPlayToggleBtn" aria-label="播放或暂停" title="播放 / 暂停" data-i18n-aria="audio.playOrPause" data-i18n-title="audio.playOrPause">
           <span id="audioPlayIcon">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
           </span>
         </button>
         <div class="audio-track-info">
-          <div class="audio-track-title" id="audioTrackTitle">未加载音频</div>
+          <div class="audio-track-title" id="audioTrackTitle" data-i18n="audio.noTrack">未加载音频</div>
           <div class="audio-track-meta">
             <span class="audio-time" id="audioCurrentTime">00:00</span>
             <span class="audio-time-sep">/</span>
             <span class="audio-time" id="audioDuration">--:--</span>
-            <span class="audio-status-pill" id="audioStatusPill">待播放</span>
+            <span class="audio-status-pill" id="audioStatusPill" data-i18n="audio.statusReady">待播放</span>
           </div>
         </div>
       </div>
 
       <!-- 中间：进度滑动导轨 -->
       <div class="audio-bar-center">
-        <input type="range" class="audio-progress-slider" id="audioProgressSlider" min="0" max="100" value="0" step="0.1" aria-label="播放进度">
+        <input type="range" class="audio-progress-slider" id="audioProgressSlider" min="0" max="100" value="0" step="0.1" aria-label="播放进度" data-i18n-aria="audio.progress">
       </div>
 
       <!-- 右侧：音色切换、倍速切换、下载、关闭 -->
       <div class="audio-bar-right">
-        <button type="button" class="audio-tool-btn" id="audioNextBtn" title="下一篇">›</button>
+        <button type="button" class="audio-tool-btn" id="audioNextBtn" title="下一篇" data-i18n-title="audio.nextTitle">›</button>
         <div class="audio-voice-container">
-          <select id="audioVoiceSelect" class="audio-select" title="切换解说音色">
+          <select id="audioVoiceSelect" class="audio-select" title="切换解说音色" data-i18n-title="audio.voiceTitle">
             <option value="zh-CN-YunyangNeural">云扬 · 沉稳解说 (推荐)</option>
             <option value="zh-CN-YunxiNeural">云希 · 财经叙事</option>
             <option value="zh-CN-YunjianNeural">云健 · 沉郁旁白</option>
             <option value="zh-CN-XiaoxiaoNeural">晓晓 · 清澈知性</option>
           </select>
         </div>
-        <button type="button" class="audio-speed-btn" id="audioSpeedBtn" title="切换播放倍速">1.0x</button>
-        <a class="audio-tool-btn" id="audioDownloadBtn" title="下载音频 MP3" download target="_blank">
+        <button type="button" class="audio-speed-btn" id="audioSpeedBtn" title="切换播放倍速" data-i18n-title="audio.speedTitle">1.0x</button>
+        <a class="audio-tool-btn" id="audioDownloadBtn" title="下载音频 MP3" data-i18n-title="audio.downloadTitle" download target="_blank">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         </a>
-        <button type="button" class="audio-tool-btn audio-close-btn" id="audioCloseBtn" title="关闭音频播放条">✕</button>
+        <button type="button" class="audio-tool-btn audio-close-btn" id="audioCloseBtn" title="关闭音频播放条" data-i18n-title="audio.closeTitle">✕</button>
       </div>
     </div>
     <audio id="globalAudioPlayer" preload="auto" playsinline style="display:none;"></audio>
   </div>
 
-  <div class="listen-queue-drawer" id="listenQueueDrawer" style="display:none;" aria-label="稍后听队列">
-    <div class="listen-queue-header"><div><strong>🎧 稍后听</strong><small>按顺序连续播放</small></div><button class="listen-queue-clear-btn" id="listenQueueClearBtn" type="button" title="清空稍后听队列">清空</button></div>
+  <div class="listen-queue-drawer" id="listenQueueDrawer" style="display:none;" aria-label="稍后听队列" data-i18n-aria="audio.queueAria">
+    <div class="listen-queue-header"><div><strong data-i18n="audio.queueTitle">🎧 稍后听</strong><small data-i18n="audio.queueSub">按顺序连续播放</small></div><button class="listen-queue-clear-btn" id="listenQueueClearBtn" type="button" title="清空稍后听队列">清空</button></div>
     <div class="listen-queue-list" id="listenQueueList"></div>
   </div>
 
+  <script src="/js/i18n.js?v=20261101_1000"></script>
   <script src="/js/app.js?v=20261110_2"></script>
 </body>
 </html>

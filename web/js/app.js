@@ -35,11 +35,11 @@
   };
 
   const ALERT_CONFIG = {
-    note: { label: '说明', tag: 'NOTE' },
-    tip: { label: '提示', tag: 'TIP' },
-    important: { label: '重点', tag: 'IMPORTANT' },
-    warning: { label: '注意', tag: 'WARNING' },
-    caution: { label: '警告', tag: 'CAUTION' }
+    get note() { return { label: window.t ? window.t('alerts.note') : '说明', tag: 'NOTE' }; },
+    get tip() { return { label: window.t ? window.t('alerts.tip') : '提示', tag: 'TIP' }; },
+    get important() { return { label: window.t ? window.t('alerts.important') : '重点', tag: 'IMPORTANT' }; },
+    get warning() { return { label: window.t ? window.t('alerts.warning') : '注意', tag: 'WARNING' }; },
+    get caution() { return { label: window.t ? window.t('alerts.caution') : '警告', tag: 'CAUTION' }; }
   };
 
   const state = {
@@ -159,6 +159,8 @@
     }
 
     bindDOMElements();
+    if (window.i18n && window.i18n.apply) window.i18n.apply();
+    initI18nListener();
     applyTheme(state.theme);
     initFontPreferences();
     initMarkdownParser();
@@ -1183,6 +1185,12 @@
       btn.classList.toggle('active', btn.getAttribute('data-theme') === state.theme);
     });
 
+    // 同步语言切换按钮的初始激活状态
+    const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
+    popover.querySelectorAll('.lang-opt-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-lang') === curLang);
+    });
+
     fontBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const isVisible = popover.style.display !== 'none';
@@ -1209,6 +1217,18 @@
       });
     });
 
+    popover.querySelectorAll('.lang-opt-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetLang = btn.getAttribute('data-lang');
+        if (targetLang && window.i18n && window.i18n.setLang) {
+          window.i18n.setLang(targetLang);
+          popover.querySelectorAll('.lang-opt-btn').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-lang') === targetLang);
+          });
+        }
+      });
+    });
+
     popover.querySelectorAll('.font-opt-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const font = btn.getAttribute('data-font');
@@ -1229,6 +1249,33 @@
       if (cur < 20) {
         cur = Math.round((cur + 0.5) * 10) / 10;
         applyFontSize(cur);
+      }
+    });
+  }
+
+  function initI18nListener() {
+    window.addEventListener('i18n-changed', (e) => {
+      const newLang = e.detail?.lang || (window.i18n ? window.i18n.getLang() : 'zh-CN');
+      document.querySelectorAll('.lang-opt-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-lang') === newLang);
+      });
+
+      // 刷新当前文档渲染或专栏渲染
+      if (state.isShareMode && state.currentShareDoc) {
+        if (state.currentShareDoc.is_folder) {
+          renderSharedFolder(state.currentShareDoc);
+        } else {
+          renderSharedDocument(state.currentShareDoc);
+        }
+      } else if (state.currentDoc) {
+        renderDocument(state.currentDoc);
+      }
+
+      // 刷新收藏、最近阅读
+      renderFavorites();
+      renderRecentReads();
+      if (state.currentRepo) {
+        loadRecentCreated(state.currentRepo.ID);
       }
     });
   }
@@ -2364,10 +2411,11 @@
         `;
       }).join('');
 
+      const t = window.t || ((k) => k);
       el.modalSearchResults.innerHTML = `
         <div class="search-modal-recent-header">
-          <span>⏱️ 最近生成与更新的文档</span>
-          <span class="search-modal-recent-hint">支持 ↑ ↓ 选择，Enter 直接打开</span>
+          <span>⏱️ ${t('sidebar.sectionRecentCreated')}</span>
+          <span class="search-modal-recent-hint">${t('search.hintSelect')} ↑ ↓, Enter ${t('search.hintOpen')}</span>
         </div>
         ${html}
       `;
@@ -2385,13 +2433,14 @@
       return;
     }
 
+    const t = window.t || ((k) => k);
     el.modalSearchResults.innerHTML = `
       <div class="search-empty-state">
         <div class="search-empty-icon">
           <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         </div>
-        <div class="search-empty-text">输入关键词即可秒级检索</div>
-        <div class="search-empty-sub">支持快速直达文档，或切换「搜正文全文」跨文件透视内容细节</div>
+        <div class="search-empty-text">${t('search.emptyText')}</div>
+        <div class="search-empty-sub">${t('search.emptySub')}</div>
       </div>
     `;
   }
@@ -2399,10 +2448,11 @@
   function renderSearchLoadingState() {
     if (!el.modalSearchResults) return;
     if (el.modalSearchCount) el.modalSearchCount.style.display = 'none';
+    const t = window.t || ((k) => k);
     el.modalSearchResults.innerHTML = `
       <div class="search-loading-state">
         <div class="mindmap-spinner" style="margin-bottom:12px;"></div>
-        <div class="search-empty-text" style="font-weight:normal;color:var(--text-secondary);">正在检索知识库...</div>
+        <div class="search-empty-text" style="font-weight:normal;color:var(--text-secondary);">${t('search.searching')}</div>
       </div>
     `;
   }
@@ -2410,22 +2460,20 @@
   function renderSearchResults(items, query) {
     if (!el.modalSearchResults) return;
 
+    const t = window.t || ((k) => k);
     if (!items || items.length === 0) {
       if (el.modalSearchCount) el.modalSearchCount.style.display = 'none';
-      const isTitle = state.searchModalMode === 'title';
       el.modalSearchResults.innerHTML = `
         <div class="search-empty-state">
-          <div class="search-empty-text">未找到相关${isTitle ? '文档或路径' : '正文内容'}</div>
-          <div class="search-empty-sub">
-            尝试更换关键词${isTitle ? '，或点击上方「搜正文全文」深入文章内部检索' : '，或切换至「跨全部知识库」扩大范围'}
-          </div>
+          <div class="search-empty-text">${t('search.noResults')}</div>
+          <div class="search-empty-sub">${t('search.emptySub')}</div>
         </div>
       `;
       return;
     }
 
     if (el.modalSearchCount) {
-      el.modalSearchCount.textContent = `找到 ${items.length} 个结果`;
+      el.modalSearchCount.textContent = t('search.countFound', { count: items.length });
       el.modalSearchCount.style.display = 'block';
     }
 
@@ -2692,14 +2740,17 @@
     const btn = document.getElementById('favoriteBtn');
     if (!btn) return;
     const fav = isFavorite(path);
+    const t = window.t || ((k) => k);
     if (fav) {
       btn.className = 'btn btn-favorite-active';
-      btn.title = '取消收藏';
-      btn.innerHTML = `${SVG_ICONS.starFilled} <span class="btn-text-full">已收藏</span><span class="btn-text-short">已收藏</span>`;
+      btn.title = t('article.unstarDocTitle');
+      const text = t('article.favorited');
+      btn.innerHTML = `${SVG_ICONS.starFilled} <span class="btn-text-full">${text}</span><span class="btn-text-short">${text}</span>`;
     } else {
       btn.className = 'btn';
-      btn.title = '收藏此文档';
-      btn.innerHTML = `${SVG_ICONS.star} <span class="btn-text-full">收藏</span><span class="btn-text-short">收藏</span>`;
+      btn.title = t('article.starDocTitle');
+      const text = t('article.favorite');
+      btn.innerHTML = `${SVG_ICONS.star} <span class="btn-text-full">${text}</span><span class="btn-text-short">${text}</span>`;
     }
   }
 
@@ -2711,7 +2762,7 @@
     const favs = getFavorites();
 
     if (badgeEl) {
-      badgeEl.textContent = `${favs.length} 项`;
+      badgeEl.textContent = window.t ? window.t('common.itemsCount', { count: favs.length }) : `${favs.length} 项`;
     }
     if (tabFavBadge) {
       tabFavBadge.textContent = favs.length;
@@ -2724,7 +2775,7 @@
       if (secEl && !secEl.dataset.userToggled) {
         secEl.classList.add('collapsed');
       }
-      listEl.innerHTML = '<div class="section-empty-hint">暂无收藏与书签，可收藏单篇文档或给目录打书签</div>';
+      listEl.innerHTML = `<div class="section-empty-hint">${window.t ? window.t('sidebar.emptyFavorites') : '暂无收藏与书签，可收藏单篇文档或给目录打书签'}</div>`;
       return;
     }
 
@@ -2839,7 +2890,8 @@
       if (secEl && !secEl.dataset.userToggled) {
         secEl.classList.add('collapsed');
       }
-      listEl.innerHTML = `<div class="section-empty-hint">${currentRepo ? `「${escapeHtml(currentRepo.Name)}」` : ''}暂无最近阅读记录</div>`;
+      const emptyRecentTxt = window.t ? window.t('sidebar.emptyRecentReads') : '暂无最近阅读记录';
+      listEl.innerHTML = `<div class="section-empty-hint">${currentRepo ? `「${escapeHtml(currentRepo.Name)}」` : ''}${emptyRecentTxt}</div>`;
       return;
     }
 
@@ -2899,14 +2951,15 @@
   async function loadRecentCreated(repoID) {
     const listEl = document.getElementById('recentCreatedList');
     if (!listEl) return;
-    listEl.innerHTML = '<div class="section-empty-hint">正在读取最新研报...</div>';
+    const t = window.t || ((k) => k);
+    listEl.innerHTML = `<div class="section-empty-hint">${t('sidebar.readingRecentDocs')}</div>`;
 
     try {
       const res = await fetch(`/api/recent?repo=${encodeURIComponent(repoID)}&limit=30`);
       if (!res.ok) throw new Error('Failed to load recent files');
       const files = await res.json();
       if (!files || files.length === 0) {
-        listEl.innerHTML = '<div class="section-empty-hint">该仓库暂无近期更新文章</div>';
+        listEl.innerHTML = `<div class="section-empty-hint">${t('sidebar.emptyRecentCreated')}</div>`;
         return;
       }
 
@@ -2940,17 +2993,20 @@
         listEl.appendChild(card);
       });
     } catch (e) {
-      listEl.innerHTML = `<div class="section-empty-hint" style="color:#ef4444;">读取失败: ${e.message}</div>`;
+      const failMsg = window.t ? window.t('common.readFailed', { msg: e.message }) : `读取失败: ${e.message}`;
+      listEl.innerHTML = `<div class="section-empty-hint" style="color:#ef4444;">${failMsg}</div>`;
     }
   }
 
   function formatTimeAgo(ms) {
     const diff = Math.floor((Date.now() - ms) / 1000);
-    if (diff < 60) return '刚刚';
-    if (diff < 3600) return `${Math.floor(diff / 60)}分钟前`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}小时前`;
-    if (diff < 86400 * 30) return `${Math.floor(diff / 86400)}天前`;
-    return new Date(ms).toLocaleDateString([], { month: 'numeric', day: 'numeric' });
+    const t = window.t;
+    if (diff < 60) return t ? t('time.justNow') : '刚刚';
+    if (diff < 3600) return t ? t('time.minutesAgo', { min: Math.floor(diff / 60) }) : `${Math.floor(diff / 60)}分钟前`;
+    if (diff < 86400) return t ? t('time.hoursAgo', { hour: Math.floor(diff / 3600) }) : `${Math.floor(diff / 3600)}小时前`;
+    if (diff < 86400 * 30) return t ? t('time.daysAgo', { day: Math.floor(diff / 86400) }) : `${Math.floor(diff / 86400)}天前`;
+    const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
+    return new Date(ms).toLocaleDateString([curLang], { month: 'numeric', day: 'numeric' });
   }
 
   const DOC_STORAGE_PREFIX = 'doc_lens_doc_v2_';
@@ -3231,59 +3287,62 @@
     if (el.articlePath) el.articlePath.textContent = doc.path;
     if (el.articleTypePill) el.articleTypePill.style.display = 'none';
 
-    const dateStr = new Date(doc.mod_time * 1000).toLocaleString('zh-CN', { hour12: false });
+    const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
+    const dateStr = new Date(doc.mod_time * 1000).toLocaleString(curLang, { hour12: false });
+    const linesText = window.t ? window.t('article.lines') : '行';
     el.articleMeta.innerHTML = `
       <span class="article-meta-item">📅 ${dateStr}</span>
-      <span class="article-meta-item">📏 ${doc.lines} 行</span>
+      <span class="article-meta-item">📏 ${doc.lines} ${linesText}</span>
       <span class="article-meta-item">🏷️ ${escapeHtml(doc.repo_name)}</span>
     `;
 
     const fav = isFavorite(doc.path);
     const isMarkdown = doc.type === 'markdown';
     const isAudioPlayingCurrent = audioState.isPlaying && audioState.currentDoc && audioState.currentDoc.path === doc.path;
+    const t = window.t || ((k) => k);
     el.articleActions.innerHTML = `
       ${isMarkdown ? `
-      <button class="btn btn-audio ${isAudioPlayingCurrent ? 'is-playing' : ''}" id="docAudioBtn" title="听文章（冷峻财经 / 智库解说音色）">
+      <button class="btn btn-audio ${isAudioPlayingCurrent ? 'is-playing' : ''}" id="docAudioBtn" title="${t('article.listenDocTitle')}">
         ${SVG_ICONS.headphones}
-        <span class="btn-text-full">听文章</span>
-        <span class="btn-text-short">听书</span>
+        <span class="btn-text-full">${t('article.listenDoc')}</span>
+        <span class="btn-text-short">${t('article.listenDocShort')}</span>
       </button>
-      <button class="btn" id="addListenQueueBtn" title="加入稍后听，通勤或睡前连续播放">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12V9a8 8 0 0 1 16 0v3"></path><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v-7zM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2v-7z"></path><line x1="12" y1="12" x2="12" y2="20"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg><span class="btn-text-full">稍后听</span><span class="btn-text-short">稍后听</span>
+      <button class="btn" id="addListenQueueBtn" title="${t('article.addListenQueueTitle')}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12V9a8 8 0 0 1 16 0v3"></path><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v-7zM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2v-7z"></path><line x1="12" y1="12" x2="12" y2="20"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg><span class="btn-text-full">${t('article.addListenQueue')}</span><span class="btn-text-short">${t('article.addListenQueueShort')}</span>
       </button>
-      <button class="btn btn-mindmap" id="docMindmapBtn" title="查看文章思维导图（层级大纲脑图）">
+      <button class="btn btn-mindmap" id="docMindmapBtn" title="${t('article.mindmapTitle')}">
         ${SVG_ICONS.mindmap}
-        <span class="btn-text-full">思维导图</span>
-        <span class="btn-text-short">导图</span>
+        <span class="btn-text-full">${t('article.mindmap')}</span>
+        <span class="btn-text-short">${t('article.mindmapShort')}</span>
       </button>
-      <button class="btn btn-history-diff" id="docHistoryDiffBtn" title="查看文档版本章节增量">
+      <button class="btn btn-history-diff" id="docHistoryDiffBtn" title="${t('article.sectionDiffTitle')}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"></circle>
           <polyline points="12 6 12 12 14 14"></polyline>
         </svg>
-        <span class="btn-text-full">章节增量</span>
-        <span class="btn-text-short">增量</span>
+        <span class="btn-text-full">${t('article.sectionDiff')}</span>
+        <span class="btn-text-short">${t('article.sectionDiffShort')}</span>
       </button>` : ''}
-      <button class="btn ${fav ? 'btn-favorite-active' : ''}" id="favoriteBtn" title="${fav ? '取消收藏' : '收藏此文档'}">
+      <button class="btn ${fav ? 'btn-favorite-active' : ''}" id="favoriteBtn" title="${fav ? t('article.unstarDocTitle') : t('article.starDocTitle')}">
         ${fav ? SVG_ICONS.starFilled : SVG_ICONS.star}
-        <span class="btn-text-full">${fav ? '已收藏' : '收藏'}</span>
-        <span class="btn-text-short">${fav ? '已收藏' : '收藏'}</span>
+        <span class="btn-text-full">${fav ? t('article.favorited') : t('article.favorite')}</span>
+        <span class="btn-text-short">${fav ? t('article.favorited') : t('article.favorite')}</span>
       </button>
-      <button class="btn" id="copyLinkBtn" title="复制直达链接">
+      <button class="btn" id="copyLinkBtn" title="${t('article.copyLinkTitle')}">
         ${SVG_ICONS.link}
-        <span class="btn-text-full">复制链接</span>
-        <span class="btn-text-short">链接</span>
+        <span class="btn-text-full">${t('article.copyLink')}</span>
+        <span class="btn-text-short">${t('article.copyLinkShort')}</span>
       </button>
-      <button class="btn btn-share" id="shareDocBtn" title="生成此文档的只读免密分享链接，可安全分享给他人阅读">
+      <button class="btn btn-share" id="shareDocBtn" title="${t('article.shareTitle')}">
         ${SVG_ICONS.share}
-        <span class="btn-text-full">分享</span>
-        <span class="btn-text-short">分享</span>
+        <span class="btn-text-full">${t('article.share')}</span>
+        <span class="btn-text-short">${t('article.shareShort')}</span>
       </button>
       ${state.aiEnabled ? `
-      <button class="btn" id="aiDocTaskBtn" title="针对当前文章派发 AI 任务（补充、修改、解剖或衍生创作）">
+      <button class="btn" id="aiDocTaskBtn" title="${t('article.aiCollabTitle')}">
         ${SVG_ICONS.sparkles}
-        <span class="btn-text-full">AI 协作</span>
-        <span class="btn-text-short">AI</span>
+        <span class="btn-text-full">${t('article.aiCollab')}</span>
+        <span class="btn-text-short">${t('article.aiCollabShort')}</span>
       </button>` : ''}
     `;
 
@@ -3322,10 +3381,11 @@
       await copyTextToClipboard(window.location.href);
       const b = document.getElementById('copyLinkBtn');
       b.classList.add('copy-success');
-      b.innerHTML = `${SVG_ICONS.check} <span class="btn-text-full" style="color:#10b981;">已复制</span><span class="btn-text-short" style="color:#10b981;">已复制</span>`;
+      const copiedText = t('article.codeCopied');
+      b.innerHTML = `${SVG_ICONS.check} <span class="btn-text-full" style="color:#10b981;">${copiedText}</span><span class="btn-text-short" style="color:#10b981;">${copiedText}</span>`;
       setTimeout(() => {
         b.classList.remove('copy-success');
-        b.innerHTML = `${SVG_ICONS.link} <span class="btn-text-full">复制链接</span><span class="btn-text-short">链接</span>`;
+        b.innerHTML = `${SVG_ICONS.link} <span class="btn-text-full">${t('article.copyLink')}</span><span class="btn-text-short">${t('article.copyLinkShort')}</span>`;
       }, 2000);
     });
 
@@ -3402,21 +3462,24 @@
     navGroup.className = 'header-doc-nav-group';
     navGroup.id = 'headerDocNavGroup';
 
+    const t = window.t || ((k) => k);
     let prevBtnHtml = '';
     if (prevDoc) {
+      const prevLabel = t('article.prevDoc');
       prevBtnHtml = `
-        <button class="btn btn-icon header-nav-btn" id="headerPrevDocBtn" aria-label="上一篇: ${escapeHtml(cleanDocTitle(prevDoc.name))}" title="上一篇: ${escapeHtml(cleanDocTitle(prevDoc.name))}">
+        <button class="btn btn-icon header-nav-btn" id="headerPrevDocBtn" aria-label="${prevLabel}: ${escapeHtml(cleanDocTitle(prevDoc.name))}" title="${prevLabel}: ${escapeHtml(cleanDocTitle(prevDoc.name))}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-          <span class="header-nav-text">上一篇</span>
+          <span class="header-nav-text">${prevLabel}</span>
         </button>
       `;
     }
 
     let nextBtnHtml = '';
     if (nextDoc) {
+      const nextLabel = t('article.nextDoc');
       nextBtnHtml = `
-        <button class="btn btn-icon header-nav-btn" id="headerNextDocBtn" aria-label="下一篇: ${escapeHtml(cleanDocTitle(nextDoc.name))}" title="下一篇: ${escapeHtml(cleanDocTitle(nextDoc.name))}">
-          <span class="header-nav-text">下一篇</span>
+        <button class="btn btn-icon header-nav-btn" id="headerNextDocBtn" aria-label="${nextLabel}: ${escapeHtml(cleanDocTitle(nextDoc.name))}" title="${nextLabel}: ${escapeHtml(cleanDocTitle(nextDoc.name))}">
+          <span class="header-nav-text">${nextLabel}</span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
         </button>
       `;
@@ -6272,6 +6335,7 @@
       headerBar.setAttribute('role', 'button');
       headerBar.setAttribute('tabindex', '0');
       headerBar.setAttribute('title', '点击展开或折叠代码块');
+      const t = window.t || ((k) => k);
       headerBar.innerHTML = `
         <div class="code-header-left">
           <div class="mac-traffic-lights">
@@ -6280,18 +6344,18 @@
             <span class="mac-dot green"></span>
           </div>
           <span class="code-lang-tag">${lang}</span>
-          <span class="code-lines-badge">${lineCount} 行</span>
+          <span class="code-lines-badge">${lineCount} ${t('article.lines')}</span>
         </div>
         <div class="code-header-actions">
-          <button class="code-toggle-btn" type="button" aria-expanded="${!defaultCollapsed}" title="${defaultCollapsed ? '展开代码' : '收起代码'}">
+          <button class="code-toggle-btn" type="button" aria-expanded="${!defaultCollapsed}" title="${defaultCollapsed ? t('article.expandCode') : t('article.collapseCode')}">
             <svg class="code-toggle-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
-            <span class="code-toggle-text">${defaultCollapsed ? '展开' : '收起'}</span>
+            <span class="code-toggle-text">${defaultCollapsed ? t('article.expand') : t('article.collapse')}</span>
           </button>
-          <button class="code-copy-btn" type="button" title="复制代码">
+          <button class="code-copy-btn" type="button" title="${t('article.copyCodeTitle')}">
             ${SVG_ICONS.copy}
-            <span>复制</span>
+            <span>${t('article.copyCode')}</span>
           </button>
         </div>
       `;
@@ -6304,12 +6368,12 @@
         const isCollapsed = wrapper.classList.toggle('is-collapsed');
         if (isCollapsed) {
           toggleBtn.setAttribute('aria-expanded', 'false');
-          toggleBtn.title = '展开代码';
-          toggleText.textContent = '展开';
+          toggleBtn.title = t('article.expandCode');
+          toggleText.textContent = t('article.expand');
         } else {
           toggleBtn.setAttribute('aria-expanded', 'true');
-          toggleBtn.title = '收起代码';
-          toggleText.textContent = '收起';
+          toggleBtn.title = t('article.collapseCode');
+          toggleText.textContent = t('article.collapse');
           if (window.Prism && code && !code.dataset.highlighted) {
             try {
               Prism.highlightElement(code);
@@ -6335,9 +6399,9 @@
       copyBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
         await copyTextToClipboard((code || pre).innerText);
-        copyBtn.innerHTML = `${SVG_ICONS.check} <span style="color:#10b981;">已复制</span>`;
+        copyBtn.innerHTML = `${SVG_ICONS.check} <span style="color:#10b981;">${t('article.codeCopied')}</span>`;
         setTimeout(() => {
-          copyBtn.innerHTML = `${SVG_ICONS.copy} <span>复制</span>`;
+          copyBtn.innerHTML = `${SVG_ICONS.copy} <span>${t('article.copyCode')}</span>`;
         }, 2000);
       });
 
@@ -8907,7 +8971,7 @@
       setMediaSessionPlaybackState('playing');
       updateAudioPlayButtonUI(true);
       if (el.audioStatusPill) {
-        el.audioStatusPill.textContent = '播放中';
+        el.audioStatusPill.textContent = window.t ? window.t('audio.statusPlaying') : '播放中';
         el.audioStatusPill.className = 'audio-status-pill playing';
       }
       const audioBtn = document.getElementById('docAudioBtn');
@@ -8919,7 +8983,7 @@
       setMediaSessionPlaybackState('paused');
       updateAudioPlayButtonUI(false);
       if (el.audioStatusPill) {
-        el.audioStatusPill.textContent = '已暂停';
+        el.audioStatusPill.textContent = window.t ? window.t('audio.statusPaused') : '已暂停';
         el.audioStatusPill.className = 'audio-status-pill';
       }
       const audioBtn = document.getElementById('docAudioBtn');
@@ -8933,7 +8997,7 @@
       el.audioProgressSlider.value = 0;
       el.audioCurrentTime.textContent = '00:00';
       if (el.audioStatusPill) {
-        el.audioStatusPill.textContent = '已播完';
+        el.audioStatusPill.textContent = window.t ? window.t('audio.statusEnded') : '已播完';
         el.audioStatusPill.className = 'audio-status-pill';
       }
       const audioBtn = document.getElementById('docAudioBtn');
@@ -8945,7 +9009,7 @@
       audioState.isPlaying = false;
       updateAudioPlayButtonUI(false);
       if (el.audioStatusPill) {
-        el.audioStatusPill.textContent = '加载失败';
+        el.audioStatusPill.textContent = window.t ? window.t('audio.statusLoadError') : '加载失败';
         el.audioStatusPill.className = 'audio-status-pill';
       }
     });
@@ -9065,7 +9129,7 @@
       el.audioTrackTitle.title = docTitle;
     }
     if (el.audioStatusPill) {
-      el.audioStatusPill.textContent = '检查中...';
+      el.audioStatusPill.textContent = window.t ? window.t('audio.statusChecking') : '检查中...';
       el.audioStatusPill.className = 'audio-status-pill generating';
     }
     if (el.audioPlayToggleBtn) {
@@ -9090,7 +9154,7 @@
 
       // 未缓存或强制切换：调用生成
       if (el.audioStatusPill) {
-        el.audioStatusPill.textContent = '🎙️ 正在合成解说音频 (约2~5秒)...';
+        el.audioStatusPill.textContent = window.t ? window.t('audio.statusSynthesizing') : '🎙️ 正在合成解说音频 (约2~5秒)...';
       }
 
       const genRes = await fetch('/api/audio/generate', {
@@ -9113,7 +9177,8 @@
     } catch (err) {
       console.error('[Audio] Error synthesizing audio:', err);
       if (el.audioStatusPill) {
-        el.audioStatusPill.textContent = '合成失败: ' + err.message;
+        const failPrefix = window.t ? window.t('audio.statusSynthFailed') : '合成失败: ';
+        el.audioStatusPill.textContent = failPrefix + err.message;
         el.audioStatusPill.className = 'audio-status-pill';
       }
       if (el.audioPlayToggleBtn) {
@@ -9148,7 +9213,7 @@
     }
 
     if (el.audioStatusPill) {
-      el.audioStatusPill.textContent = '已就绪';
+      el.audioStatusPill.textContent = window.t ? window.t('audio.statusReady') : '已就绪';
       el.audioStatusPill.className = 'audio-status-pill playing';
     }
   }
@@ -9304,7 +9369,7 @@
   function renderListenQueue() {
     if (!el.listenQueueList) return;
     if (!audioState.queue.items.length) {
-      el.listenQueueList.innerHTML = '<div class="listen-queue-empty">队列还是空的，在文章页点击“稍后听”即可加入。</div>';
+      el.listenQueueList.innerHTML = `<div class="listen-queue-empty">${window.t ? window.t('audio.queueEmpty') : '暂无待播内容，可在文章顶部点击「稍后听」添加'}</div>`;
       return;
     }
     el.listenQueueList.innerHTML = audioState.queue.items.map((item, index) => `<div class="listen-queue-item ${item.id === audioState.queue.current_id ? 'active' : ''}" data-id="${escapeHtml(item.id)}"><button class="listen-item-play">${item.status === 'completed' ? '✓' : '▶'}</button><div class="listen-item-info"><strong>${escapeHtml(item.title)}</strong><small>${index + 1} · ${item.position ? '已听 ' + formatAudioTime(item.position) : '未播放'}</small></div><button class="listen-item-remove">✕</button></div>`).join('');
@@ -9418,12 +9483,13 @@
     const title = doc.name ? cleanDocTitle(doc.name) : (doc.title || (doc.path ? doc.path.split('/').pop() : '未命名文档'));
     if (el.shareModalDocTitle) el.shareModalDocTitle.textContent = (isFolder ? '📚 ' : '') + title;
     if (el.shareModalDocPath) el.shareModalDocPath.textContent = (isFolder ? '[专栏目录] ' : '') + (doc.rel_path || doc.path || '');
-    if (el.shareModalHeading) el.shareModalHeading.textContent = isFolder ? '分享专栏 / 目录' : '分享此文档';
+    const t = window.t || ((k) => k);
+    if (el.shareModalHeading) el.shareModalHeading.textContent = isFolder ? t('share.shareFolderHeading') : t('share.modalHeading');
     if (el.shareModalDocIcon) el.shareModalDocIcon.textContent = isFolder ? '📁' : '📄';
     if (el.shareCreateIntro) {
       el.shareCreateIntro.textContent = isFolder
-        ? '生成专栏专属只读短链接后，访客可阅读该目录下所有章节文章并查看专栏目录树，其他仓库与目录安全隔离。'
-        : '生成免密只读专属链接后，可安全分享给他人阅读，全库其他资料安全隔离。';
+        ? t('share.createIntroFolder')
+        : t('share.createIntro');
     }
 
     // 重置未分享面板初始值
@@ -10779,10 +10845,11 @@
 
   function renderSharedFolder(docData) {
     if (!docData) return;
-    const folderTitle = docData.title || '专栏';
+    const t = window.t || ((k) => k);
+    const folderTitle = docData.title || t('share.columnBadge');
     const isReadmeDoc = docData.subpath && /^(readme|index)\.md$/i.test(docData.subpath);
-    const docTitle = isReadmeDoc ? '专栏总览' : (docData.doc_title ? cleanDocTitle(docData.doc_title) : folderTitle);
-    document.title = `${docTitle} - 《${folderTitle}》专栏 - DocLens`;
+    const docTitle = isReadmeDoc ? t('share.columnOverview') : (docData.doc_title ? cleanDocTitle(docData.doc_title) : folderTitle);
+    document.title = `${docTitle} - 《${folderTitle}》 - DocLens`;
 
     // 1. 侧边栏专属定制：展示专栏大纲目录
     if (el.sidebar) el.sidebar.style.display = '';
@@ -10791,7 +10858,7 @@
     const fileTreeHeader = document.querySelector('#headerFileTree .section-title');
     if (fileTreeHeader) {
       fileTreeHeader.innerHTML = `
-        <span class="shared-column-badge">专栏目录</span>
+        <span class="shared-column-badge">${t('share.columnCatalog')}</span>
         <span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(folderTitle)}">${escapeHtml(folderTitle)}</span>
       `;
     }
@@ -10810,7 +10877,7 @@
           <span>${escapeHtml(docData.repo_name || '知识库')}</span>
         </span>
         <span class="breadcrumb-sep">/</span>
-        <span class="breadcrumb-item"><span class="shared-column-badge" style="margin-right:2px;">专栏</span>${escapeHtml(folderTitle)}</span>
+        <span class="breadcrumb-item"><span class="shared-column-badge" style="margin-right:2px;">${t('share.columnBadge')}</span>${escapeHtml(folderTitle)}</span>
         <span class="breadcrumb-sep">/</span>
         <span class="breadcrumb-item active">${escapeHtml(docTitle)}</span>
       `;
@@ -10819,13 +10886,14 @@
     if (el.articlePath) el.articlePath.textContent = docData.subpath ? `${docData.folder_path}/${docData.subpath}` : (docData.folder_path || '');
     if (el.articleTypePill) el.articleTypePill.style.display = 'none';
 
-    const dateStr = new Date((docData.mod_time || 0) * 1000).toLocaleString('zh-CN', { hour12: false });
+    const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
+    const dateStr = new Date((docData.mod_time || 0) * 1000).toLocaleString(curLang, { hour12: false });
     if (el.articleMeta) {
       el.articleMeta.innerHTML = `
         <span class="article-meta-item">📅 ${dateStr}</span>
-        <span class="article-meta-item">📏 ${docData.lines || 0} 行</span>
-        <span class="article-meta-item">👁️ ${docData.view_count || 1} 次阅读</span>
-        <span class="article-meta-item">🏷️ 专栏体系只读保护</span>
+        <span class="article-meta-item">📏 ${docData.lines || 0} ${t('article.lines')}</span>
+        <span class="article-meta-item">👁️ ${t('share.viewCounter', { count: docData.view_count || 1 })}</span>
+        <span class="article-meta-item">🏷️ ${t('share.columnReadOnly')}</span>
       `;
     }
 
@@ -10835,17 +10903,17 @@
     if (el.articleActions) {
       el.articleActions.innerHTML = `
         ${isMarkdown ? `
-        <button class="btn btn-audio" id="sharedAudioBtn" title="听文章">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">听文章</span></button>
-        <button class="btn" id="addSharedListenQueueBtn" title="加入稍后听"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12V9a8 8 0 0 1 16 0v3"></path><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h-2v-7zM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2v-7z"></path><line x1="12" y1="12" x2="12" y2="20"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg><span class="btn-text-full">稍后听</span></button>
-        <button class="btn btn-mindmap" id="docMindmapBtn" title="查看文章思维导图（层级大纲脑图）">
+        <button class="btn btn-audio" id="sharedAudioBtn" title="${t('article.listenDocTitle')}">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">${t('article.listenDoc')}</span></button>
+        <button class="btn" id="addSharedListenQueueBtn" title="${t('article.addListenQueueTitle')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12V9a8 8 0 0 1 16 0v3"></path><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h-2v-7zM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2v-7z"></path><line x1="12" y1="12" x2="12" y2="20"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg><span class="btn-text-full">${t('article.addListenQueue')}</span></button>
+        <button class="btn btn-mindmap" id="docMindmapBtn" title="${t('article.mindmapTitle')}">
           ${SVG_ICONS.mindmap}
-          <span class="btn-text-full">思维导图</span>
-          <span class="btn-text-short">导图</span>
+          <span class="btn-text-full">${t('article.mindmap')}</span>
+          <span class="btn-text-short">${t('article.mindmapShort')}</span>
         </button>` : ''}
-        <button class="btn" id="copyShareLinkBtn" title="复制当前章节分享链接">
+        <button class="btn" id="copyShareLinkBtn" title="${t('share.copyChapterLinkTitle')}">
           ${SVG_ICONS.link}
-          <span class="btn-text-full">复制章节链接</span>
-          <span class="btn-text-short">链接</span>
+          <span class="btn-text-full">${t('share.copyChapterLink')}</span>
+          <span class="btn-text-short">${t('article.copyLinkShort')}</span>
         </button>
       `;
 
@@ -10999,12 +11067,14 @@
     if (el.articlePath) el.articlePath.textContent = docData.rel_path || '';
     if (el.articleTypePill) el.articleTypePill.style.display = 'none';
 
-    const dateStr = new Date((docData.mod_time || 0) * 1000).toLocaleString('zh-CN', { hour12: false });
+    const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
+    const dateStr = new Date((docData.mod_time || 0) * 1000).toLocaleString(curLang, { hour12: false });
+    const t = window.t || ((k) => k);
     if (el.articleMeta) {
       el.articleMeta.innerHTML = `
         <span class="article-meta-item">📅 ${dateStr}</span>
-        <span class="article-meta-item">📏 ${docData.lines || 0} 行</span>
-        <span class="article-meta-item">👁️ ${docData.view_count || 1} 次阅读</span>
+        <span class="article-meta-item">📏 ${docData.lines || 0} ${t('article.lines')}</span>
+        <span class="article-meta-item">👁️ ${t('share.viewCounter', { count: docData.view_count || 1 })}</span>
         <span class="article-meta-item">🏷️ ${escapeHtml(docData.repo_name || '')}</span>
       `;
     }
@@ -11013,17 +11083,17 @@
     if (el.articleActions) {
       el.articleActions.innerHTML = `
         ${isMarkdown ? `
-        <button class="btn btn-audio" id="sharedAudioBtn" title="听文章">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">听文章</span></button>
-        <button class="btn" id="addSharedListenQueueBtn" title="加入稍后听"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12V9a8 8 0 0 1 16 0v3"></path><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h-2v-7zM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2v-7z"></path><line x1="12" y1="12" x2="12" y2="20"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg><span class="btn-text-full">稍后听</span></button>
-        <button class="btn btn-mindmap" id="docMindmapBtn" title="查看文章思维导图（层级大纲脑图）">
+        <button class="btn btn-audio" id="sharedAudioBtn" title="${t('article.listenDocTitle')}">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">${t('article.listenDoc')}</span></button>
+        <button class="btn" id="addSharedListenQueueBtn" title="${t('article.addListenQueueTitle')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12V9a8 8 0 0 1 16 0v3"></path><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h-2v-7zM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2v-7z"></path><line x1="12" y1="12" x2="12" y2="20"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg><span class="btn-text-full">${t('article.addListenQueue')}</span></button>
+        <button class="btn btn-mindmap" id="docMindmapBtn" title="${t('article.mindmapTitle')}">
           ${SVG_ICONS.mindmap}
-          <span class="btn-text-full">思维导图</span>
-          <span class="btn-text-short">导图</span>
+          <span class="btn-text-full">${t('article.mindmap')}</span>
+          <span class="btn-text-short">${t('article.mindmapShort')}</span>
         </button>` : ''}
-        <button class="btn" id="copyShareLinkBtn" title="复制当前分享链接">
+        <button class="btn" id="copyShareLinkBtn" title="${t('share.copyShareLinkTitle')}">
           ${SVG_ICONS.link}
-          <span class="btn-text-full">复制链接</span>
-          <span class="btn-text-short">链接</span>
+          <span class="btn-text-full">${t('article.copyLink')}</span>
+          <span class="btn-text-short">${t('article.copyLinkShort')}</span>
         </button>
       `;
 
