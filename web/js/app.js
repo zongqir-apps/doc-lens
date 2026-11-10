@@ -191,6 +191,7 @@
         state.isShareMode = true;
         state.shareId = targetShareId;
         document.body.classList.add('is-share-mode');
+        loadListenQueue().catch(() => {});
         if (el.sharedBadge) el.sharedBadge.style.display = 'inline-flex';
         if (el.sharedHomeBtn) el.sharedHomeBtn.style.display = 'inline-flex';
         const effectivePass = state.sharePasscode || getStoredSharePasscode(targetShareId) || '';
@@ -202,6 +203,7 @@
           state.sharedFolderTree = null;
           state.sharedActiveSubpath = '';
           document.body.classList.remove('is-share-mode', 'is-share-folder');
+          loadListenQueue().catch(() => {});
           if (el.sharedBadge) el.sharedBadge.style.display = 'none';
           if (el.sharedHomeBtn) el.sharedHomeBtn.style.display = 'none';
         }
@@ -216,6 +218,7 @@
       state.isShareMode = true;
       state.shareId = shareMatch[2];
       document.body.classList.add('is-share-mode');
+      loadListenQueue().catch(() => {});
       if (el.sharedBadge) el.sharedBadge.style.display = 'inline-flex';
       if (el.sharedHomeBtn) el.sharedHomeBtn.style.display = 'inline-flex';
       const initSubpath = decodeURIComponent((window.location.hash || '').replace(/^#/, ''));
@@ -8825,6 +8828,10 @@
         localStorage.setItem('doc_lens_tts_voice', audioState.voice);
         if (audioState.currentDoc) {
           playDocAudio(audioState.currentDoc, true);
+        } else if (audioState.queueItem && audioState.queueItem.share_id) {
+          const item = audioState.queueItem;
+          item.position = audioState.audio.currentTime || 0;
+          playListenItem(item, true);
         }
       });
     }
@@ -9150,12 +9157,39 @@
     return `/api/audio.mp3?repo=${encodeURIComponent(repoId)}&path=${encodeURIComponent(relPath)}&voice=${encodeURIComponent(voice)}`;
   }
 
+  const guestListenQueueKey = 'doc_lens_guest_listen_queue_v1';
+
+  function readGuestListenQueue() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(guestListenQueueKey) || '{}');
+      const items = Array.isArray(stored.items) ? stored.items.filter(item =>
+        item && typeof item.id === 'string' && typeof item.share_id === 'string' &&
+        typeof item.title === 'string' && typeof item.subpath === 'string'
+      ) : [];
+      return { current_id: typeof stored.current_id === 'string' ? stored.current_id : '', items };
+    } catch (e) {
+      return { current_id: '', items: [] };
+    }
+  }
+
+  function saveGuestListenQueue() {
+    try { localStorage.setItem(guestListenQueueKey, JSON.stringify(audioState.queue)); } catch (e) {}
+    updateListenQueueUI();
+  }
+
   async function loadListenQueue() {
     const loadVersion = ++audioState.queueLoadVersion;
+    if (state.isShareMode) {
+      if (audioState.queueItem && !audioState.queueItem.share_id) audioState.queueItem = null;
+      audioState.queue = readGuestListenQueue();
+      updateListenQueueUI();
+      return;
+    }
     const res = await fetch('/api/listen-queue', { cache: 'no-store' });
     if (!res.ok) return;
     const queue = await res.json();
-    if (loadVersion !== audioState.queueLoadVersion) return;
+    if (loadVersion !== audioState.queueLoadVersion || state.isShareMode) return;
+    if (audioState.queueItem && audioState.queueItem.share_id) audioState.queueItem = null;
     audioState.queue = queue;
     updateListenQueueUI();
   }
@@ -9179,6 +9213,23 @@
     await loadListenQueue();
     const btn = document.getElementById('addListenQueueBtn');
     if (btn) btn.querySelector('.btn-text-full').textContent = data.added ? '已加入' : '已在队列';
+  }
+
+  function addSharedToListenQueue(docData) {
+    if (!state.shareId) return;
+    const subpath = docData.is_folder ? (docData.subpath || '') : '';
+    const id = `${state.shareId}:${subpath}`;
+    const existing = audioState.queue.items.find(item => item.id === id);
+    if (!existing) {
+      audioState.queue.items.push({
+        id, share_id: state.shareId, subpath,
+        title: docData.doc_title ? cleanDocTitle(docData.doc_title) : (docData.title || '分享文章'),
+        position: 0, status: 'pending'
+      });
+      saveGuestListenQueue();
+    }
+    const btn = document.getElementById('addSharedListenQueueBtn');
+    if (btn) btn.querySelector('.btn-text-full').textContent = existing ? '已在队列' : '已加入';
   }
 
   async function toggleListenQueue() {
@@ -9206,6 +9257,10 @@
     audioState.queue = { current_id: '', items: [] };
     audioState.queueItem = null;
     updateListenQueueUI();
+    if (state.isShareMode) {
+      saveGuestListenQueue();
+      return;
+    }
     const res = await fetch('/api/listen-queue', { method: 'DELETE' });
     if (!res.ok) {
       alert('清空稍后听失败，请稍后重试');
@@ -9223,6 +9278,10 @@
     }
     if (audioState.queueItem && audioState.queueItem.id === item.id) audioState.queueItem = null;
     updateListenQueueUI();
+    if (state.isShareMode) {
+      saveGuestListenQueue();
+      return;
+    }
     const res = await fetch('/api/listen-queue?id=' + encodeURIComponent(item.id), { method: 'DELETE' });
     if (!res.ok) {
       alert('删除失败，请稍后重试');
@@ -9262,6 +9321,17 @@
     audioState.queue.current_id = item.id;
     audioState.queueItem = item;
     audioState.restorePosition = item.position || 0;
+    if (item.share_id) {
+      audioState.currentDoc = null;
+      if (el.docAudioBar) el.docAudioBar.style.display = 'block';
+      if (el.audioTrackTitle) {
+        el.audioTrackTitle.textContent = item.title;
+        el.audioTrackTitle.title = item.title;
+      }
+      startAudioPlayback(buildSharedAudioUrl(item.share_id, item.subpath), item.title);
+      saveGuestListenQueue();
+      return;
+    }
     const doc = { repo_id: item.repo_id, rel_path: item.path, path: item.path };
     if (immediate) {
       audioState.currentDoc = doc;
@@ -9297,6 +9367,11 @@
       badge.style.display = audioState.queue.items.length ? 'inline-flex' : 'none';
     }
 
+    if (finishedItem.share_id) {
+      saveGuestListenQueue();
+      return;
+    }
+
     fetch('/api/listen-queue?id=' + encodeURIComponent(finishedItem.id), { method: 'DELETE', keepalive: true })
       .then(res => { if (!res.ok) throw new Error('remove failed'); })
       .then(() => loadListenQueue())
@@ -9316,6 +9391,10 @@
     if (!id) return;
     const item = audioState.queue.items.find(v => v.id === id);
     if (item) { item.position = position; item.status = status; audioState.queue.current_id = id; }
+    if (item && item.share_id) {
+      saveGuestListenQueue();
+      return;
+    }
     fetch('/api/listen-progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, position, status }), keepalive: true }).catch(() => {});
   }
 
@@ -10671,6 +10750,33 @@
     container.appendChild(fragment);
   }
 
+  function buildSharedAudioUrl(shareId, subpath) {
+    const params = new URLSearchParams({ id: shareId, voice: audioState.voice });
+    const passcode = (shareId === state.shareId ? state.sharePasscode : '') || getStoredSharePasscode(shareId);
+    if (passcode) params.set('passcode', passcode);
+    if (subpath) params.set('subpath', subpath);
+    return `/api/share/audio.mp3?${params}`;
+  }
+
+  function playSharedAudio(docData) {
+    if (!audioState.audio || !state.shareId) return;
+    const subpath = docData.is_folder ? (docData.subpath || '') : '';
+    const url = buildSharedAudioUrl(state.shareId, subpath);
+    if (audioState.audio.src === new URL(url, window.location.href).href) {
+      if (audioState.audio.paused) audioState.audio.play().catch(() => {});
+      else audioState.audio.pause();
+      return;
+    }
+    const queueItem = audioState.queue.items.find(item => item.share_id === state.shareId && item.subpath === subpath) || null;
+    audioState.queueItem = queueItem;
+    if (queueItem) audioState.queue.current_id = queueItem.id;
+    audioState.currentDoc = null;
+    audioState.restorePosition = queueItem ? (queueItem.position || 0) : 0;
+    if (el.docAudioBar) el.docAudioBar.style.display = 'block';
+    startAudioPlayback(url, docData.doc_title ? cleanDocTitle(docData.doc_title) : docData.title);
+    if (queueItem) saveGuestListenQueue();
+  }
+
   function renderSharedFolder(docData) {
     if (!docData) return;
     const folderTitle = docData.title || '专栏';
@@ -10729,6 +10835,8 @@
     if (el.articleActions) {
       el.articleActions.innerHTML = `
         ${isMarkdown ? `
+        <button class="btn btn-audio" id="sharedAudioBtn" title="听文章">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">听文章</span></button>
+        <button class="btn" id="addSharedListenQueueBtn" title="加入稍后听"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12V9a8 8 0 0 1 16 0v3"></path><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h-2v-7zM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2v-7z"></path><line x1="12" y1="12" x2="12" y2="20"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg><span class="btn-text-full">稍后听</span></button>
         <button class="btn btn-mindmap" id="docMindmapBtn" title="查看文章思维导图（层级大纲脑图）">
           ${SVG_ICONS.mindmap}
           <span class="btn-text-full">思维导图</span>
@@ -10742,6 +10850,8 @@
       `;
 
       if (isMarkdown) {
+        document.getElementById('sharedAudioBtn')?.addEventListener('click', () => playSharedAudio(docData));
+        document.getElementById('addSharedListenQueueBtn')?.addEventListener('click', () => addSharedToListenQueue(docData));
         const mindmapBtn = document.getElementById('docMindmapBtn');
         if (mindmapBtn) {
           mindmapBtn.addEventListener('click', () => {
@@ -10903,6 +11013,8 @@
     if (el.articleActions) {
       el.articleActions.innerHTML = `
         ${isMarkdown ? `
+        <button class="btn btn-audio" id="sharedAudioBtn" title="听文章">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">听文章</span></button>
+        <button class="btn" id="addSharedListenQueueBtn" title="加入稍后听"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12V9a8 8 0 0 1 16 0v3"></path><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h-2v-7zM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2v-7z"></path><line x1="12" y1="12" x2="12" y2="20"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg><span class="btn-text-full">稍后听</span></button>
         <button class="btn btn-mindmap" id="docMindmapBtn" title="查看文章思维导图（层级大纲脑图）">
           ${SVG_ICONS.mindmap}
           <span class="btn-text-full">思维导图</span>
@@ -10916,6 +11028,8 @@
       `;
 
       if (isMarkdown) {
+        document.getElementById('sharedAudioBtn')?.addEventListener('click', () => playSharedAudio(docData));
+        document.getElementById('addSharedListenQueueBtn')?.addEventListener('click', () => addSharedToListenQueue(docData));
         const mindmapBtn = document.getElementById('docMindmapBtn');
         if (mindmapBtn) {
           mindmapBtn.addEventListener('click', () => {

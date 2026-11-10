@@ -138,6 +138,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/shares", a.requireAuth(a.handleShares))
 	mux.HandleFunc("/api/shares/", a.requireAuth(a.handleShareItem))
 	mux.HandleFunc("/api/share/content", a.handleShareContent)
+	mux.HandleFunc("/api/share/audio.mp3", a.handleShareAudio)
 	mux.HandleFunc("/api/share/raw", a.handleShareRaw)
 
 	// 3.7 矢量图表引擎 API (D2 毫秒级内存渲染，支持免登预览)
@@ -301,7 +302,7 @@ func (a *App) gzipMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		// 音频流与大媒体文件跳过 gzip 避免无谓开销及 Range 协商冲突
-		if strings.HasPrefix(r.URL.Path, "/api/audio") || strings.HasPrefix(r.URL.Path, "/api/share/raw") {
+		if strings.HasPrefix(r.URL.Path, "/api/audio") || strings.HasPrefix(r.URL.Path, "/api/share/raw") || r.URL.Path == "/api/share/audio.mp3" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -1260,6 +1261,68 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=60, stale-while-revalidate=300")
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func (a *App) handleShareAudio(w http.ResponseWriter, r *http.Request) {
+	item, err := a.sm.GetShare(r.URL.Query().Get("id"))
+	if err != nil {
+		http.Error(w, "share not found or expired", http.StatusNotFound)
+		return
+	}
+	passcode := r.URL.Query().Get("passcode")
+	if item.Passcode != "" && passcode != item.Passcode {
+		http.Error(w, "invalid passcode", http.StatusUnauthorized)
+		return
+	}
+	repo, err := a.rm.GetRepoByID(item.RepoID)
+	if err != nil {
+		http.Error(w, "repo not found", http.StatusNotFound)
+		return
+	}
+	relPath := item.RelPath
+	if item.Type == "folder" {
+		subpath := strings.Trim(r.URL.Query().Get("subpath"), "/")
+		if subpath == "" {
+			http.Error(w, "missing chapter", http.StatusBadRequest)
+			return
+		}
+		relPath = filepath.ToSlash(filepath.Clean(filepath.Join(item.RelPath, subpath)))
+		folder := filepath.ToSlash(filepath.Clean(item.RelPath))
+		if !strings.HasPrefix(relPath, folder+"/") {
+			http.Error(w, "chapter outside shared folder", http.StatusForbidden)
+			return
+		}
+	}
+	doc, err := a.rm.GetCachedFile(repo, relPath)
+	if err != nil || doc.Resp.Type != "markdown" {
+		http.Error(w, "shared article not found", http.StatusNotFound)
+		return
+	}
+	voice := r.URL.Query().Get("voice")
+	if voice == "" {
+		voice = defaultListenVoice
+	}
+	validVoice := false
+	for _, option := range AvailableVoices {
+		if option.ID == voice {
+			validVoice = true
+			break
+		}
+	}
+	if !validVoice {
+		http.Error(w, "invalid voice", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+	defer cancel()
+	cacheFile, err := a.tts.Synthesize(ctx, item.RepoID, relPath, voice, doc.ModTime, doc.Resp.Content)
+	if err != nil {
+		http.Error(w, "audio unavailable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "audio/mpeg")
+	w.Header().Set("Cache-Control", "private, no-store")
+	http.ServeFile(w, r, cacheFile)
 }
 
 func (a *App) handleShareRaw(w http.ResponseWriter, r *http.Request) {
