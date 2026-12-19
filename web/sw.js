@@ -1,0 +1,373 @@
+/* DocLens Service Worker — 防脏缓存 App Shell + 离线阅读/稍后听音文缓存 + Range 206 播放 */
+const APP_VERSION = '__DOCLENS_VERSION__';
+const SHELL_CACHE = 'doclens-shell-' + APP_VERSION;
+const STATIC_CACHE = 'doclens-static-v1';
+const OFFLINE_DATA_CACHE = 'doclens-private-offline-v1';
+
+const MAX_OFFLINE_JSON_ENTRIES = 100;
+const MAX_OFFLINE_AUDIO_ENTRIES = 15;
+
+const PRECACHE_SHELL = [
+  '/',
+  '/manifest.webmanifest',
+  '/css/style.css',
+  '/css/prism.min.css',
+  '/js/i18n.js',
+  '/js/app.js',
+  '/js/markdown-it.min.js',
+  '/js/prism.min.js',
+  '/icons/icon-192.png'
+];
+
+const NEVER_CACHE_PREFIXES = [
+  '/api/version',
+  '/api/auth/',
+  '/api/tasks',
+  '/api/shares',
+  '/api/share/',
+  '/api/diagram/',
+  '/api/doc/',
+  '/api/search',
+  '/api/audio/generate',
+  '/api/listen-progress'
+];
+
+const OFFLINE_API_PREFIXES = [
+  '/api/content',
+  '/api/tree',
+  '/api/repos',
+  '/api/recent',
+  '/api/listen-queue'
+];
+
+function isImmutableStaticPath(pathname) {
+  return (
+    pathname.startsWith('/fonts/') ||
+    pathname.startsWith('/icons/') ||
+    pathname.startsWith('/favicon.') ||
+    pathname.includes('mermaid.min.js') ||
+    pathname.includes('markmap.min.js') ||
+    pathname.includes('markdown-it.min.js') ||
+    pathname.includes('prism.min.')
+  );
+}
+
+function isCoreAppAsset(pathname) {
+  return (
+    pathname === '/css/style.css' ||
+    pathname === '/js/app.js' ||
+    pathname === '/js/i18n.js' ||
+    pathname === '/manifest.webmanifest'
+  );
+}
+
+function isNeverCachePath(pathname) {
+  return NEVER_CACHE_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
+function isOfflineApiPath(pathname) {
+  return OFFLINE_API_PREFIXES.some((p) => pathname === p);
+}
+
+function isAudioStreamPath(pathname) {
+  return pathname === '/api/audio.mp3' || pathname === '/api/audio';
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(SHELL_CACHE).then((cache) =>
+      Promise.allSettled(
+        PRECACHE_SHELL.map((url) =>
+          cache.add(new Request(url, { cache: 'reload', credentials: 'same-origin' }))
+        )
+      )
+    )
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.map((key) => {
+          if (key.startsWith('doclens-shell-') && key !== SHELL_CACHE) {
+            return caches.delete(key);
+          }
+          return Promise.resolve();
+        })
+      );
+      await self.clients.claim();
+    })()
+  );
+});
+
+async function pruneOfflineCache(cache) {
+  const keys = await cache.keys();
+  const jsonKeys = [];
+  const audioKeys = [];
+  for (const req of keys) {
+    const u = new URL(req.url);
+    if (isAudioStreamPath(u.pathname)) {
+      audioKeys.push(req);
+    } else {
+      jsonKeys.push(req);
+    }
+  }
+  if (jsonKeys.length > MAX_OFFLINE_JSON_ENTRIES) {
+    const overflow = jsonKeys.slice(0, jsonKeys.length - MAX_OFFLINE_JSON_ENTRIES);
+    await Promise.all(overflow.map((k) => cache.delete(k)));
+  }
+  if (audioKeys.length > MAX_OFFLINE_AUDIO_ENTRIES) {
+    const overflow = audioKeys.slice(0, audioKeys.length - MAX_OFFLINE_AUDIO_ENTRIES);
+    await Promise.all(overflow.map((k) => cache.delete(k)));
+  }
+}
+
+async function buildRangeResponse(cachedResponse, rangeHeader) {
+  const buf = await cachedResponse.arrayBuffer();
+  const total = buf.byteLength;
+  const match = /^bytes=(\d*)-(\d*)$/i.exec((rangeHeader || '').trim());
+  if (!match) {
+    return new Response(buf, {
+      status: 200,
+      headers: {
+        'Content-Type': cachedResponse.headers.get('Content-Type') || 'audio/mpeg',
+        'Content-Length': String(total),
+        'Accept-Ranges': 'bytes',
+        'X-DocLens-Offline-Cache': '1'
+      }
+    });
+  }
+
+  let start = match[1] === '' ? 0 : parseInt(match[1], 10);
+  let end = match[2] === '' ? total - 1 : parseInt(match[2], 10);
+  if (Number.isNaN(start) || start < 0) start = 0;
+  if (Number.isNaN(end) || end >= total) end = total - 1;
+  if (start > end || start >= total) {
+    return new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': 'bytes */' + total }
+    });
+  }
+
+  const chunk = buf.slice(start, end + 1);
+  return new Response(chunk, {
+    status: 206,
+    statusText: 'Partial Content',
+    headers: {
+      'Content-Type': cachedResponse.headers.get('Content-Type') || 'audio/mpeg',
+      'Content-Range': `bytes ${start}-${end}/${total}`,
+      'Content-Length': String(chunk.byteLength),
+      'Accept-Ranges': 'bytes',
+      'X-DocLens-Offline-Cache': '1'
+    }
+  });
+}
+
+async function handleNavigation(request) {
+  const url = new URL(request.url);
+  try {
+    const networkResp = await fetch(request);
+    if (networkResp && networkResp.ok && !url.pathname.startsWith('/s/') && !url.pathname.startsWith('/share/')) {
+      const cache = await caches.open(SHELL_CACHE);
+      cache.put('/', networkResp.clone()).catch(() => {});
+    }
+    return networkResp;
+  } catch (_) {
+    const cache = await caches.open(SHELL_CACHE);
+    const cachedShell = await cache.match('/');
+    if (cachedShell) return cachedShell;
+    return new Response('当前处于离线状态且暂无可用缓存，请恢复网络后重试。', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+    });
+  }
+}
+
+async function handleCoreAsset(request) {
+  const url = new URL(request.url);
+  const cache = await caches.open(SHELL_CACHE);
+  try {
+    const networkResp = await fetch(request);
+    if (networkResp && networkResp.ok) {
+      cache.put(url.pathname, networkResp.clone()).catch(() => {});
+    }
+    return networkResp;
+  } catch (_) {
+    const cached = (await cache.match(request)) || (await cache.match(url.pathname));
+    if (cached) return cached;
+    throw new Error('Core asset offline miss');
+  }
+}
+
+async function handleImmutableStatic(request) {
+  const cache = await caches.open(STATIC_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const networkResp = await fetch(request);
+  if (networkResp && networkResp.ok) {
+    cache.put(request, networkResp.clone()).catch(() => {});
+  }
+  return networkResp;
+}
+
+async function handleOfflineApi(request) {
+  const cache = await caches.open(OFFLINE_DATA_CACHE);
+  try {
+    const networkResp = await fetch(request);
+    if (networkResp.status === 401) {
+      caches.delete(OFFLINE_DATA_CACHE).catch(() => {});
+      return networkResp;
+    }
+    if (networkResp && networkResp.ok && networkResp.status === 200) {
+      cache.put(request, networkResp.clone()).then(() => pruneOfflineCache(cache)).catch(() => {});
+    }
+    return networkResp;
+  } catch (_) {
+    const cached = await cache.match(request);
+    if (cached) {
+      const headers = new Headers(cached.headers);
+      headers.set('X-DocLens-Offline-Cache', '1');
+      return new Response(cached.body, {
+        status: cached.status,
+        statusText: cached.statusText,
+        headers
+      });
+    }
+    return new Response(JSON.stringify({ error: '当前离线且该文档未缓存' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' }
+    });
+  }
+}
+
+async function handleAudioRequest(request) {
+  const url = new URL(request.url);
+  const cacheKey = url.origin + url.pathname + url.search;
+  const rangeHeader = request.headers.get('range');
+  const cache = await caches.open(OFFLINE_DATA_CACHE);
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    if (rangeHeader) {
+      return buildRangeResponse(cached, rangeHeader);
+    }
+    return cached;
+  }
+  return fetch(request);
+}
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (url.pathname === '/sw.js' || isNeverCachePath(url.pathname)) {
+    return;
+  }
+
+  if (request.mode === 'navigate') {
+    event.respondWith(handleNavigation(request));
+    return;
+  }
+
+  if (isCoreAppAsset(url.pathname)) {
+    event.respondWith(handleCoreAsset(request));
+    return;
+  }
+
+  if (isImmutableStaticPath(url.pathname)) {
+    event.respondWith(handleImmutableStatic(request));
+    return;
+  }
+
+  if (isAudioStreamPath(url.pathname)) {
+    if (url.searchParams.get('check') === 'true') return;
+    event.respondWith(handleAudioRequest(request));
+    return;
+  }
+
+  if (isOfflineApiPath(url.pathname)) {
+    event.respondWith(handleOfflineApi(request));
+    return;
+  }
+});
+
+self.addEventListener('message', (event) => {
+  const data = event.data || {};
+  const reply = (payload) => {
+    if (event.ports && event.ports[0]) {
+      event.ports[0].postMessage(payload);
+    }
+  };
+
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    reply({ ok: true });
+    return;
+  }
+
+  if (data.type === 'GET_VERSION') {
+    reply({ version: APP_VERSION });
+    return;
+  }
+
+  if (data.type === 'CLEAR_PRIVATE_CACHE') {
+    event.waitUntil(
+      caches.delete(OFFLINE_DATA_CACHE).then(() => reply({ ok: true }))
+    );
+    return;
+  }
+
+  if (data.type === 'QUERY_OFFLINE_URLS' && Array.isArray(data.urls)) {
+    event.waitUntil(
+      (async () => {
+        const cache = await caches.open(OFFLINE_DATA_CACHE);
+        const cachedUrls = [];
+        for (const rawUrl of data.urls) {
+          const abs = new URL(rawUrl, self.location.origin).href;
+          const hit = await cache.match(abs);
+          if (hit) cachedUrls.push(rawUrl);
+        }
+        reply({ cachedUrls });
+      })()
+    );
+    return;
+  }
+
+  if (data.type === 'CACHE_OFFLINE_URLS' && Array.isArray(data.urls)) {
+    event.waitUntil(
+      (async () => {
+        const cache = await caches.open(OFFLINE_DATA_CACHE);
+        let cachedCount = 0;
+        let failedCount = 0;
+        const cachedUrls = [];
+        for (const rawUrl of data.urls) {
+          try {
+            const abs = new URL(rawUrl, self.location.origin).href;
+            const existing = await cache.match(abs);
+            if (existing) {
+              cachedCount++;
+              cachedUrls.push(rawUrl);
+              continue;
+            }
+            const resp = await fetch(new Request(abs, { credentials: 'same-origin' }));
+            if (resp && resp.ok && resp.status === 200) {
+              await cache.put(abs, resp.clone());
+              cachedCount++;
+              cachedUrls.push(rawUrl);
+            } else {
+              failedCount++;
+            }
+          } catch (_) {
+            failedCount++;
+          }
+        }
+        await pruneOfflineCache(cache);
+        reply({ cached: cachedCount, failed: failedCount, cachedUrls });
+      })()
+    );
+  }
+});

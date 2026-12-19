@@ -3,10 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="doclens-version" content="__DOCLENS_VERSION__">
+  <meta name="theme-color" content="#ffffff" id="metaThemeColor">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DocLens">
   <title>DocLens - 技术知识库与代码投影引擎</title>
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261026_2145">
   <link rel="alternate icon" type="image/x-icon" href="/favicon.ico?v=20261026_2145">
-  <link rel="apple-touch-icon" href="/favicon.svg?v=20261026_2145">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/css/style.css?v=20261104_2152">
   <link rel="stylesheet" href="/css/prism.min.css?v=2.1.0">
   <script src="/js/markdown-it.min.js"></script>
@@ -17,6 +24,9 @@
   <!-- 顶部导航栏 (Ultra Modern Glassmorphism Header) -->
   <header class="header">
     <div class="header-left">
+      <button class="btn btn-icon-only pwa-back-btn" id="pwaBackBtn" aria-label="返回上一页" title="返回上一页" style="display:none;">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+      </button>
       <button class="btn btn-icon-only menu-toggle-btn" id="menuBtn" aria-label="切换目录树" title="切换目录树 (Alt+B)" data-i18n-aria="header.toggleSidebar" data-i18n-title="header.toggleSidebar">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
       </button>
@@ -39,6 +49,7 @@
     </div>
 
     <div class="header-right">
+      <span class="pwa-offline-badge" id="pwaOfflineBadge" style="display:none;" title="当前网络已断开，正在使用离线缓存">离线</span>
       <div class="quick-search-trigger" id="quickSearchBtn" title="快速聚焦搜索 (Ctrl+K)" data-i18n-title="header.searchPlaceholder">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         <span class="quick-search-text" data-i18n="header.searchPlaceholder">搜索文件</span>
@@ -109,6 +120,16 @@
             <button type="button" class="stepper-btn" id="fontSmallerBtn" title="缩小字号" data-i18n-title="header.fontSizeSmaller">A-</button>
             <span class="stepper-val" id="fontSizeLabel">15.5px</span>
             <button type="button" class="stepper-btn" id="fontBiggerBtn" title="放大字号" data-i18n-title="header.fontSizeBigger">A+</button>
+          </div>
+
+          <!-- PWA 应用安装与服务端版本感知控制 -->
+          <div class="pwa-popover-section" id="pwaPopoverSection">
+            <div class="popover-label">应用与版本 (PWA)</div>
+            <div class="pwa-popover-actions">
+              <button type="button" class="btn btn-sm pwa-install-btn" id="pwaInstallBtn" style="display:none;">📲 安装为桌面/手机 App</button>
+              <button type="button" class="btn btn-sm pwa-check-update-btn" id="pwaCheckUpdateBtn">🔄 检查更新</button>
+            </div>
+            <div class="pwa-popover-meta" id="pwaVersionHint"></div>
           </div>
         </div>
       </div>
@@ -489,23 +510,17 @@
             </div>
           </div>
 
-          <!-- 分享通道选择器：随时切换外网通用与直连加速通道 -->
-          <div class="share-channel-bar">
+          <!-- 分享通道选择器：由后端 config.yaml 的 share_channels 动态下发，默认使用当前网络 -->
+          <div class="share-channel-bar" id="shareChannelBar">
             <div class="share-channel-header">
               <span class="share-channel-label">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
                 <span data-i18n="share.channelLabel">分享通道</span>
               </span>
-              <span class="share-channel-tip" id="shareChannelTip">已选：外网通用 (免端口·全网通)</span>
+              <span class="share-channel-tip" id="shareChannelTip"></span>
             </div>
             <div class="share-channel-pills" id="shareChannelPills">
-              <button type="button" class="share-channel-pill active" data-channel="doc" title="Cloudflare全球隧道加速通道，免端口号，最适合微信与外部好友阅读" data-i18n-title="share.channelDocTitle" data-i18n="share.channelDoc">
-                🌐 外网通用 (doc.zongqir.com)
-              </button>
-              <button type="button" class="share-channel-pill" data-channel="fn" title="IPv6 DDNS直连通道，国内直连高速传输" data-i18n-title="share.channelFnTitle" data-i18n="share.channelFn">
-                ⚡ 直连通道 (fn.zongqir.com)
-              </button>
-              <button type="button" class="share-channel-pill" data-channel="current" title="使用当前网页所在的域名地址" data-i18n-title="share.channelCurrentTitle" data-i18n="share.channelCurrent">
+              <button type="button" class="share-channel-pill active" data-channel="current" title="使用当前网页所在的域名地址" data-i18n-title="share.channelCurrentTitle" data-i18n="share.channelCurrent">
                 📍 当前网络
               </button>
             </div>
@@ -837,7 +852,6 @@
             <button type="button" class="btn close-modal-btn" style="padding:7px 18px;" data-i18n="common.cancel">取消</button>
             <button type="submit" class="btn btn-primary" id="submitDraftBtn" style="font-weight:600;padding:7px 24px;font-size:13.5px;" data-i18n="ai.submitDraftBtn">确定</button>
           </div>
-          </div>
         </div>
       </form>
     </div>
@@ -1086,8 +1100,22 @@
   </div>
 
   <div class="listen-queue-drawer" id="listenQueueDrawer" style="display:none;" aria-label="稍后听队列" data-i18n-aria="audio.queueAria">
-    <div class="listen-queue-header"><div><strong data-i18n="audio.queueTitle">🎧 稍后听</strong><small data-i18n="audio.queueSub">按顺序连续播放</small></div><button class="listen-queue-clear-btn" id="listenQueueClearBtn" type="button" title="清空稍后听队列">清空</button></div>
+    <div class="listen-queue-header">
+      <div><strong data-i18n="audio.queueTitle">🎧 稍后听</strong><small data-i18n="audio.queueSub">按顺序连续播放</small></div>
+      <div class="listen-queue-header-actions">
+        <button class="listen-queue-cache-btn" id="listenQueueCacheBtn" type="button" title="将队列中的文章与语音缓存到本机，断网/地铁也能播">离线缓存</button>
+        <button class="listen-queue-clear-btn" id="listenQueueClearBtn" type="button" title="清空稍后听队列">清空</button>
+      </div>
+    </div>
     <div class="listen-queue-list" id="listenQueueList"></div>
+  </div>
+
+  <!-- PWA 服务端更新实时感知横幅 -->
+  <div class="pwa-update-toast" id="pwaUpdateToast" style="display:none;" role="status" aria-live="polite">
+    <span class="pwa-update-dot"></span>
+    <span class="pwa-update-text" id="pwaUpdateText">发现服务端新版本</span>
+    <button type="button" class="pwa-update-now-btn" id="pwaUpdateNowBtn">立即更新</button>
+    <button type="button" class="pwa-update-dismiss-btn" id="pwaUpdateDismissBtn" aria-label="稍后提醒">✕</button>
   </div>
 
   <script src="/js/i18n.js?v=20261101_1000"></script>

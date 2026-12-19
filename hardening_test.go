@@ -1,0 +1,442 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestSecurity_AllowAttemptBlocksBurst(t *testing.T) {
+	rl := NewRateLimiter()
+	for i := 0; i < 10; i++ {
+		if !rl.AllowAttempt("198.51.100.10") {
+			t.Fatalf("attempt %d should be allowed", i+1)
+		}
+	}
+	if rl.AllowAttempt("198.51.100.10") {
+		t.Fatalf("11th attempt within 30s must be blocked before bcrypt")
+	}
+}
+
+func TestSecurity_ShareRawIsolation(t *testing.T) {
+	tmpDir := t.TempDir()
+	repoDir := filepath.Join(tmpDir, "repo")
+	stateDir := filepath.Join(tmpDir, "state")
+
+	_ = os.MkdirAll(filepath.Join(repoDir, "pub"), 0755)
+	_ = os.MkdirAll(filepath.Join(repoDir, "secret"), 0755)
+	_ = os.MkdirAll(filepath.Join(repoDir, "col", "sub", "ch1", "ch2"), 0755)
+	_ = os.MkdirAll(filepath.Join(repoDir, "col", "sub", "assets"), 0755)
+
+	_ = os.WriteFile(filepath.Join(repoDir, "pub", "article.md"), []byte("# Public"), 0644)
+	_ = os.WriteFile(filepath.Join(repoDir, "pub", "sibling.md"), []byte("# Sibling Secret"), 0644)
+	_ = os.WriteFile(filepath.Join(repoDir, "pub", "pic.png"), []byte("PNGDATA"), 0644)
+	_ = os.WriteFile(filepath.Join(repoDir, "secret", "private.md"), []byte("# Private Budget"), 0644)
+	_ = os.WriteFile(filepath.Join(repoDir, "secret", "private.png"), []byte("SECRETPNG"), 0644)
+	_ = os.WriteFile(filepath.Join(repoDir, "col", "outside.png"), []byte("OUTSIDE"), 0644)
+	_ = os.WriteFile(filepath.Join(repoDir, "col", "sub", "assets", "ok.png"), []byte("OKPNG"), 0644)
+	_ = os.WriteFile(filepath.Join(repoDir, "col", "sub", "ch1", "ch2", "doc.md"), []byte("# Chapter"), 0644)
+
+	sm := NewShareManager(stateDir)
+	defer sm.Close()
+	rm := NewRepoManager([]RepoConfig{{
+		ID:          "r1",
+		Name:        "Repo",
+		Path:        repoDir,
+		RoutePrefix: "/r1",
+	}})
+	app := &App{sm: sm, rm: rm}
+
+	docShare, err := sm.CreateShare("r1", "pub/article.md", "Public", 7, "")
+	if err != nil {
+		t.Fatalf("CreateShare doc failed: %v", err)
+	}
+
+	// 1. 允许单篇分享读取同目录图片
+	wOK := httptest.NewRecorder()
+	app.handleShareRaw(wOK, httptest.NewRequest("GET", "/api/share/raw?id="+docShare.ID+"&file=pic.png", nil))
+	if wOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 for same-dir png, got %d: %s", wOK.Code, wOK.Body.String())
+	}
+
+	// 2. 禁止单篇分享读取同目录其他 .md
+	wSib := httptest.NewRecorder()
+	app.handleShareRaw(wSib, httptest.NewRequest("GET", "/api/share/raw?id="+docShare.ID+"&file=sibling.md", nil))
+	if wSib.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for sibling .md via share raw, got %d", wSib.Code)
+	}
+
+	// 3. 禁止单篇分享通过相对路径或仓库根回退读取其他目录隐私文件
+	for _, exploit := range []string{"../secret/private.md", "../secret/private.png", "secret/private.md", "secret/private.png"} {
+		w := httptest.NewRecorder()
+		app.handleShareRaw(w, httptest.NewRequest("GET", "/api/share/raw?id="+docShare.ID+"&file="+exploit, nil))
+		if w.Code == http.StatusOK {
+			t.Fatalf("SECURITY BREACH: single-doc share leaked %q (200 OK)", exploit)
+		}
+	}
+
+	// 4. 专栏分享：允许专栏内部相对路径图片，禁止穿透到专栏外或读取 .md
+	folderShare, err := sm.CreateShare("r1", "col/sub", "Column", 7, "", "folder")
+	if err != nil {
+		t.Fatalf("CreateShare folder failed: %v", err)
+	}
+
+	wFolderOK := httptest.NewRecorder()
+	app.handleShareRaw(wFolderOK, httptest.NewRequest("GET", "/api/share/raw?id="+folderShare.ID+"&subpath=ch1/ch2/doc.md&file=../../assets/ok.png", nil))
+	if wFolderOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 for intra-folder asset, got %d: %s", wFolderOK.Code, wFolderOK.Body.String())
+	}
+
+	wFolderEscape := httptest.NewRecorder()
+	app.handleShareRaw(wFolderEscape, httptest.NewRequest("GET", "/api/share/raw?id="+folderShare.ID+"&subpath=ch1/ch2/doc.md&file=../../../outside.png", nil))
+	if wFolderEscape.Code != http.StatusForbidden {
+		t.Fatalf("SECURITY BREACH: folder share escape returned %d instead of 403", wFolderEscape.Code)
+	}
+
+	wFolderMD := httptest.NewRecorder()
+	app.handleShareRaw(wFolderMD, httptest.NewRequest("GET", "/api/share/raw?id="+folderShare.ID+"&file=ch1/ch2/doc.md", nil))
+	if wFolderMD.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for .md via folder share raw, got %d", wFolderMD.Code)
+	}
+}
+
+func TestSecurity_SharePasscodeBruteForceAndCacheHeaders(t *testing.T) {
+	tmpDir := t.TempDir()
+	repoDir := filepath.Join(tmpDir, "repo")
+	stateDir := filepath.Join(tmpDir, "state")
+	_ = os.MkdirAll(repoDir, 0755)
+	_ = os.WriteFile(filepath.Join(repoDir, "note.md"), []byte("# Secret Note"), 0644)
+
+	sm := NewShareManager(stateDir)
+	defer sm.Close()
+	rm := NewRepoManager([]RepoConfig{{ID: "r1", Name: "Repo", Path: repoDir, RoutePrefix: "/r1"}})
+	app := &App{sm: sm, rm: rm}
+
+	item, err := sm.CreateShare("r1", "note.md", "Secret Note", 7, "9421")
+	if err != nil {
+		t.Fatalf("CreateShare failed: %v", err)
+	}
+
+	// 正确密码响应必须为 private, no-store，禁止 CDN 公共缓存
+	reqOK := httptest.NewRequest("GET", "/api/share/content?id="+item.ID, nil)
+	reqOK.RemoteAddr = "198.51.100.21:4444"
+	reqOK.Header.Set("X-DocLens-Passcode", "9421")
+	wOK := httptest.NewRecorder()
+	app.handleShareContent(wOK, reqOK)
+	if wOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 with valid passcode, got %d", wOK.Code)
+	}
+	if cc := wOK.Header().Get("Cache-Control"); !strings.Contains(cc, "private") || !strings.Contains(cc, "no-store") {
+		t.Fatalf("passcode-protected share must use private, no-store Cache-Control, got %q", cc)
+	}
+
+	// 连续 5 次错误密码后第 6 次必须返回 429 锁定
+	for i := 0; i < 5; i++ {
+		req := httptest.NewRequest("GET", "/api/share/content?id="+item.ID+"&passcode=0000", nil)
+		req.RemoteAddr = "198.51.100.22:5555"
+		w := httptest.NewRecorder()
+		app.handleShareContent(w, req)
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("wrong passcode attempt %d expected 401, got %d", i+1, w.Code)
+		}
+	}
+	reqLocked := httptest.NewRequest("GET", "/api/share/content?id="+item.ID+"&passcode=9421", nil)
+	reqLocked.RemoteAddr = "198.51.100.22:5555"
+	wLocked := httptest.NewRecorder()
+	app.handleShareContent(wLocked, reqLocked)
+	if wLocked.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 lockout after 5 wrong passcodes, got %d", wLocked.Code)
+	}
+}
+
+func TestSecurity_DiagramD2AuthGate(t *testing.T) {
+	tmpDir := t.TempDir()
+	sm := NewShareManager(tmpDir)
+	defer sm.Close()
+	cfg := &Config{
+		StateDir: tmpDir,
+		Auth:     AuthConfig{SessionSecret: "d2_test_secret_1234567890abcdef"},
+	}
+	app := &App{cfg: cfg, sm: sm}
+
+	reqAnon := httptest.NewRequest("POST", "/api/diagram/d2", strings.NewReader(`{"code":"a -> b"}`))
+	reqAnon.RemoteAddr = "198.51.100.30:1234"
+	wAnon := httptest.NewRecorder()
+	app.handleDiagramD2(wAnon, reqAnon)
+	if wAnon.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated /api/diagram/d2 must return 401, got %d", wAnon.Code)
+	}
+}
+
+func TestSecurity_DiffCommitFlagInjection(t *testing.T) {
+	rm := NewRepoManager([]RepoConfig{{ID: "r1", Name: "Repo", Path: t.TempDir(), RoutePrefix: "/r1"}})
+	repo, _ := rm.GetRepoByID("r1")
+
+	for _, bad := range []string{"--output=/tmp/pwn", "-p", "HEAD;rm -rf /", "../../evil"} {
+		if _, err := rm.GetIncrementalDiff(repo, "doc.md", bad); err == nil {
+			t.Fatalf("expected git flag/ref %q to be rejected", bad)
+		}
+	}
+}
+
+func TestSecurity_RepoSymlinkFallbackEscape(t *testing.T) {
+	tmpDir := t.TempDir()
+	repoDir := filepath.Join(tmpDir, "repo")
+	outsideFile := filepath.Join(tmpDir, "outside.md")
+	_ = os.MkdirAll(filepath.Join(repoDir, "sub"), 0755)
+	_ = os.WriteFile(outsideFile, []byte("TOP SECRET"), 0644)
+
+	if err := os.Symlink(outsideFile, filepath.Join(repoDir, "escape.md")); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	_ = os.Symlink(outsideFile, filepath.Join(repoDir, "sub", "README.md"))
+
+	repo := &RepoConfig{ID: "r1", Name: "Repo", Path: repoDir, RoutePrefix: "/r1"}
+	rm := NewRepoManager([]RepoConfig{*repo})
+
+	if _, err := rm.GetCachedFile(repo, "escape"); err == nil {
+		t.Fatalf("expected .md fallback symlink escape to be blocked")
+	}
+	if _, err := rm.GetCachedFile(repo, "sub"); err == nil {
+		t.Fatalf("expected directory README.md symlink escape to be blocked")
+	}
+}
+
+func TestTaskManager_HistoryTruncationAndRace(t *testing.T) {
+	tmpDir := t.TempDir()
+	repoDir := filepath.Join(tmpDir, "repo")
+	_ = os.MkdirAll(repoDir, 0755)
+	repo := RepoConfig{ID: "r1", Name: "Repo", Path: repoDir, RoutePrefix: "/r1"}
+	rm := NewRepoManager([]RepoConfig{repo})
+	cfg := &Config{
+		StateDir: tmpDir,
+		AI: AIConfig{
+			RunnerCmd:      "true",
+			MaxQueue:       100,
+			TimeoutMinutes: 1,
+		},
+	}
+	tm := NewTaskManager(cfg, rm, nil)
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 60; i++ {
+			tasks := tm.ListTasks(20)
+			if len(tasks) > 0 {
+				_ = tm.GetTask(tasks[0].ID)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+
+	var lastID string
+	for i := 0; i < 105; i++ {
+		task, err := tm.SubmitTask("draft", "r1", "", fmt.Sprintf("task prompt %d", i))
+		if err != nil {
+			t.Fatalf("SubmitTask %d failed: %v", i, err)
+		}
+		lastID = task.ID
+	}
+	wg.Wait()
+
+	all := tm.ListTasks(200)
+	if len(all) != maxTaskHistory {
+		t.Fatalf("expected %d tasks retained, got %d", maxTaskHistory, len(all))
+	}
+	if all[0].ID != lastID {
+		t.Fatalf("expected newest task %s at index 0, got %s (truncation inverted!)", lastID, all[0].ID)
+	}
+}
+
+func TestSearch_UnicodeSnippetNoPanicAndMultiRepo(t *testing.T) {
+	// 1. Unicode 大小写字节长度不一致（土耳其语 İ = 2 bytes -> i+combining = 3 bytes）不应 Panic
+	line := strings.Repeat("İ", 50) + " TARGET_KEYWORD " + strings.Repeat("K", 30)
+	snippet := makeSnippet(line, "target_keyword", 40)
+	if !strings.Contains(strings.ToLower(snippet), "target_keyword") {
+		t.Fatalf("expected snippet to contain target_keyword, got %q", snippet)
+	}
+
+	// 2. 多仓库搜索不应被字典序靠前仓库的旧文章截断饿死新文章
+	tmpDir := t.TempDir()
+	repoA := filepath.Join(tmpDir, "a_old")
+	repoZ := filepath.Join(tmpDir, "z_new")
+	_ = os.MkdirAll(repoA, 0755)
+	_ = os.MkdirAll(repoZ, 0755)
+
+	oldTime := time.Now().Add(-48 * time.Hour)
+	for i := 0; i < 40; i++ {
+		p := filepath.Join(repoA, fmt.Sprintf("old_%02d.md", i))
+		_ = os.WriteFile(p, []byte("普通正文包含 magicneedle 关键词\n"), 0644)
+		_ = os.Chtimes(p, oldTime, oldTime)
+	}
+	newPath := filepath.Join(repoZ, "latest_magicneedle.md")
+	_ = os.WriteFile(newPath, []byte("# MagicNeedle 核心架构\n最新文档包含 magicneedle\n"), 0644)
+
+	rm := NewRepoManager([]RepoConfig{
+		{ID: "a_old", Name: "Old", Path: repoA, RoutePrefix: "/old"},
+		{ID: "z_new", Name: "New", Path: repoZ, RoutePrefix: "/new"},
+	})
+	results, err := rm.Search("all", "magicneedle", "content", 10)
+	if err != nil {
+		t.Fatalf("Search failed: %v", err)
+	}
+	if len(results) == 0 || results[0].RepoID != "z_new" {
+		t.Fatalf("expected newest title-matching doc from z_new first, got: %+v", results)
+	}
+}
+
+func TestNaturalLess_UTF8(t *testing.T) {
+	if !naturalLess("2-测试.md", "10-测试.md") {
+		t.Fatalf("expected 2-测试.md < 10-测试.md")
+	}
+	if !naturalLess("Äpfel", "Öl") {
+		t.Fatalf("expected UTF-8 Äpfel < Öl")
+	}
+}
+
+func TestGzipMiddleware_VaryAndEmptyBody(t *testing.T) {
+	app := &App{}
+	h := app.gzipMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/empty" {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		_, _ = w.Write([]byte("hello compressed world"))
+	}))
+
+	// 1. 空响应体 405 不应带 Content-Encoding: gzip
+	reqEmpty := httptest.NewRequest("POST", "/empty", nil)
+	reqEmpty.Header.Set("Accept-Encoding", "gzip")
+	wEmpty := httptest.NewRecorder()
+	h.ServeHTTP(wEmpty, reqEmpty)
+	if wEmpty.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405, got %d", wEmpty.Code)
+	}
+	if ce := wEmpty.Header().Get("Content-Encoding"); ce != "" {
+		t.Fatalf("empty body response must not have Content-Encoding, got %q", ce)
+	}
+	if !strings.Contains(wEmpty.Header().Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("expected Vary: Accept-Encoding header")
+	}
+
+	// 2. /raw/ 必须跳过 gzip
+	reqRaw := httptest.NewRequest("GET", "/raw/test/a.html", nil)
+	reqRaw.Header.Set("Accept-Encoding", "gzip")
+	wRaw := httptest.NewRecorder()
+	h.ServeHTTP(wRaw, reqRaw)
+	if ce := wRaw.Header().Get("Content-Encoding"); ce != "" {
+		t.Fatalf("/raw/ must skip gzip, got Content-Encoding=%q", ce)
+	}
+}
+
+func TestVersionedIndexHTML(t *testing.T) {
+	webFS, err := fs.Sub(embeddedWeb, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, appVersion, err := buildVersionedIndexHTML(webFS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(appVersion) < 8 {
+		t.Fatalf("expected non-empty appVersion hash, got %q", appVersion)
+	}
+	html := string(out)
+	for _, prefix := range []string{`/css/style.css?v=`, `/js/i18n.js?v=`, `/js/app.js?v=`, `/manifest.webmanifest?v=`} {
+		if !strings.Contains(html, prefix) {
+			t.Fatalf("expected versioned asset link containing %s", prefix)
+		}
+	}
+	if strings.Contains(html, "__DOCLENS_VERSION__") {
+		t.Fatalf("expected __DOCLENS_VERSION__ placeholder to be replaced in index.html")
+	}
+	if !strings.Contains(html, `content="`+appVersion+`"`) {
+		t.Fatalf("expected index.html meta doclens-version to match %s", appVersion)
+	}
+	if strings.Contains(html, "20261104_2152") || strings.Contains(html, "20261110_2") {
+		t.Fatalf("expected stale hardcoded query dates to be replaced by content hashes")
+	}
+}
+
+func TestPWA_ManifestServiceWorkerAndVersionAPI(t *testing.T) {
+	tmpDir := t.TempDir()
+	cfg := &Config{
+		StateDir: tmpDir,
+		Auth:     AuthConfig{SessionSecret: "pwa_test_secret_1234567890abcdef"},
+	}
+	app := &App{cfg: cfg}
+	h := app.routes()
+
+	// 1. /api/version 返回非空指纹且严禁缓存
+	wVer := httptest.NewRecorder()
+	h.ServeHTTP(wVer, httptest.NewRequest("GET", "/api/version", nil))
+	if wVer.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /api/version, got %d", wVer.Code)
+	}
+	if !strings.Contains(wVer.Header().Get("Cache-Control"), "no-store") {
+		t.Fatalf("expected no-store Cache-Control on /api/version, got %q", wVer.Header().Get("Cache-Control"))
+	}
+	var verResp struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(wVer.Body.Bytes(), &verResp); err != nil || verResp.Version == "" {
+		t.Fatalf("invalid /api/version response: %s", wVer.Body.String())
+	}
+
+	// 2. /sw.js 注入一致的版本号，强制 no-store 与 Service-Worker-Allowed: /
+	wSW := httptest.NewRecorder()
+	h.ServeHTTP(wSW, httptest.NewRequest("GET", "/sw.js", nil))
+	if wSW.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /sw.js, got %d", wSW.Code)
+	}
+	if wSW.Header().Get("Service-Worker-Allowed") != "/" {
+		t.Fatalf("expected Service-Worker-Allowed: /, got %q", wSW.Header().Get("Service-Worker-Allowed"))
+	}
+	if !strings.Contains(wSW.Header().Get("Cache-Control"), "no-store") {
+		t.Fatalf("expected no-store on /sw.js, got %q", wSW.Header().Get("Cache-Control"))
+	}
+	swBody := wSW.Body.String()
+	if strings.Contains(swBody, "__DOCLENS_VERSION__") || !strings.Contains(swBody, verResp.Version) {
+		t.Fatalf("expected /sw.js to embed exact build version %s", verResp.Version)
+	}
+
+	// 3. /manifest.webmanifest 可解析且指向真实 PNG 图标
+	wMan := httptest.NewRecorder()
+	h.ServeHTTP(wMan, httptest.NewRequest("GET", "/manifest.webmanifest", nil))
+	if wMan.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /manifest.webmanifest, got %d", wMan.Code)
+	}
+	var manifest struct {
+		Display string `json:"display"`
+		Icons   []struct {
+			Src string `json:"src"`
+		} `json:"icons"`
+	}
+	if err := json.Unmarshal(wMan.Body.Bytes(), &manifest); err != nil {
+		t.Fatalf("manifest json invalid: %v", err)
+	}
+	if manifest.Display != "standalone" || len(manifest.Icons) < 3 {
+		t.Fatalf("unexpected manifest content: %+v", manifest)
+	}
+
+	// 4. iOS apple-touch-icon.png 必须为真实 PNG 文件
+	wIcon := httptest.NewRecorder()
+	h.ServeHTTP(wIcon, httptest.NewRequest("GET", "/icons/apple-touch-icon.png", nil))
+	if wIcon.Code != http.StatusOK {
+		t.Fatalf("expected 200 for apple-touch-icon.png, got %d", wIcon.Code)
+	}
+	iconBytes := wIcon.Body.Bytes()
+	if len(iconBytes) < 8 || string(iconBytes[:4]) != "\x89PNG" {
+		t.Fatalf("apple-touch-icon.png is not a valid PNG")
+	}
+}

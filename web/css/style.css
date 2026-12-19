@@ -9510,5 +9510,258 @@ body.is-share-mode.is-share-folder #headerFileTree .section-toggle-chevron {
   }
 }
 
+/* ==========================================================================
+   PWA 独立应用体验、安全区适配与原生浏览器菜单屏蔽
+   ========================================================================== */
+html, body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 屏蔽 App UI 壳的长按预览、原生菜单与误选文字，打造原生客户端手感 */
+.header,
+.sidebar,
+.toc-sidebar,
+.fab-container,
+.doc-audio-bar,
+.listen-queue-drawer,
+.modal-header,
+.modal-footer,
+.article-actions,
+.tree-item-row,
+.brand-title,
+.doc-pagination,
+.mermaid-toolbar,
+.d2-toolbar,
+.pwa-update-toast,
+button,
+.btn {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* 保留正文文章、代码块与输入框的完整文本选择与复制能力 */
+.markdown-body,
+.markdown-body p,
+.markdown-body li,
+.markdown-body td,
+.markdown-body th,
+.markdown-body blockquote,
+.code-block-wrapper pre,
+.code-block-wrapper code,
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.markdown-body img,
+.markdown-body .mermaid-wrapper svg,
+.markdown-body .d2-wrapper svg {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 安全区（刘海屏 / 灵动岛 / 底部 Home Indicator）无感适配 */
+.header {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: calc(16px + env(safe-area-inset-left, 0px));
+  padding-right: calc(16px + env(safe-area-inset-right, 0px));
+  height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+}
+
+.doc-audio-bar {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.bottom-sheet-card {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.is-pwa-standalone .fab-container {
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+}
+
+.is-pwa-standalone .listen-queue-drawer {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Standalone 独立模式后退按钮 */
+.pwa-back-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+
+/* 离线状态角标 */
+.pwa-offline-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: var(--radius-full);
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .pwa-offline-badge {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.18);
+}
+
+/* 外观菜单中的 PWA 区块 */
+.pwa-popover-section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-default);
+}
+
+.pwa-popover-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pwa-install-btn,
+.pwa-check-update-btn {
+  width: 100%;
+  justify-content: center;
+  font-size: 12.5px;
+  height: 32px;
+}
+
+.pwa-install-btn {
+  background: var(--accent-subtle);
+  color: var(--accent-color);
+  border-color: rgba(37, 99, 235, 0.28);
+  font-weight: 600;
+}
+
+.pwa-popover-meta {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  font-family: var(--font-mono);
+}
+
+/* 稍后听队列离线缓存按钮与徽标 */
+.listen-queue-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.listen-queue-cache-btn {
+  font-size: 11.5px;
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--accent-subtle);
+  color: var(--accent-color);
+  cursor: pointer;
+  font-weight: 500;
+  transition: var(--transition-fast);
+}
+
+.listen-queue-cache-btn:hover {
+  border-color: var(--accent-color);
+}
+
+.listen-queue-cache-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.listen-offline-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: 4px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+  vertical-align: middle;
+}
+
+[data-theme="dark"] .listen-offline-tag {
+  color: #34d399;
+}
+
+/* 底部悬浮更新感知横幅 */
+.pwa-update-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 2600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px 9px 14px;
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-full);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font-size: 13px;
+  max-width: calc(100vw - 28px);
+  white-space: nowrap;
+}
+
+.pwa-update-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.28);
+  flex-shrink: 0;
+}
+
+.pwa-update-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pwa-update-now-btn {
+  border: none;
+  background: #3b82f6;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pwa-update-now-btn:hover {
+  background: #2563eb;
+}
+
+.pwa-update-dismiss-btn {
+  border: none;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.65);
+  font-size: 13px;
+  padding: 2px 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pwa-update-dismiss-btn:hover {
+  color: #ffffff;
+}
+
+
 
 

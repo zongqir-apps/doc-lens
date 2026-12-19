@@ -172,6 +172,7 @@
     bindGlobalKeybindings();
     initAudioPlayer();
     initFabDragAndPosition();
+    initPwaExperience();
 
     initSidebarTabs();
     renderRecentReads();
@@ -262,6 +263,7 @@
           }
         }
       }
+      handlePwaShortcutAction();
     }
   }
 
@@ -384,6 +386,7 @@
     el.activeShareCopyPassBtn = document.getElementById('activeShareCopyPassBtn');
     el.shareViewCounter = document.getElementById('shareViewCounter');
     el.cancelShareBtn = document.getElementById('cancelShareBtn');
+    el.shareChannelBar = document.getElementById('shareChannelBar');
     el.shareChannelPills = document.getElementById('shareChannelPills');
     el.shareChannelTip = document.getElementById('shareChannelTip');
 
@@ -443,11 +446,11 @@
     }
 
     if (el.shareChannelPills) {
-      el.shareChannelPills.querySelectorAll('.share-channel-pill').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const ch = btn.getAttribute('data-channel');
-          setShareChannel(ch);
-        });
+      el.shareChannelPills.addEventListener('click', (e) => {
+        const btn = e.target.closest('.share-channel-pill');
+        if (!btn) return;
+        const ch = btn.getAttribute('data-channel');
+        if (ch) setShareChannel(ch);
       });
     }
 
@@ -1121,6 +1124,10 @@
   function applyTheme(theme) {
     state.theme = theme;
     document.documentElement.setAttribute('data-theme', theme);
+    const metaTheme = document.getElementById('metaThemeColor');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0e0f12' : '#ffffff');
+    }
     try {
       localStorage.setItem('doc_lens_theme', theme);
     } catch (e) {}
@@ -1457,8 +1464,10 @@
       const data = await res.json();
       state.authenticated = !!data.authenticated;
       state.aiEnabled = !!data.ai_enabled;
+      configureShareChannels(data.share_channels);
       updateAiFeatureVisibility();
       if (!state.authenticated) {
+        clearPwaPrivateCache();
         openModal(el.loginModal);
         el.loginPass.focus();
       } else {
@@ -1487,6 +1496,7 @@
         return;
       }
       state.authenticated = true;
+      configureShareChannels(data.share_channels);
       closeModal(el.loginModal);
       if (el.loginPass) el.loginPass.value = '';
       await loadListenQueue();
@@ -3057,12 +3067,13 @@
     } catch (e) {}
   }
 
-  function fetchDocument(fullRoute) {
+  function fetchDocument(fullRoute, signal = null) {
     if (!state.inFlightDocs) state.inFlightDocs = new Map();
-    if (state.inFlightDocs.has(fullRoute)) {
+    if (!signal && state.inFlightDocs.has(fullRoute)) {
       return state.inFlightDocs.get(fullRoute);
     }
-    const p = fetch(`/api/content?path=${encodeURIComponent(fullRoute)}`)
+    const fetchOpts = signal ? { signal } : {};
+    const p = fetch(`/api/content?path=${encodeURIComponent(fullRoute)}`, fetchOpts)
       .then(async res => {
         if (res.status === 304) {
           return null;
@@ -3074,9 +3085,13 @@
         return res.json();
       })
       .finally(() => {
-        state.inFlightDocs.delete(fullRoute);
+        if (state.inFlightDocs.get(fullRoute) === p) {
+          state.inFlightDocs.delete(fullRoute);
+        }
       });
-    state.inFlightDocs.set(fullRoute, p);
+    if (!signal) {
+      state.inFlightDocs.set(fullRoute, p);
+    }
     return p;
   }
 
@@ -3184,6 +3199,13 @@
       history.pushState(null, '', decodedPath);
     }
     state.currentPath = decodedPath;
+    updatePwaBackBtnVisibility();
+    state.routeLoadSeq = (state.routeLoadSeq || 0) + 1;
+    const loadSeq = state.routeLoadSeq;
+    if (state.docAbortController) {
+      try { state.docAbortController.abort(); } catch (_) {}
+      state.docAbortController = null;
+    }
 
     const targetRepo = findRepoForRoute(decodedPath);
     if (targetRepo && (!state.currentRepo || state.currentRepo.ID !== targetRepo.ID)) {
@@ -3259,9 +3281,14 @@
       resetDocScroll();
     }
 
-    // 4. 网络拉取（若已有本地渲染，则为后台静默 stale-while-revalidate，复用正在进行的 in-flight Promise）
+    // 4. 网络拉取（携带 AbortController + 序号防并发切换竞态旧覆新）
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    state.docAbortController = controller;
     try {
-      const doc = await fetchDocument(decodedPath);
+      const doc = await fetchDocument(decodedPath, controller ? controller.signal : null);
+      if (loadSeq !== state.routeLoadSeq || state.currentPath !== decodedPath) {
+        return;
+      }
       if (doc) {
         saveStoredDoc(decodedPath, doc);
         applyDocData(doc);
@@ -3269,12 +3296,22 @@
         saveStoredDoc(decodedPath, state.currentDoc);
       }
     } catch (err) {
+      if (err && err.name === 'AbortError') {
+        return;
+      }
+      if (loadSeq !== state.routeLoadSeq || state.currentPath !== decodedPath) {
+        return;
+      }
       if (!hasLocalDoc) {
         if (targetRepo) {
           try { localStorage.removeItem('doc_lens_last_active_' + targetRepo.ID); } catch (e) {}
         }
         renderErrorDocument(decodedPath, err.message);
         resetDocScroll();
+      }
+    } finally {
+      if (state.docAbortController === controller) {
+        state.docAbortController = null;
       }
     }
   }
@@ -4460,7 +4497,7 @@
       window.mermaid.initialize({
         startOnLoad: false,
         theme: 'base',
-        securityLevel: 'loose',
+        securityLevel: 'strict',
         fontFamily: 'var(--font-sans)',
         suppressErrorRendering: true,
         flowchart: {
@@ -5627,6 +5664,48 @@
     return { title, mermaid: out.join('\n') };
   }
 
+  // DOM 级 HTML 清洗器：在保留安全 Markdown 排版与 GitHub Alerts 的同时彻底拦截同源 XSS
+  function sanitizeRenderedHtml(dirtyHtml) {
+    if (!dirtyHtml) return '';
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(dirtyHtml, 'text/html');
+      const blockedTags = new Set(['script', 'iframe', 'object', 'embed', 'applet', 'base', 'meta', 'link', 'style', 'form', 'textarea', 'select', 'option', 'frame', 'frameset']);
+      const walk = (node) => {
+        const children = Array.from(node.childNodes || []);
+        for (const child of children) {
+          if (child.nodeType === 1) {
+            const tag = child.tagName.toLowerCase();
+            if (blockedTags.has(tag)) {
+              child.remove();
+              continue;
+            }
+            const attrs = Array.from(child.attributes || []);
+            for (const attr of attrs) {
+              const name = attr.name.toLowerCase();
+              const val = (attr.value || '').trim();
+              if (name.startsWith('on') || name === 'srcdoc') {
+                child.removeAttribute(attr.name);
+                continue;
+              }
+              if (name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action' || name === 'formaction') {
+                const normalized = val.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+                if (normalized.startsWith('javascript:') || normalized.startsWith('vbscript:') || normalized.startsWith('data:text/html')) {
+                  child.removeAttribute(attr.name);
+                }
+              }
+            }
+            walk(child);
+          }
+        }
+      };
+      walk(doc.body);
+      return doc.body.innerHTML;
+    } catch (_) {
+      return escapeHtml(dirtyHtml);
+    }
+  }
+
   function renderMarkdownDoc(rawMarkdown) {
     mermaidStore.clear();
     d2Store.clear();
@@ -5635,7 +5714,7 @@
     const propertiesHtml = buildPropertiesCardHtml(frontmatter, rawYaml);
 
     const preprocessed = fixBrokenEmphasis(preprocessGithubAlertsFast(body));
-    let html = mdParser ? mdParser.render(preprocessed) : '<pre>' + escapeHtml(body) + '</pre>';
+    let html = mdParser ? sanitizeRenderedHtml(mdParser.render(preprocessed)) : '<pre>' + escapeHtml(body) + '</pre>';
 
     let mermaidCounter = 0;
     html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/gi, (match, code) => {
@@ -7494,13 +7573,20 @@
     const isDark = state.theme === 'dark';
 
     try {
+      const payload = {
+        code: rawCode,
+        dark: isDark
+      };
+      if (state.isShareMode && state.shareId) {
+        payload.share_id = state.shareId;
+        if (state.sharePasscode) {
+          payload.passcode = state.sharePasscode;
+        }
+      }
       const resp = await fetch('/api/diagram/d2', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: rawCode,
-          dark: isDark
-        })
+        body: JSON.stringify(payload)
       });
 
       if (!resp.ok) {
@@ -8867,12 +8953,14 @@
     el.listenQueueDrawer = document.getElementById('listenQueueDrawer');
     el.listenQueueList = document.getElementById('listenQueueList');
     el.listenQueueClearBtn = document.getElementById('listenQueueClearBtn');
+    el.listenQueueCacheBtn = document.getElementById('listenQueueCacheBtn');
     audioState.audio = document.getElementById('globalAudioPlayer');
 
     if (!audioState.audio) return;
 
     if (el.listenQueueBtn) el.listenQueueBtn.addEventListener('click', toggleListenQueue);
     if (el.listenQueueClearBtn) el.listenQueueClearBtn.addEventListener('click', clearListenQueue);
+    if (el.listenQueueCacheBtn) el.listenQueueCacheBtn.addEventListener('click', cacheListenQueueOffline);
     window.addEventListener('resize', positionListenQueue);
     document.addEventListener('click', (event) => {
       if (!el.listenQueueDrawer || el.listenQueueDrawer.style.display === 'none') return;
@@ -9072,7 +9160,15 @@
   function updateMediaSession(title) {
     if (!('mediaSession' in navigator)) return;
     if (title && 'MediaMetadata' in window) {
-      navigator.mediaSession.metadata = new MediaMetadata({ title, artist: 'DocLens', album: '稍后听' });
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title,
+        artist: 'DocLens',
+        album: '稍后听',
+        artwork: [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }
+        ]
+      });
     }
     updateMediaSessionPosition();
   }
@@ -9366,19 +9462,30 @@
     el.listenQueueDrawer.style.bottom = Math.max(82, window.innerHeight - playerTop + 10) + 'px';
   }
 
+  const offlineCachedAudioUrls = new Set();
+
   function renderListenQueue() {
     if (!el.listenQueueList) return;
+    if (el.listenQueueCacheBtn) {
+      el.listenQueueCacheBtn.style.display = (!state.isShareMode && audioState.queue.items.length > 0 && 'serviceWorker' in navigator) ? '' : 'none';
+    }
     if (!audioState.queue.items.length) {
       el.listenQueueList.innerHTML = `<div class="listen-queue-empty">${window.t ? window.t('audio.queueEmpty') : '暂无待播内容，可在文章顶部点击「稍后听」添加'}</div>`;
       return;
     }
-    el.listenQueueList.innerHTML = audioState.queue.items.map((item, index) => `<div class="listen-queue-item ${item.id === audioState.queue.current_id ? 'active' : ''}" data-id="${escapeHtml(item.id)}"><button class="listen-item-play">${item.status === 'completed' ? '✓' : '▶'}</button><div class="listen-item-info"><strong>${escapeHtml(item.title)}</strong><small>${index + 1} · ${item.position ? '已听 ' + formatAudioTime(item.position) : '未播放'}</small></div><button class="listen-item-remove">✕</button></div>`).join('');
+    el.listenQueueList.innerHTML = audioState.queue.items.map((item, index) => {
+      const audioUrl = item.share_id ? '' : buildAudioUrl(item.repo_id, item.path, audioState.voice);
+      const isCached = audioUrl && offlineCachedAudioUrls.has(audioUrl);
+      const offlineBadge = isCached ? '<span class="listen-offline-tag">已离线</span>' : '';
+      return `<div class="listen-queue-item ${item.id === audioState.queue.current_id ? 'active' : ''}" data-id="${escapeHtml(item.id)}"><button class="listen-item-play">${item.status === 'completed' ? '✓' : '▶'}</button><div class="listen-item-info"><strong>${escapeHtml(item.title)}${offlineBadge}</strong><small>${index + 1} · ${item.position ? '已听 ' + formatAudioTime(item.position) : '未播放'}</small></div><button class="listen-item-remove">✕</button></div>`;
+    }).join('');
     el.listenQueueList.querySelectorAll('.listen-queue-item').forEach(row => {
       const item = audioState.queue.items.find(v => v.id === row.dataset.id);
       row.querySelector('.listen-item-play').addEventListener('click', () => playListenItem(item));
       row.querySelector('.listen-item-info').addEventListener('click', () => playListenItem(item));
       row.querySelector('.listen-item-remove').addEventListener('click', () => removeListenQueueItem(item));
     });
+    refreshListenQueueOfflineStatus();
   }
 
   function playListenItem(item, immediate) {
@@ -9530,30 +9637,75 @@
   }
 
   // =========================================================================
-  // 多通道分享核心：支持 Cloudflare 隧道公网域名与 IPv6 DDNS 直连通道自由切换
+  // 多通道分享核心：由后端 config.yaml 的 share_channels 动态下发，默认使用当前网络
   // =========================================================================
-  const SHARE_CHANNEL_CONFIGS = {
-    doc: {
-      origin: 'https://doc.zongqir.com',
-      tip: '外网通用 (免端口·全网通，推荐用于微信与外网好友分享)'
-    },
-    fn: {
-      origin: 'http://fn.zongqir.com:18086',
-      tip: '直连通道 (IPv6 DDNS直连，国内大带宽极速直通)'
-    },
+  let SHARE_CHANNEL_ORDER = ['current'];
+  let SHARE_CHANNEL_CONFIGS = {
     current: {
+      key: 'current',
+      label: '📍 当前网络',
       origin: () => window.location.origin,
-      tip: '当前网络 (以当前浏览器地址栏所在的网址为准)'
+      tip: '当前网络 (以当前浏览器地址栏所在的网址为准)',
+      title: '使用当前网页所在的域名地址'
     }
   };
 
+  function configureShareChannels(channels) {
+    const t = window.t || ((k) => k);
+    const currentCfg = {
+      key: 'current',
+      label: t('share.channelCurrent') || '📍 当前网络',
+      origin: () => window.location.origin,
+      tip: t('share.channelCurrentTip') || '当前网络 (以当前浏览器地址栏所在的网址为准)',
+      title: t('share.channelCurrentTitle') || '使用当前网页所在的域名地址'
+    };
+    const nextConfigs = {};
+    const nextOrder = [];
+    if (Array.isArray(channels)) {
+      for (const ch of channels) {
+        if (!ch || !ch.key || !ch.origin) continue;
+        const cleanOrigin = String(ch.origin).replace(/\/+$/, '');
+        nextConfigs[ch.key] = {
+          key: ch.key,
+          label: ch.label || ch.key,
+          origin: cleanOrigin,
+          tip: ch.tip || cleanOrigin,
+          title: ch.title || ch.tip || cleanOrigin
+        };
+        nextOrder.push(ch.key);
+      }
+    }
+    nextConfigs.current = currentCfg;
+    nextOrder.push('current');
+
+    SHARE_CHANNEL_CONFIGS = nextConfigs;
+    SHARE_CHANNEL_ORDER = nextOrder;
+
+    if (el.shareChannelBar) {
+      el.shareChannelBar.style.display = nextOrder.length > 1 ? '' : 'none';
+    }
+    if (el.shareChannelPills) {
+      el.shareChannelPills.innerHTML = nextOrder.map(key => {
+        const cfg = nextConfigs[key];
+        return `<button type="button" class="share-channel-pill" data-channel="${escapeHtml(key)}" title="${escapeHtml(cfg.title || '')}">${escapeHtml(cfg.label)}</button>`;
+      }).join('');
+    }
+    updateShareChannelUI(getActiveShareChannel());
+  }
+
+  function getDefaultShareChannel() {
+    return SHARE_CHANNEL_ORDER.length > 0 ? SHARE_CHANNEL_ORDER[0] : 'current';
+  }
+
   function getActiveShareChannel() {
-    return localStorage.getItem('doc_lens_share_channel') || 'doc';
+    const saved = localStorage.getItem('doc_lens_share_channel');
+    if (saved && SHARE_CHANNEL_CONFIGS[saved]) return saved;
+    return getDefaultShareChannel();
   }
 
   function getSelectedShareOrigin() {
     const ch = getActiveShareChannel();
-    const cfg = SHARE_CHANNEL_CONFIGS[ch] || SHARE_CHANNEL_CONFIGS.doc;
+    const cfg = SHARE_CHANNEL_CONFIGS[ch] || SHARE_CHANNEL_CONFIGS.current;
     return typeof cfg.origin === 'function' ? cfg.origin() : cfg.origin;
   }
 
@@ -9567,7 +9719,7 @@
   }
 
   function setShareChannel(channelKey) {
-    if (!SHARE_CHANNEL_CONFIGS[channelKey]) channelKey = 'doc';
+    if (!SHARE_CHANNEL_CONFIGS[channelKey]) channelKey = getDefaultShareChannel();
     try {
       localStorage.setItem('doc_lens_share_channel', channelKey);
     } catch (e) {}
@@ -9580,7 +9732,9 @@
   }
 
   function updateShareChannelUI(activeChannel) {
-    if (!activeChannel) activeChannel = getActiveShareChannel();
+    if (!activeChannel || !SHARE_CHANNEL_CONFIGS[activeChannel]) {
+      activeChannel = getActiveShareChannel();
+    }
     if (el.shareChannelPills) {
       el.shareChannelPills.querySelectorAll('.share-channel-pill').forEach(btn => {
         const ch = btn.getAttribute('data-channel');
@@ -9588,8 +9742,9 @@
       });
     }
     if (el.shareChannelTip) {
-      const cfg = SHARE_CHANNEL_CONFIGS[activeChannel] || SHARE_CHANNEL_CONFIGS.doc;
-      el.shareChannelTip.textContent = `已选：${cfg.tip}`;
+      const cfg = SHARE_CHANNEL_CONFIGS[activeChannel] || SHARE_CHANNEL_CONFIGS.current;
+      const prefix = (window.t && window.t('share.channelTipPrefix')) || '已选：';
+      el.shareChannelTip.textContent = `${prefix}${cfg.tip}`;
     }
   }
 
@@ -11155,6 +11310,425 @@
     }
 
     resetDocScroll();
+  }
+
+  // =========================================================================
+  // PWA 核心引擎：服务端更新即时感知 + 离线音文缓存 + 独立 App 手感 + 原生菜单屏蔽
+  // =========================================================================
+  const pwaState = {
+    version: '',
+    registration: null,
+    waitingWorker: null,
+    deferredInstallPrompt: null,
+    lastCheckAt: 0,
+    updateDismissed: false,
+    reloading: false,
+    isStandalone: false
+  };
+
+  function postMessageToSW(msg, timeoutMs = 15000) {
+    return new Promise((resolve) => {
+      const target = (navigator.serviceWorker && navigator.serviceWorker.controller) ||
+        (pwaState.registration && (pwaState.registration.active || pwaState.registration.waiting));
+      if (!target) {
+        resolve(null);
+        return;
+      }
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => resolve(null), timeoutMs);
+      channel.port1.onmessage = (ev) => {
+        clearTimeout(timer);
+        resolve(ev.data || null);
+      };
+      try {
+        target.postMessage(msg, [channel.port2]);
+      } catch (_) {
+        clearTimeout(timer);
+        resolve(null);
+      }
+    });
+  }
+
+  function clearPwaPrivateCache() {
+    offlineCachedAudioUrls.clear();
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+      postMessageToSW({ type: 'CLEAR_PRIVATE_CACHE' }, 3000).catch(() => {});
+    }
+  }
+
+  function detectStandaloneMode() {
+    const standalone =
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+    pwaState.isStandalone = standalone;
+    document.documentElement.classList.toggle('is-pwa-standalone', standalone);
+    updatePwaBackBtnVisibility();
+  }
+
+  function updatePwaBackBtnVisibility() {
+    const backBtn = document.getElementById('pwaBackBtn');
+    if (!backBtn) return;
+    const isRoot = !state.currentPath || state.currentPath === '/';
+    const show = pwaState.isStandalone && !isRoot && window.history.length > 1;
+    backBtn.style.display = show ? 'inline-flex' : 'none';
+  }
+
+  function updateOnlineBadge() {
+    const badge = document.getElementById('pwaOfflineBadge');
+    if (!badge) return;
+    badge.style.display = navigator.onLine ? 'none' : 'inline-flex';
+  }
+
+  function showPwaUpdateBanner(message) {
+    if (pwaState.updateDismissed) return;
+    const toast = document.getElementById('pwaUpdateToast');
+    const textEl = document.getElementById('pwaUpdateText');
+    if (!toast) return;
+    if (textEl && message) textEl.textContent = message;
+    toast.style.display = 'flex';
+  }
+
+  function hidePwaUpdateBanner() {
+    const toast = document.getElementById('pwaUpdateToast');
+    if (toast) toast.style.display = 'none';
+  }
+
+  function applyPwaUpdateNow() {
+    if (pwaState.reloading) return;
+    if (pwaState.waitingWorker) {
+      try {
+        pwaState.waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+      } catch (_) {
+        pwaState.reloading = true;
+        window.location.reload();
+      }
+      // 兜底：若 1.5s 内未触发 controllerchange，直接强刷
+      setTimeout(() => {
+        if (!pwaState.reloading) {
+          pwaState.reloading = true;
+          window.location.reload();
+        }
+      }, 1500);
+      return;
+    }
+    pwaState.reloading = true;
+    window.location.reload();
+  }
+
+  async function checkServerVersion(force = false) {
+    if (!navigator.onLine) return { updated: false, offline: true };
+    const now = Date.now();
+    if (!force && now - pwaState.lastCheckAt < 20000) {
+      return { updated: false, throttled: true };
+    }
+    pwaState.lastCheckAt = now;
+
+    if (pwaState.registration) {
+      pwaState.registration.update().catch(() => {});
+    }
+
+    try {
+      const res = await fetch('/api/version?t=' + now, { cache: 'no-store' });
+      if (!res.ok) return { updated: false };
+      const data = await res.json();
+      const serverVer = (data && data.version) ? String(data.version).trim() : '';
+      if (serverVer && pwaState.version && serverVer !== pwaState.version) {
+        pwaState.updateDismissed = false;
+        if (pwaState.registration) {
+          try { await pwaState.registration.update(); } catch (_) {}
+        }
+        showPwaUpdateBanner(`服务端已更新 (${serverVer.slice(0, 6)})`);
+        return { updated: true, serverVersion: serverVer };
+      }
+      return { updated: false, serverVersion: serverVer };
+    } catch (_) {
+      return { updated: false };
+    }
+  }
+
+  function attachInstallingWorker(worker) {
+    if (!worker) return;
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+        pwaState.waitingWorker = worker;
+        pwaState.updateDismissed = false;
+        showPwaUpdateBanner('发现新版本，点击立即刷新');
+      }
+    });
+  }
+
+  function initNativeBrowserMenuGuard() {
+    // 屏蔽 App 界面壳上的原生浏览器长按/右键菜单（导航、侧边栏、按钮、弹窗、播放条、图表、图片），
+    // 同时保留正文 (.markdown-body)、代码块和输入框中的文字选择与复制能力。
+    const isEditableOrSelectableText = (target) => {
+      if (!target || target.nodeType !== 1) return false;
+      if (target.closest('input, textarea, [contenteditable="true"]')) return true;
+      const inArticle = target.closest('.markdown-body, .code-block-wrapper pre');
+      if (!inArticle) return false;
+      // 正文中的按钮、工具栏、图片、矢量图、链接在长按时不弹浏览器原生菜单
+      if (target.closest('button, .btn, a, img, svg, .mermaid-wrapper, .d2-wrapper, .code-header, .properties-card')) {
+        const sel = window.getSelection ? window.getSelection().toString().trim() : '';
+        return sel.length > 0;
+      }
+      return true;
+    };
+
+    document.addEventListener('contextmenu', (e) => {
+      if (!isEditableOrSelectableText(e.target)) {
+        e.preventDefault();
+      }
+    });
+
+    // 阻止导航链接、按钮、图标和侧边栏项被拖拽弹出浏览器幽灵预览
+    document.addEventListener('dragstart', (e) => {
+      const t = e.target;
+      if (t && t.nodeType === 1 && t.closest('header, aside, nav, button, .fab-container, .doc-audio-bar, .listen-queue-drawer, .modal-header, a, img')) {
+        e.preventDefault();
+      }
+    });
+  }
+
+  let offlineQueryInFlight = false;
+  async function refreshListenQueueOfflineStatus() {
+    if (offlineQueryInFlight || state.isShareMode || !audioState.queue.items.length) return;
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+    offlineQueryInFlight = true;
+    try {
+      const urls = audioState.queue.items
+        .filter(item => !item.share_id && item.repo_id && item.path)
+        .map(item => buildAudioUrl(item.repo_id, item.path, audioState.voice));
+      if (!urls.length) return;
+      const resp = await postMessageToSW({ type: 'QUERY_OFFLINE_URLS', urls }, 5000);
+      if (resp && Array.isArray(resp.cachedUrls)) {
+        let changed = false;
+        const nextSet = new Set(resp.cachedUrls);
+        for (const u of urls) {
+          if (nextSet.has(u) !== offlineCachedAudioUrls.has(u)) changed = true;
+        }
+        offlineCachedAudioUrls.clear();
+        nextSet.forEach(u => offlineCachedAudioUrls.add(u));
+        if (changed && el.listenQueueList) {
+          // 局部刷新徽标，避免重复递归
+          el.listenQueueList.querySelectorAll('.listen-queue-item').forEach(row => {
+            const item = audioState.queue.items.find(v => v.id === row.dataset.id);
+            if (!item || item.share_id) return;
+            const audioUrl = buildAudioUrl(item.repo_id, item.path, audioState.voice);
+            const strong = row.querySelector('.listen-item-info strong');
+            if (!strong) return;
+            const existing = strong.querySelector('.listen-offline-tag');
+            if (offlineCachedAudioUrls.has(audioUrl)) {
+              if (!existing) {
+                const tag = document.createElement('span');
+                tag.className = 'listen-offline-tag';
+                tag.textContent = '已离线';
+                strong.appendChild(tag);
+              }
+            } else if (existing) {
+              existing.remove();
+            }
+          });
+        }
+      }
+    } finally {
+      offlineQueryInFlight = false;
+    }
+  }
+
+  async function cacheListenQueueOffline() {
+    if (!el.listenQueueCacheBtn || state.isShareMode || !audioState.queue.items.length) return;
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
+      alert('离线缓存需要在 HTTPS 安全上下文（或 localhost）下激活 Service Worker 后使用');
+      return;
+    }
+    const btn = el.listenQueueCacheBtn;
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '缓存中...';
+
+    try {
+      const urls = [];
+      for (const item of audioState.queue.items) {
+        if (item.share_id || !item.repo_id || !item.path) continue;
+        urls.push(buildAudioUrl(item.repo_id, item.path, audioState.voice));
+        if (item.route) {
+          urls.push(`/api/content?path=${encodeURIComponent(item.route)}`);
+        }
+      }
+      const resp = await postMessageToSW({ type: 'CACHE_OFFLINE_URLS', urls }, 120000);
+      if (resp && Array.isArray(resp.cachedUrls)) {
+        resp.cachedUrls.forEach(u => {
+          if (u.startsWith('/api/audio.mp3')) offlineCachedAudioUrls.add(u);
+        });
+        const audioCount = resp.cachedUrls.filter(u => u.startsWith('/api/audio.mp3')).length;
+        btn.textContent = `✓ 已离线 ${audioCount} 篇`;
+        refreshListenQueueOfflineStatus();
+        setTimeout(() => { btn.textContent = origText; }, 2500);
+      } else {
+        btn.textContent = '缓存失败';
+        setTimeout(() => { btn.textContent = origText; }, 2000);
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function handlePwaShortcutAction() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const action = params.get('action');
+      if (!action) return;
+      params.delete('action');
+      const cleanSearch = params.toString();
+      const nextUrl = window.location.pathname + (cleanSearch ? '?' + cleanSearch : '') + window.location.hash;
+      window.history.replaceState(null, '', nextUrl);
+      if (action === 'search') {
+        setTimeout(() => openQuickSearchModal(), 120);
+      } else if (action === 'listen') {
+        setTimeout(() => toggleListenQueue(), 120);
+      } else if (action === 'tasks' && state.aiEnabled) {
+        setTimeout(() => openTaskCenter(), 120);
+      }
+    } catch (_) {}
+  }
+
+  function initPwaExperience() {
+    const versionMeta = document.querySelector('meta[name="doclens-version"]');
+    pwaState.version = (versionMeta && versionMeta.content && versionMeta.content !== '__DOCLENS_VERSION__')
+      ? versionMeta.content.trim()
+      : '';
+
+    const versionHint = document.getElementById('pwaVersionHint');
+    if (versionHint) {
+      versionHint.textContent = pwaState.version ? `当前版本: ${pwaState.version.slice(0, 8)}` : '当前版本: dev';
+    }
+
+    detectStandaloneMode();
+    updateOnlineBadge();
+    initNativeBrowserMenuGuard();
+
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(display-mode: standalone)');
+      if (mq.addEventListener) mq.addEventListener('change', detectStandaloneMode);
+    }
+
+    const backBtn = document.getElementById('pwaBackBtn');
+    if (backBtn) {
+      backBtn.addEventListener('click', () => {
+        if (window.history.length > 1) {
+          window.history.back();
+        }
+      });
+    }
+
+    const updateNowBtn = document.getElementById('pwaUpdateNowBtn');
+    if (updateNowBtn) updateNowBtn.addEventListener('click', applyPwaUpdateNow);
+
+    const dismissBtn = document.getElementById('pwaUpdateDismissBtn');
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', () => {
+        pwaState.updateDismissed = true;
+        hidePwaUpdateBanner();
+      });
+    }
+
+    const checkBtn = document.getElementById('pwaCheckUpdateBtn');
+    if (checkBtn) {
+      checkBtn.addEventListener('click', async () => {
+        const orig = checkBtn.textContent;
+        checkBtn.disabled = true;
+        checkBtn.textContent = '检查中...';
+        const res = await checkServerVersion(true);
+        if (res && res.updated) {
+          checkBtn.textContent = '✨ 发现新版本';
+        } else if (res && res.offline) {
+          checkBtn.textContent = '当前离线';
+        } else {
+          checkBtn.textContent = '✓ 已是最新';
+        }
+        setTimeout(() => {
+          checkBtn.disabled = false;
+          checkBtn.textContent = orig;
+        }, 2000);
+      });
+    }
+
+    // 捕获标准 PWA 安装事件（仅主知识库展示，访客分享页不打扰）
+    const installBtn = document.getElementById('pwaInstallBtn');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      if (state.isShareMode) return;
+      e.preventDefault();
+      pwaState.deferredInstallPrompt = e;
+      if (installBtn) installBtn.style.display = 'inline-flex';
+    });
+
+    window.addEventListener('appinstalled', () => {
+      pwaState.deferredInstallPrompt = null;
+      if (installBtn) installBtn.style.display = 'none';
+      detectStandaloneMode();
+    });
+
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (pwaState.deferredInstallPrompt) {
+          pwaState.deferredInstallPrompt.prompt();
+          try { await pwaState.deferredInstallPrompt.userChoice; } catch (_) {}
+          pwaState.deferredInstallPrompt = null;
+          installBtn.style.display = 'none';
+        } else {
+          alert('iOS Safari 请点击底部「分享」按钮，选择「添加到主屏幕」即可作为独立 App 安装。');
+        }
+      });
+
+      // iOS Safari 非独立模式展示轻量安装入口
+      const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent);
+      if (isIOS && !pwaState.isStandalone && !state.isShareMode) {
+        installBtn.style.display = 'inline-flex';
+        installBtn.textContent = '📲 添加到主屏幕 (iOS)';
+      }
+    }
+
+    // 注册 Service Worker（安全上下文 / localhost 生效，纯 HTTP 通道静默降级仍保有 /api/version 感知）
+    if ('serviceWorker' in navigator && (window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' })
+        .then((reg) => {
+          pwaState.registration = reg;
+          if (reg.waiting) {
+            pwaState.waitingWorker = reg.waiting;
+            showPwaUpdateBanner('发现新版本，点击立即刷新');
+          }
+          if (reg.installing) {
+            attachInstallingWorker(reg.installing);
+          }
+          reg.addEventListener('updatefound', () => {
+            attachInstallingWorker(reg.installing);
+          });
+        })
+        .catch(() => {});
+
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (pwaState.reloading) return;
+        pwaState.reloading = true;
+        window.location.reload();
+      });
+    }
+
+    // 多路触发服务端更新检测：前台切回、窗口聚焦、网络恢复、周期性轮询
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkServerVersion(false);
+      }
+    });
+    window.addEventListener('focus', () => checkServerVersion(false));
+    window.addEventListener('online', () => {
+      updateOnlineBadge();
+      checkServerVersion(true);
+    });
+    window.addEventListener('offline', updateOnlineBadge);
+    setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        checkServerVersion(false);
+      }
+    }, 5 * 60 * 1000);
   }
 
   function escapeHtml(str) {
