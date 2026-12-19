@@ -372,11 +372,14 @@ func TestPWA_ManifestServiceWorkerAndVersionAPI(t *testing.T) {
 		Icons   []struct {
 			Src string `json:"src"`
 		} `json:"icons"`
+		ShareTarget struct {
+			Action string `json:"action"`
+		} `json:"share_target"`
 	}
 	if err := json.Unmarshal(wMan.Body.Bytes(), &manifest); err != nil {
 		t.Fatalf("manifest json invalid: %v", err)
 	}
-	if manifest.Display != "standalone" || len(manifest.Icons) < 3 {
+	if manifest.Display != "standalone" || len(manifest.Icons) < 3 || manifest.ShareTarget.Action == "" {
 		t.Fatalf("unexpected manifest content: %+v", manifest)
 	}
 
@@ -401,5 +404,34 @@ func TestPWA_ManifestServiceWorkerAndVersionAPI(t *testing.T) {
 	h.ServeHTTP(wAuthMe, httptest.NewRequest("GET", "/api/auth/me", nil))
 	if strings.Contains(wAuthMe.Body.String(), "ai_enabled") {
 		t.Fatalf("/api/auth/me should no longer expose ai_enabled: %s", wAuthMe.Body.String())
+	}
+}
+
+func TestRepoManager_DocCacheByteBudget(t *testing.T) {
+	tmpDir := t.TempDir()
+	repo := &RepoConfig{ID: "big", Name: "Big", Path: tmpDir, RoutePrefix: "/big"}
+	// 写入 25 个 2MB 文档（总大小 50MB，含 JSONBytes 双份约 100MB > 64MB 上限）
+	payload := strings.Repeat("a", 2*1024*1024)
+	for i := 0; i < 25; i++ {
+		_ = os.WriteFile(filepath.Join(tmpDir, fmt.Sprintf("f_%02d.md", i)), []byte(payload), 0644)
+	}
+	rm := NewRepoManager([]RepoConfig{*repo})
+	for i := 0; i < 25; i++ {
+		if _, err := rm.GetCachedFile(repo, fmt.Sprintf("f_%02d.md", i)); err != nil {
+			t.Fatalf("GetCachedFile %d failed: %v", i, err)
+		}
+	}
+	rm.cacheMu.RLock()
+	used := rm.docCacheBytes
+	rm.cacheMu.RUnlock()
+	if used > maxDocCacheBytes {
+		t.Fatalf("expected docCacheBytes <= %d, got %d", maxDocCacheBytes, used)
+	}
+	rm.InvalidateCache("big")
+	rm.cacheMu.RLock()
+	after := rm.docCacheBytes
+	rm.cacheMu.RUnlock()
+	if after != 0 {
+		t.Fatalf("expected docCacheBytes=0 after InvalidateCache, got %d", after)
 	}
 }

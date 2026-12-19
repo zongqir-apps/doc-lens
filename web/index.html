@@ -124,25 +124,16 @@
 
           <!-- PWA 应用安装与服务端版本感知控制 -->
           <div class="pwa-popover-section" id="pwaPopoverSection">
-            <div class="popover-label">应用与版本 (PWA)</div>
+            <div class="popover-label">应用与离线 (PWA)</div>
             <div class="pwa-popover-actions">
               <button type="button" class="btn btn-sm pwa-install-btn" id="pwaInstallBtn" style="display:none;">📲 安装为桌面/手机 App</button>
-              <button type="button" class="btn btn-sm pwa-check-update-btn" id="pwaCheckUpdateBtn">🔄 检查更新</button>
+              <button type="button" class="btn btn-sm pwa-check-update-btn" id="openOfflineShelfBtn">📦 离线书架与存储</button>
+              <button type="button" class="btn btn-sm pwa-check-update-btn" id="pwaCheckUpdateBtn">🔄 检查服务端更新</button>
             </div>
             <div class="pwa-popover-meta" id="pwaVersionHint"></div>
           </div>
         </div>
       </div>
-
-      <button class="btn btn-ai-write" id="aiDraftBtn" style="display:none;" title="发起 AI 创作或研报任务" data-i18n-title="header.aiDraftBtnTitle">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-        <span class="btn-text" data-i18n="header.aiDraftBtn">AI 创作</span>
-      </button>
-
-      <button class="btn btn-primary btn-task-center" id="aiTaskBtn" style="display:none;" title="查看后台持续运行的 AI 任务" data-i18n-title="header.taskCenterBtnTitle">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-        <span class="btn-text" data-i18n="header.taskCenterBtn">任务控制台</span>
-      </button>
 
       <button class="btn btn-listen-queue" id="listenQueueBtn" title="打开稍后听队列" data-i18n-title="header.listenQueueBtnTitle">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg><span class="btn-text" data-i18n="header.listenQueueBtn">稍后听</span><span class="listen-count-badge" id="listenQueueCount" style="display:none;">0</span>
@@ -922,7 +913,7 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
           </span>
         </button>
-        <div class="audio-track-info">
+        <div class="audio-track-info" id="audioTrackInfoBtn" title="点击展开全屏播客播放器">
           <div class="audio-track-title" id="audioTrackTitle" data-i18n="audio.noTrack">未加载音频</div>
           <div class="audio-track-meta">
             <span class="audio-time" id="audioCurrentTime">00:00</span>
@@ -949,6 +940,7 @@
             <option value="zh-CN-XiaoxiaoNeural">晓晓 · 清澈知性</option>
           </select>
         </div>
+        <button type="button" class="audio-speed-btn audio-sleep-btn" id="audioSleepBtn" title="睡前定时关闭">🌙</button>
         <button type="button" class="audio-speed-btn" id="audioSpeedBtn" title="切换播放倍速" data-i18n-title="audio.speedTitle">1.0x</button>
         <a class="audio-tool-btn" id="audioDownloadBtn" title="下载音频 MP3" data-i18n-title="audio.downloadTitle" download target="_blank">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -976,6 +968,123 @@
     <span class="pwa-update-text" id="pwaUpdateText">发现服务端新版本</span>
     <button type="button" class="pwa-update-now-btn" id="pwaUpdateNowBtn">立即更新</button>
     <button type="button" class="pwa-update-dismiss-btn" id="pwaUpdateDismissBtn" aria-label="稍后提醒">✕</button>
+  </div>
+
+  <!-- 通用轻量状态反馈 Toast -->
+  <div class="pwa-toast-notice" id="pwaToastNotice" style="display:none;" role="status" aria-live="polite"></div>
+
+  <!-- 左右滑切篇手势指示胶囊 -->
+  <div class="swipe-nav-hint" id="swipeNavHint" style="display:none;" aria-hidden="true"></div>
+
+  <!-- 正文划词轻量动作浮层（复制引用 / 站内搜 / 复制给 Paseo AI） -->
+  <div class="selection-action-popover" id="selectionActionPopover" style="display:none;" role="toolbar" aria-label="划词快捷操作">
+    <button type="button" class="sel-act-btn" id="selCopyQuoteBtn" title="复制带来源引用">📋 引用</button>
+    <button type="button" class="sel-act-btn" id="selSearchBtn" title="全文搜索选中词">🔍 站内搜</button>
+    <button type="button" class="sel-act-btn sel-act-ai" id="selCopyPromptBtn" title="复制含文档路径的提示词，粘贴到 Paseo 对话即可继续讨论或改稿">✨ 给 AI</button>
+  </div>
+
+  <!-- 移动端底部原生导航栏 (PWA Native Tab Bar) -->
+  <nav class="mobile-tab-bar" id="mobileTabBar" aria-label="移动端主导航">
+    <button type="button" class="mobile-tab-item" data-mob-tab="dirs" aria-label="目录">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+      <span>目录</span>
+    </button>
+    <button type="button" class="mobile-tab-item active" data-mob-tab="read" aria-label="阅读">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+      <span>阅读</span>
+    </button>
+    <button type="button" class="mobile-tab-item" data-mob-tab="search" aria-label="搜索">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <span>搜索</span>
+    </button>
+    <button type="button" class="mobile-tab-item" data-mob-tab="listen" aria-label="听书">
+      <span class="mobile-tab-icon-wrap">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg>
+        <span class="mobile-tab-badge" id="mobileTabListenBadge" style="display:none;">0</span>
+      </span>
+      <span>听书</span>
+    </button>
+    <button type="button" class="mobile-tab-item" data-mob-tab="offline" aria-label="离线">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+      <span>离线</span>
+    </button>
+  </nav>
+
+  <!-- 离线书架与存储管理模态框 -->
+  <div class="modal-overlay" id="offlineShelfModal">
+    <div class="modal-card modal-offline-card">
+      <div class="modal-header">
+        <span class="modal-title-with-icon">
+          <span>📦</span>
+          <span>离线书架与本机缓存</span>
+        </span>
+        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body offline-shelf-body">
+        <div class="offline-storage-card">
+          <div class="offline-storage-top">
+            <span id="offlineStorageText">正在统计本机离线缓存...</span>
+            <span class="offline-storage-quota" id="offlineStorageQuota"></span>
+          </div>
+          <div class="offline-storage-bar">
+            <div class="offline-storage-bar-fill" id="offlineStorageBarFill" style="width:0%;"></div>
+          </div>
+          <div class="offline-storage-actions">
+            <button type="button" class="btn btn-sm btn-primary" id="offlineCacheCurrentBtn">📥 离线缓存当前文章</button>
+            <button type="button" class="btn btn-sm" id="offlineRefreshBtn">🔄 刷新</button>
+            <button type="button" class="btn btn-sm offline-clear-btn" id="offlineClearAllBtn">🗑️ 清空缓存</button>
+          </div>
+        </div>
+        <div class="offline-shelf-tabs">
+          <button type="button" class="offline-shelf-tab active" data-shelf-tab="docs">📄 离线文档 (<span id="offlineDocCount">0</span>)</button>
+          <button type="button" class="offline-shelf-tab" data-shelf-tab="audios">🎧 离线音频 (<span id="offlineAudioCount">0</span>)</button>
+        </div>
+        <div class="offline-shelf-list" id="offlineShelfList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 可展开全屏播客播放卡片 (Podcast Player Sheet) -->
+  <div class="modal-overlay" id="audioPlayerSheet">
+    <div class="modal-card bottom-sheet-card podcast-sheet-card">
+      <div class="drag-handle"></div>
+      <div class="podcast-sheet-header">
+        <button type="button" class="btn btn-sm" id="sheetOpenDocBtn">📖 查看原文</button>
+        <span class="podcast-sheet-label" id="sheetStatusText">正在收听</span>
+        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="收起播放器">✕</button>
+      </div>
+      <div class="podcast-sheet-body">
+        <div class="podcast-cover-wrap" id="podcastCoverWrap">
+          <img src="/icons/icon-192.png" alt="DocLens Podcast" class="podcast-cover-img">
+          <div class="podcast-wave" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        </div>
+        <div class="podcast-title" id="sheetTrackTitle">未加载音频</div>
+        <div class="podcast-subtitle" id="sheetTrackSub">DocLens 语音播客</div>
+
+        <div class="podcast-progress-wrap">
+          <input type="range" class="audio-progress-slider podcast-slider" id="sheetProgressSlider" min="0" max="100" value="0" step="0.1" aria-label="播客进度">
+          <div class="podcast-time-row">
+            <span id="sheetCurrentTime">00:00</span>
+            <span id="sheetDuration">--:--</span>
+          </div>
+        </div>
+
+        <div class="podcast-transport">
+          <button type="button" class="podcast-ctrl-btn" id="sheetSeekBackBtn" title="快退 15 秒">-15s</button>
+          <button type="button" class="podcast-ctrl-btn podcast-ctrl-step" id="sheetPrevBtn" title="上一篇">⏮</button>
+          <button type="button" class="podcast-play-main" id="sheetPlayToggleBtn" aria-label="播放或暂停">▶</button>
+          <button type="button" class="podcast-ctrl-btn podcast-ctrl-step" id="sheetNextBtn" title="下一篇">⏭</button>
+          <button type="button" class="podcast-ctrl-btn" id="sheetSeekFwdBtn" title="快进 30 秒">+30s</button>
+        </div>
+
+        <div class="podcast-tools-row">
+          <button type="button" class="podcast-pill-btn" id="sheetSpeedBtn">⚡ 1.0x</button>
+          <button type="button" class="podcast-pill-btn" id="sheetSleepBtn">🌙 定时关闭</button>
+          <button type="button" class="podcast-pill-btn" id="sheetQueueBtn">🎧 队列</button>
+          <button type="button" class="podcast-pill-btn" id="sheetOfflineBtn">📥 离线本篇</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="/js/i18n.js?v=20261101_1000"></script>

@@ -15,16 +15,16 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | :--- | :--- | :--- |
 | **`web/index.html`** | SPA 骨架与 DOM 结构 | `#articleHeader`（文档头部）、`#articleBody`（正文）、`#sidebar`（目录树）、各种 Modal 弹窗 |
 | **`web/css/style.css`** | 全局样式与响应式断点 | • 前半部：主题变量、排版、卡片、按钮规范(`.btn`)<br>• `~L2234`: `@media (max-width: 900px)`（平板/目录折叠）<br>• `~L2279`: `@media (max-width: 640px)`（手机端优化、`.article-actions` 单行排版） |
-| **`web/js/app.js`** | 纯原生 JS 业务逻辑与渲染控制器 | • `renderDocContent()`: 文档正文与头部操作按钮渲染<br>• `toggleFavorite()`: 文档/目录收藏状态切换<br>• `renderTree()`: 左侧目录树高性能递归与过滤<br>• `openAiTaskModal()`: AI 知识库任务派发与操作流模态框<br>• `openQuickSearch()`: 跨库快速全局检索弹窗 |
+| **`web/js/app.js`** | 纯原生 JS 业务逻辑与渲染控制器 | • `renderDocument()`: 文档正文与头部操作按钮渲染（含一键复制上下文给 Paseo）<br>• `toggleFavorite()`: 文档/目录收藏状态切换<br>• `renderTree()`: 左侧目录树高性能递归、过滤与目录离线缓存<br>• `initPwaV2Features()`: 底部原生 Tab Bar、划词浮层、离线书架与全屏播客<br>• `openQuickSearchModal()`: 跨库快速全局检索弹窗 |
 
 ### 后端模块 (`*.go`)
 | 文件路径 | 职责范围 |
 | :--- | :--- |
-| **`main.go`** | HTTP 路由注册、中间件鉴权、嵌入式静态资源分发（`webFS`）、API 接口定义 |
-| **`repo.go`** | 知识库目录扫描、文档读取（Markdown/HTML/代码）、目录树内存构建与检索 |
-| **`task.go`** | 异步 AI 写作与深度解剖任务队列、状态轮询与存储 |
+| **`main.go`** | HTTP 路由注册、中间件鉴权、嵌入式静态资源分发（`webFS`）、PWA `/sw.js` 与 `/api/version` |
+| **`repo.go`** | 知识库目录扫描、文档读取（Markdown/HTML/代码）、64MB 有界缓存与目录树构建 |
+| **`share.go` / `tts.go` / `listen.go`** | 只读短链/专栏分享、Edge-TTS 语音合成与稍后听队列状态持久化 |
 | **`auth.go`** | Session Cookie 校验、密码验证与安全性检查 |
-| **`config.go` / `config.yaml`** | 仓库配置、端口监听（默认 18086）、用户密码 Hash 与知识库映射 |
+| **`config.go` / `config.yaml`** | 仓库配置、端口监听（默认 18086）、分享通道与知识库映射 |
 
 ---
 

@@ -202,11 +202,17 @@ type CachedTree struct {
 	ModTime   time.Time
 }
 
+const (
+	maxDocCacheEntries = 500
+	maxDocCacheBytes   = 64 * 1024 * 1024 // 64MB 硬上限，防止大文档撑爆堆内存
+)
+
 type CachedDoc struct {
 	Resp      *FileContentResponse
 	JSONBytes []byte
 	ModTime   int64
 	Size      int64
+	MemBytes  int64
 	ETag      string
 }
 
@@ -217,12 +223,13 @@ type treeFlight struct {
 }
 
 type RepoManager struct {
-	repos        []RepoConfig
-	sortedRepos  []RepoConfig
-	treeCache    map[string]*CachedTree
-	treeInflight map[string]*treeFlight
-	docCache     map[string]*CachedDoc
-	cacheMu      sync.RWMutex
+	repos         []RepoConfig
+	sortedRepos   []RepoConfig
+	treeCache     map[string]*CachedTree
+	treeInflight  map[string]*treeFlight
+	docCache      map[string]*CachedDoc
+	docCacheBytes int64
+	cacheMu       sync.RWMutex
 }
 
 func NewRepoManager(repos []RepoConfig) *RepoManager {
@@ -363,10 +370,16 @@ func (rm *RepoManager) InvalidateCache(repoID string) {
 	rm.cacheMu.Lock()
 	delete(rm.treeCache, repoID)
 	prefix := repoID + ":"
-	for k := range rm.docCache {
+	for k, doc := range rm.docCache {
 		if strings.HasPrefix(k, prefix) {
+			if doc != nil {
+				rm.docCacheBytes -= doc.MemBytes
+			}
 			delete(rm.docCache, k)
 		}
+	}
+	if rm.docCacheBytes < 0 {
+		rm.docCacheBytes = 0
 	}
 	rm.cacheMu.Unlock()
 }
@@ -771,24 +784,41 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 	}
 
 	etag := fmt.Sprintf(`"doc_%x_%x"`, modTime, size)
+	memBytes := int64(len(jsonBytes) + len(resp.Content))
 	newCached := &CachedDoc{
 		Resp:      resp,
 		JSONBytes: jsonBytes,
 		ModTime:   modTime,
 		Size:      size,
+		MemBytes:  memBytes,
 		ETag:      etag,
 	}
 
 	rm.cacheMu.Lock()
-	if len(rm.docCache) > 500 {
-		for k := range rm.docCache {
+	if old, exists := rm.docCache[cacheKey]; exists && old != nil {
+		rm.docCacheBytes -= old.MemBytes
+	}
+	// 同时按条数上限（500）和总内存字节上限（64MB）淘汰，防止大文件撑爆堆内存
+	targetBytes := int64(maxDocCacheBytes * 3 / 4)
+	if len(rm.docCache) >= maxDocCacheEntries || rm.docCacheBytes+memBytes > maxDocCacheBytes {
+		for k, doc := range rm.docCache {
+			if k == cacheKey {
+				continue
+			}
+			if doc != nil {
+				rm.docCacheBytes -= doc.MemBytes
+			}
 			delete(rm.docCache, k)
-			if len(rm.docCache) <= 300 {
+			if len(rm.docCache) <= 300 && rm.docCacheBytes+memBytes <= targetBytes {
 				break
 			}
 		}
 	}
+	if rm.docCacheBytes < 0 {
+		rm.docCacheBytes = 0
+	}
 	rm.docCache[cacheKey] = newCached
+	rm.docCacheBytes += memBytes
 	rm.cacheMu.Unlock()
 
 	return newCached, nil

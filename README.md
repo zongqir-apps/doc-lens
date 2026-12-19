@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>Modern, Ultra-Lightweight & High-Performance Knowledge Base and Code Projection Engine</strong><br>
-  <em>Single Go Binary · Zero npm/Node.js Dependencies · Sub-15MB RAM · Built-in TTS Audio Reader · Async AI Task Engine</em>
+  <em>Single Go Binary · Zero npm/Node.js Dependencies · Strict Read-Only Security · Offline-First PWA · Built-in TTS Podcast Player</em>
 </p>
 
 <p align="center">
@@ -28,7 +28,8 @@ Traditional knowledge base setups often introduce heavy runtime stacks, multi-co
 **DocLens takes an uncompromisingly minimalist and pragmatic approach:**
 - **Single Static Binary**: The entire backend, authentication, file scanning, and native vanilla frontend (HTML/CSS/JS) are packed into a single executable via Go `//go:embed`.
 - **Direct Filesystem Mapping**: Zero external database. Your Markdown files, folders, and code files are your database. No vendor lock-in.
-- **Beyond Plain Text Reading**: Built-in Neural TTS audio player for commuting, Morandi-toned D2 / Mermaid charts, instant mindmaps, and an asynchronous AI task queue with terminal logs.
+- **Beyond Plain Text Reading**: Built-in Neural TTS podcast player with sleep timer & offline cache, Morandi-toned D2 / Mermaid charts, instant mindmaps, and an installable offline-first PWA experience.
+- **Strictly Read-Only By Design**: DocLens never mutates repository files or spawns arbitrary shell runners from the web UI; use the 1-click "Copy for AI" bridge (whole doc or text selection) to continue editing or analysis in your external AI workflow.
 
 ---
 
@@ -60,24 +61,14 @@ Traditional knowledge base setups often introduce heavy runtime stacks, multi-co
 - **Instant Mindmaps**: Generate visual hierarchical outline mindmaps for any article with a single click.
 - **Curated Typography**: Built-in one-click switcher for system fonts, Alibaba PuHuiTi, LXGW WenKai, and Source Han Serif.
 
-### 4. 🤖 Asynchronous AI Task Engine with Real-Time Terminal Logs
-- **Four Targeted Intent Modes**: 
-  - `New`: Dispatch deep-dive research drafts.
-  - `Append`: Supplement counterarguments, tables, or case studies into current docs.
-  - `Modify`: Paragraph rewrites, typo fixing, or structural refactors.
-  - `Explain`: Extract core contradictions, balance sheets, and key takeaways.
-- **Detached Execution**: Close your browser or lock your phone; background AI tasks continue executing reliably.
-- **Terminal Control Console**: View live streaming logs, traffic-light status indicators, and execution history.
-- **Open CLI Runner Protocol (Zero SDK Lock-In)**: DocLens never hardcodes proprietary LLM SDKs. Via an elegant command-line interface (`-p "<prompt>"`), connect any external script (Python/Bash), local Ollama, or autonomous agent (Claude Code, agy, Aider). See [AI Runner Specification](docs/AI_RUNNER_SPEC.md).
+### 4. 📱 Native-Grade Offline-First PWA & Podcast Experience
+- **Installable App Shell & Instant Update Detection**: Dynamic Service Worker versioning (`/sw.js` + `/api/version`) notices server rebuilds immediately on tab resume and lets you refresh in one tap.
+- **Offline Shelf & One-Click Folder Caching**: Cache entire columns/directories and TTS audio tracks offline (with Range 206 seeking support) and inspect storage usage in the Offline Shelf.
+- **Mobile-First Ergonomics**: Native 5-tab bottom bar (`Dirs / Read / Search / Listen / Offline`), left/right swipe chapter navigation, expandable full-screen podcast sheet with sleep timer, and a floating text-selection toolbar (`Copy Quote / Search / Copy for AI`).
 
-### 5. 📱 Pixel-Perfect Mobile Touch Experience
-- **Responsive Architecture**: Collapsible sidebar, bottom-sheet TOC navigation drawer, and level-filtered outline toggles.
-- **Dual FAB Floating Stack**: Purple gradient AI pen + Blue TOC launcher with touch drag, snap-to-edge elasticity, and auto-dimming during scroll.
-- **Zero-Cramped Mobile Toolbar**: Compact 34×34 pure icon action buttons and chevron pagination (`‹` / `›`) designed specifically for one-handed thumb reach.
-
-### 6. 🛡️ Secure Sharing & Long-Lived Sessions
-- **Read-Only Public Sharing**: Generate unique tokenized links (`/s/:id`) with configurable expiration (1 hour, 1 day, 7 days, permanent) and optional passcodes.
-- **Strict Role Isolation**: Shared links automatically strip editing capabilities, AI controls, and workspace exploration.
+### 5. 🛡️ Secure Read-Only Sharing & Long-Lived Sessions
+- **Read-Only Public Sharing**: Generate unique tokenized links (`/s/:id`) for single docs or full folder columns with configurable expiration and optional passcodes.
+- **Strict Isolation & Zero Write Surface**: Shared links isolate guests to the shared doc/folder only; DocLens itself keeps a minimal read-only surface with zero remote shell execution.
 - **180-Day Safe Session**: Salted bcrypt password verification and HttpOnly session cookies.
 
 ---
@@ -172,46 +163,12 @@ repositories:
     path: "./docs"               # Path to your local Markdown repository
     route_prefix: "/docs"        # Web route prefix
     description: "Core Architecture & Engineering Notes"
-    writable: true               # Allow AI additions and edits
     ignore_dirs:
       - ".git"
       - "node_modules"
 
-ai:
-  enabled: false                 # Disabled by default for 100% self-contained pure knowledge base. Set true or DOCLENS_AI_ENABLED=true to activate.
-  # External AI CLI runner (Official recommendation: autonomous Agent CLI, or bundled reference scripts)
-  runner_cmd: "python3 scripts/ai_runner_example.py"
-  max_queue: 10                  # Max concurrent queuing tasks
+audio_cache_max_mb: 200          # LRU cap for generated TTS audio cache
 ```
-
----
-
-## 🤖 External AI CLI Runner Protocol
-
-DocLens adheres to a **strictly decoupled philosophy**: rather than embedding proprietary LLM SDKs or cloud credentials into the Go binary, all AI logic is handled through a standard, lightweight **CLI Runner Protocol**.
-
-> **💡 Why We Insist on "External CLI / Agent" Over Raw Embedded APIs**  
-> Direct LLM chat APIs cannot understand repository guidelines (`AGENTS.md`), project trees, or dynamic multi-step skills.  
-> Autonomous Agent CLIs (like `agy`, `claude`, `aider`) possess rich workspace awareness, tool execution loops, and autonomous reasoning. Entrusting cognition and file changes to an independent Agent CLI creates a true "Knowledge Brain".
-
-### The Minimalist Contract
-1. **Silent by Default**: Defaults to `ai.enabled: false`. No confusing error popups out of the box. UI buttons only appear when explicitly enabled.
-2. **Invocation**: DocLens dispatches background tasks via standard sub-process execution:
-   ```bash
-   <runner_cmd> -p "<prompt>"
-   ```
-3. **Working Directory (Cwd)**: Locked to the **root directory of the active repository**. The runner or agent can inspect reference documents and create/modify Markdown files directly in place.
-4. **Live Streaming**: All `stdout` and `stderr` are piped in real-time to the web frontend's "AI Control Console".
-5. **Result Highlighting**: The runner simply prints `file:///path/to/repo/doc.md` upon completion. DocLens parses the URI and offers an instant one-click jump button in the UI.
-6. **Exit Code**: Exit code `0` denotes success (auto-refreshes tree cache); non-zero signals failure.
-
-### 📦 Ready-to-Use Reference Implementations
-DocLens provides battle-tested starter runners in the [scripts/](scripts/) directory:
-- **[scripts/ai_runner_example.py](scripts/ai_runner_example.py)**: Pure Python 3 standard library (**zero pip dependencies**). Drop-in compatible with DeepSeek, OpenAI, Moonshot/Kimi, Zhipu, etc. Simply set `export OPENAI_API_KEY="sk-..."`.
-- **[scripts/ai_runner_ollama.sh](scripts/ai_runner_ollama.sh)**: Pure Bash + curl for local offline Ollama models (e.g. `qwen2.5:7b`).
-- **Autonomous Agents (Officially Recommended)**: Seamlessly integrate autonomous coding agents like Claude Code, Antigravity `agy`, or Aider by setting `runner_cmd: "agy"`.
-
-For complete technical specifications, see [docs/AI_RUNNER_SPEC.md](docs/AI_RUNNER_SPEC.md).
 
 ---
 

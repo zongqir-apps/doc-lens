@@ -1745,6 +1745,9 @@
         <span class="tree-item-label" title="${escapeHtml(node.name)}">${renderHighlightedText(node.name, highlightQuery)}</span>
         ${!node.is_repo ? `
         <div class="tree-dir-actions">
+          <button type="button" class="tree-dir-action-btn tree-dir-offline-btn" title="离线缓存此目录下全部文档" data-path="${escapeHtml(node.path)}" aria-label="离线缓存目录">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          </button>
           <button type="button" class="tree-dir-action-btn tree-dir-share-btn" title="分享此专栏/目录" data-path="${escapeHtml(node.path)}" aria-label="分享目录">
             ${SVG_ICONS.share}
           </button>
@@ -1758,6 +1761,14 @@
       wrapper.appendChild(item);
 
       if (!node.is_repo) {
+        const offlineBtn = item.querySelector('.tree-dir-offline-btn');
+        if (offlineBtn) {
+          offlineBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            cacheDirectoryOffline(node, routePrefix);
+          });
+        }
         const starBtn = item.querySelector('.tree-dir-star-btn');
         if (starBtn) {
           starBtn.addEventListener('click', (e) => {
@@ -1801,7 +1812,7 @@
       }
 
       item.addEventListener('click', (e) => {
-        if (e.target.closest('.tree-dir-star-btn') || e.target.closest('.tree-dir-share-btn')) return;
+        if (e.target.closest('.tree-dir-star-btn') || e.target.closest('.tree-dir-share-btn') || e.target.closest('.tree-dir-offline-btn')) return;
         e.preventDefault();
         e.stopPropagation();
 
@@ -3486,6 +3497,8 @@
     });
 
     if (currIdx === -1) {
+      state.prevDoc = null;
+      state.nextDoc = null;
       el.docPagination.style.display = 'none';
       el.docPagination.innerHTML = '';
       updateHeaderPaginationButtons(null, null);
@@ -3494,6 +3507,8 @@
 
     const prevDoc = currIdx > 0 ? docs[currIdx - 1] : null;
     const nextDoc = currIdx < docs.length - 1 ? docs[currIdx + 1] : null;
+    state.prevDoc = prevDoc;
+    state.nextDoc = nextDoc;
 
     // 3. 同时更新顶部工具栏快捷翻页按钮（双导轨设计）
     updateHeaderPaginationButtons(prevDoc, nextDoc);
@@ -8404,6 +8419,7 @@
       const pct = (audioState.audio.currentTime / audioState.audio.duration) * 100;
       el.audioProgressSlider.value = pct;
       el.audioCurrentTime.textContent = formatAudioTime(audioState.audio.currentTime);
+      syncPodcastSheetUI();
       if (audioState.queueItem && Date.now() - audioState.lastProgressSave > 10000) {
         audioState.lastProgressSave = Date.now();
         saveListenProgress(audioState.queueItem.id, audioState.audio.currentTime, 'playing');
@@ -8419,6 +8435,7 @@
       audioState.audio.playbackRate = audioState.speed;
       if (audioState.restorePosition > 0 && audioState.restorePosition < audioState.audio.duration - 5) audioState.audio.currentTime = audioState.restorePosition;
       audioState.restorePosition = 0;
+      syncPodcastSheetUI();
       updateMediaSessionPosition();
     });
 
@@ -8458,6 +8475,14 @@
       }
       const audioBtn = document.getElementById('docAudioBtn');
       if (audioBtn) audioBtn.classList.remove('is-playing');
+      if (audioSleepState.mode === 'after-track') {
+        clearAudioSleepTimer();
+        showPwaToast('🌙 本篇已播完，睡前定时关闭已生效');
+        if (audioState.queueItem) {
+          saveListenProgress(audioState.queueItem.id, 0, 'completed');
+        }
+        return;
+      }
       if (audioState.queueItem) advanceListenQueueAfterEnd(audioState.queueItem);
     });
 
@@ -8494,12 +8519,16 @@
   }
 
   function updateAudioPlayButtonUI(isPlaying) {
-    if (!el.audioPlayIcon) return;
-    if (isPlaying) {
-      el.audioPlayIcon.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
-    } else {
-      el.audioPlayIcon.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`;
+    if (el.audioPlayIcon) {
+      if (isPlaying) {
+        el.audioPlayIcon.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
+      } else {
+        el.audioPlayIcon.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`;
+      }
     }
+    syncPodcastSheetUI();
+    const listenTab = document.querySelector('.mobile-tab-item[data-mob-tab="listen"]');
+    if (listenTab) listenTab.classList.toggle('is-playing', !!isPlaying);
   }
 
   function initMediaSession() {
@@ -8724,11 +8753,18 @@
   }
 
   function updateListenQueueUI() {
+    const count = audioState.queue.items.length;
     const badge = document.getElementById('listenQueueCount');
     if (badge) {
-      badge.textContent = audioState.queue.items.length;
-      badge.style.display = audioState.queue.items.length ? 'inline-flex' : 'none';
+      badge.textContent = count;
+      badge.style.display = count ? 'inline-flex' : 'none';
     }
+    const mobBadge = document.getElementById('mobileTabListenBadge');
+    if (mobBadge) {
+      mobBadge.textContent = count > 99 ? '99+' : String(count);
+      mobBadge.style.display = count ? 'inline-flex' : 'none';
+    }
+    syncAppBadge();
     renderListenQueue();
   }
 
@@ -10956,8 +10992,733 @@
         setTimeout(() => openQuickSearchModal(), 120);
       } else if (action === 'listen') {
         setTimeout(() => toggleListenQueue(), 120);
+      } else if (action === 'offline') {
+        setTimeout(() => openOfflineShelfModal(), 120);
+      } else if (action === 'share-target') {
+        const parts = [];
+        if (sharedTitle) parts.push(`标题：${sharedTitle}`);
+        if (sharedUrl) parts.push(`链接：${sharedUrl}`);
+        if (sharedText) parts.push(`摘录：\n${sharedText}`);
+        const combined = parts.join('\n');
+        if (combined) {
+          setTimeout(async () => {
+            const copied = await copyTextToClipboard(combined);
+            if (copied) {
+              showPwaToast('📋 已复制分享内容，可直接粘贴到 Paseo 对话', 3200);
+            } else {
+              openQuickSearchModal(sharedTitle || sharedText.slice(0, 40));
+            }
+          }, 150);
+        }
       }
     } catch (_) {}
+  }
+
+  // =========================================================================
+  // PWA v2：底部原生 Tab Bar + 左右滑切章 + 键盘防顶乱 + 离线书架 + 全屏播客 + 睡前定时 + 划词浮层
+  // =========================================================================
+  let pwaToastTimer = null;
+  function showPwaToast(message, durationMs = 2600) {
+    const elToast = document.getElementById('pwaToastNotice');
+    if (!elToast || !message) return;
+    elToast.textContent = message;
+    elToast.style.display = 'flex';
+    clearTimeout(pwaToastTimer);
+    pwaToastTimer = setTimeout(() => {
+      elToast.style.display = 'none';
+    }, durationMs);
+  }
+
+  function syncAppBadge() {
+    if (typeof navigator === 'undefined') return;
+    const count = audioState.queue && audioState.queue.items
+      ? audioState.queue.items.filter(i => i.status !== 'completed').length
+      : 0;
+    try {
+      if (count > 0 && typeof navigator.setAppBadge === 'function') {
+        navigator.setAppBadge(count).catch(() => {});
+      } else if (count === 0 && typeof navigator.clearAppBadge === 'function') {
+        navigator.clearAppBadge().catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  // --- 1. 移动端底部原生 Tab Bar 与虚拟键盘适配 ---
+  function setActiveMobileTab(tabKey) {
+    document.querySelectorAll('#mobileTabBar .mobile-tab-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-mob-tab') === tabKey);
+    });
+  }
+
+  function initMobileNativeTabBarAndKeyboard() {
+    const tabBar = document.getElementById('mobileTabBar');
+    if (tabBar) {
+      tabBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('.mobile-tab-item');
+        if (!btn) return;
+        const tab = btn.getAttribute('data-mob-tab');
+        if (tab === 'dirs') {
+          if (el.sidebar && el.sidebar.classList.contains('open')) {
+            closeMobileSidebar();
+            setActiveMobileTab('read');
+          } else {
+            openMobileSidebar();
+            setActiveMobileTab('dirs');
+          }
+        } else if (tab === 'read') {
+          closeMobileSidebar();
+          closeAllModals();
+          if (el.listenQueueDrawer) el.listenQueueDrawer.style.display = 'none';
+          setActiveMobileTab('read');
+        } else if (tab === 'search') {
+          closeMobileSidebar();
+          setActiveMobileTab('search');
+          openQuickSearchModal();
+        } else if (tab === 'listen') {
+          closeMobileSidebar();
+          setActiveMobileTab('listen');
+          if (audioState.audio && audioState.audio.src && (audioState.currentDoc || audioState.queueItem)) {
+            openAudioPlayerSheet();
+          } else {
+            toggleListenQueue();
+          }
+        } else if (tab === 'offline') {
+          closeMobileSidebar();
+          setActiveMobileTab('offline');
+          openOfflineShelfModal();
+        }
+      });
+    }
+
+    // iOS / Android Standalone 虚拟键盘弹起检测，自动隐藏底部固定栏避免顶乱输入框
+    if (window.visualViewport) {
+      const baselineHeight = window.innerHeight;
+      const onViewportResize = () => {
+        const vv = window.visualViewport;
+        const isKeyboard = vv && vv.height < Math.max(baselineHeight, window.innerHeight) * 0.78;
+        document.body.classList.toggle('is-keyboard-open', !!isKeyboard);
+      };
+      window.visualViewport.addEventListener('resize', onViewportResize);
+    }
+  }
+
+  // --- 2. 左右滑切上下篇手势（规避 24px 系统边缘手势与代码/表格/图表横滚） ---
+  function initSwipeChapterGesture() {
+    if (!el.contentArea) return;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let tracking = false;
+    const hint = document.getElementById('swipeNavHint');
+
+    const hideHint = () => {
+      if (hint) {
+        hint.style.display = 'none';
+        hint.classList.remove('is-left', 'is-right', 'is-ready');
+      }
+    };
+
+    el.contentArea.addEventListener('touchstart', (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      if (state.isShareMode || document.body.classList.contains('modal-open')) return;
+      const t = e.touches[0];
+      // 留出 24px 边缘给系统侧滑返回手势
+      if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
+      // 忽略可横向滚动元素或输入框
+      if (e.target && e.target.closest('pre, code, table, .mermaid-wrapper, .d2-wrapper, input, textarea, .code-block-wrapper')) return;
+      const sel = window.getSelection ? window.getSelection().toString().trim() : '';
+      if (sel.length > 0) return;
+
+      startX = t.clientX;
+      startY = t.clientY;
+      startTime = Date.now();
+      tracking = true;
+    }, { passive: true });
+
+    el.contentArea.addEventListener('touchmove', (e) => {
+      if (!tracking || !e.touches || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - startX;
+      const dy = e.touches[0].clientY - startY;
+      if (Math.abs(dy) > Math.abs(dx) * 0.7) {
+        tracking = false;
+        hideHint();
+        return;
+      }
+      if (Math.abs(dx) < 35) return;
+
+      const targetDoc = dx > 0 ? state.prevDoc : state.nextDoc;
+      if (!targetDoc) {
+        hideHint();
+        return;
+      }
+      if (hint) {
+        const label = dx > 0 ? `‹ 上一篇：${cleanDocTitle(targetDoc.name)}` : `下一篇：${cleanDocTitle(targetDoc.name)} ›`;
+        hint.textContent = label;
+        hint.style.display = 'inline-flex';
+        hint.classList.toggle('is-left', dx > 0);
+        hint.classList.toggle('is-right', dx < 0);
+        hint.classList.toggle('is-ready', Math.abs(dx) >= 88);
+      }
+    }, { passive: true });
+
+    el.contentArea.addEventListener('touchend', (e) => {
+      if (!tracking) return;
+      tracking = false;
+      hideHint();
+      if (!e.changedTouches || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - startX;
+      const dy = e.changedTouches[0].clientY - startY;
+      const elapsed = Date.now() - startTime;
+      if (elapsed > 600 || Math.abs(dx) < 88 || Math.abs(dx) < Math.abs(dy) * 2.1) return;
+
+      if (dx > 0 && state.prevDoc && state.prevDoc.fullRoute) {
+        routeTo(state.prevDoc.fullRoute);
+      } else if (dx < 0 && state.nextDoc && state.nextDoc.fullRoute) {
+        routeTo(state.nextDoc.fullRoute);
+      }
+    }, { passive: true });
+
+    el.contentArea.addEventListener('touchcancel', () => {
+      tracking = false;
+      hideHint();
+    }, { passive: true });
+  }
+
+  // --- 3. 离线书架 + 整专栏/整目录一键离线缓存 ---
+  const offlineShelfState = {
+    activeTab: 'docs',
+    docs: [],
+    audios: []
+  };
+
+  function collectMarkdownRoutesFromNode(node, routePrefix, out = []) {
+    if (!node || out.length >= 60) return out;
+    const cleanPrefix = '/' + (routePrefix || '').replace(/^\/+|\/+$/g, '');
+    if (!node.is_dir) {
+      const ext = (node.ext || '').toLowerCase();
+      if (ext === '.md' || ext === '.markdown' || ext === '.mdown') {
+        const cleanRel = (node.path || '').replace(/^\/+/, '');
+        const fullRoute = cleanPrefix === '/' ? '/' + cleanRel : cleanPrefix + '/' + cleanRel;
+        out.push(fullRoute);
+      }
+      return out;
+    }
+    if (Array.isArray(node.children)) {
+      for (const child of node.children) {
+        if (out.length >= 60) break;
+        collectMarkdownRoutesFromNode(child, routePrefix, out);
+      }
+    }
+    return out;
+  }
+
+  async function cacheDirectoryOffline(dirNode, routePrefix) {
+    if (state.isShareMode) return;
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
+      showPwaToast('离线缓存需在 HTTPS（或 localhost）下启用 Service Worker');
+      return;
+    }
+    const routes = collectMarkdownRoutesFromNode(dirNode, routePrefix, []);
+    if (!routes.length) {
+      showPwaToast('该目录下暂无可缓存的 Markdown 文档');
+      return;
+    }
+    showPwaToast(`📥 正在离线缓存「${dirNode.name}」共 ${routes.length} 篇...`, 8000);
+    const urls = routes.map((r) => `/api/content?path=${encodeURIComponent(r)}`);
+    const resp = await postMessageToSW({ type: 'CACHE_OFFLINE_URLS', urls }, 120000);
+    if (resp && typeof resp.cached === 'number') {
+      showPwaToast(`✅ 已离线缓存「${dirNode.name}」${resp.cached} / ${routes.length} 篇文档`, 3200);
+    } else {
+      showPwaToast('离线缓存失败，请检查网络连接');
+    }
+  }
+
+  async function cacheCurrentDocOffline() {
+    if (!state.currentDoc || !state.currentPath) {
+      showPwaToast('请先打开一篇文档再进行离线缓存');
+      return;
+    }
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
+      showPwaToast('离线缓存需在 HTTPS（或 localhost）下启用 Service Worker');
+      return;
+    }
+    const urls = [`/api/content?path=${encodeURIComponent(state.currentPath)}`];
+    showPwaToast('📥 正在缓存当前文档...', 4000);
+    const resp = await postMessageToSW({ type: 'CACHE_OFFLINE_URLS', urls }, 30000);
+    if (resp && resp.cached > 0) {
+      showPwaToast('✅ 当前文档已加入离线书架');
+      renderOfflineShelfData();
+    } else {
+      showPwaToast('缓存失败，请稍后重试');
+    }
+  }
+
+  function formatStorageBytes(bytes) {
+    if (!bytes || bytes <= 0) return '0 B';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  async function renderOfflineShelfData() {
+    const listEl = document.getElementById('offlineShelfList');
+    const summaryEl = document.getElementById('offlineStorageText');
+    const quotaEl = document.getElementById('offlineStorageQuota');
+    const fillEl = document.getElementById('offlineStorageBarFill');
+    const docCountEl = document.getElementById('offlineDocCount');
+    const audioCountEl = document.getElementById('offlineAudioCount');
+
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
+      if (summaryEl) summaryEl.textContent = 'Service Worker 未激活（需通过 HTTPS 或 localhost 访问）';
+      if (listEl) listEl.innerHTML = '<div class="section-empty-hint">离线书架仅在 HTTPS 安全上下文中可用</div>';
+      return;
+    }
+
+    const resp = await postMessageToSW({ type: 'LIST_OFFLINE_CACHE' }, 8000);
+    offlineShelfState.docs = (resp && Array.isArray(resp.docs)) ? resp.docs : [];
+    offlineShelfState.audios = (resp && Array.isArray(resp.audios)) ? resp.audios : [];
+
+    if (docCountEl) docCountEl.textContent = String(offlineShelfState.docs.length);
+    if (audioCountEl) audioCountEl.textContent = String(offlineShelfState.audios.length);
+
+    let totalKnownBytes = 0;
+    offlineShelfState.docs.forEach((d) => { totalKnownBytes += (d.size || 0); });
+    offlineShelfState.audios.forEach((a) => { totalKnownBytes += (a.size || 0); });
+
+    if (summaryEl) {
+      summaryEl.textContent = `已缓存 ${offlineShelfState.docs.length} 篇文档 · ${offlineShelfState.audios.length} 段音频`;
+    }
+
+    if (navigator.storage && navigator.storage.estimate) {
+      try {
+        const est = await navigator.storage.estimate();
+        const used = est.usage || totalKnownBytes;
+        const quota = est.quota || 0;
+        if (quotaEl) {
+          quotaEl.textContent = quota ? `${formatStorageBytes(used)} / ${formatStorageBytes(quota)}` : formatStorageBytes(used);
+        }
+        if (fillEl && quota > 0) {
+          const pct = Math.min(100, Math.max(2, (used / quota) * 100));
+          fillEl.style.width = pct.toFixed(1) + '%';
+        }
+      } catch (_) {}
+    } else if (quotaEl) {
+      quotaEl.textContent = formatStorageBytes(totalKnownBytes);
+    }
+
+    renderOfflineShelfList();
+  }
+
+  function renderOfflineShelfList() {
+    const listEl = document.getElementById('offlineShelfList');
+    if (!listEl) return;
+    const isDocs = offlineShelfState.activeTab === 'docs';
+    const items = isDocs ? offlineShelfState.docs : offlineShelfState.audios;
+    if (!items.length) {
+      listEl.innerHTML = `<div class="section-empty-hint">${isDocs ? '暂无离线文档，阅读过的文章会自动缓存，或在目录树点击目录右侧 📥 整专栏缓存' : '暂无离线音频，可在「稍后听」或全屏播客中点击离线缓存'}</div>`;
+      return;
+    }
+
+    listEl.innerHTML = items.map((item) => {
+      const subtitle = isDocs
+        ? `${item.repoName ? item.repoName + ' · ' : ''}${item.path}${item.size ? ' · ' + formatStorageBytes(item.size) : ''}`
+        : `${item.path}${item.size ? ' · ' + formatStorageBytes(item.size) : ''}`;
+      return `
+        <div class="offline-shelf-item" data-url="${escapeHtml(item.url)}" data-path="${escapeHtml(item.path || '')}" data-repo="${escapeHtml(item.repo || '')}">
+          <div class="offline-shelf-item-main">
+            <div class="offline-shelf-item-title">${isDocs ? '📄' : '🎧'} ${escapeHtml(cleanDocTitle(item.title || item.path))}</div>
+            <div class="offline-shelf-item-sub">${escapeHtml(subtitle)}</div>
+          </div>
+          <button type="button" class="offline-shelf-del-btn" title="移除此离线缓存" aria-label="移除">✕</button>
+        </div>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('.offline-shelf-item').forEach((row) => {
+      const url = row.getAttribute('data-url');
+      const path = row.getAttribute('data-path');
+      const repo = row.getAttribute('data-repo');
+      row.querySelector('.offline-shelf-item-main').addEventListener('click', () => {
+        closeAllModals();
+        if (isDocs && path) {
+          routeTo(path);
+        } else if (!isDocs && repo && path) {
+          playDocAudio({ repo_id: repo, rel_path: path, path }, false);
+        }
+      });
+      row.querySelector('.offline-shelf-del-btn').addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await postMessageToSW({ type: 'DELETE_OFFLINE_URL', url }, 5000);
+        if (!isDocs) offlineCachedAudioUrls.delete(url);
+        renderOfflineShelfData();
+      });
+    });
+  }
+
+  function openOfflineShelfModal() {
+    const modal = document.getElementById('offlineShelfModal');
+    if (!modal) return;
+    openModal(modal);
+    renderOfflineShelfData();
+  }
+
+  // --- 4. 睡前定时关闭（Sleep Timer）与全屏播客播放卡片 ---
+  const audioSleepState = {
+    mode: 'off', // 'off' | 'after-track' | 'minutes'
+    endAt: 0,
+    timerId: null
+  };
+
+  function clearAudioSleepTimer() {
+    if (audioSleepState.timerId) {
+      clearInterval(audioSleepState.timerId);
+      audioSleepState.timerId = null;
+    }
+    audioSleepState.mode = 'off';
+    audioSleepState.endAt = 0;
+    updateSleepTimerUI();
+  }
+
+  function updateSleepTimerUI() {
+    const miniBtn = document.getElementById('audioSleepBtn');
+    const sheetBtn = document.getElementById('sheetSleepBtn');
+    let miniLabel = '🌙';
+    let sheetLabel = '🌙 定时关闭';
+    let active = false;
+
+    if (audioSleepState.mode === 'after-track') {
+      active = true;
+      miniLabel = '🌙 本篇';
+      sheetLabel = '🌙 播完本篇停';
+    } else if (audioSleepState.mode === 'minutes' && audioSleepState.endAt > Date.now()) {
+      active = true;
+      const remSec = Math.max(0, Math.ceil((audioSleepState.endAt - Date.now()) / 1000));
+      const m = Math.floor(remSec / 60);
+      const s = remSec % 60;
+      const mmss = `${m}:${String(s).padStart(2, '0')}`;
+      miniLabel = `🌙 ${mmss}`;
+      sheetLabel = `🌙 ${mmss} 后停`;
+    }
+
+    if (miniBtn) {
+      miniBtn.textContent = miniLabel;
+      miniBtn.classList.toggle('is-active', active);
+    }
+    if (sheetBtn) {
+      sheetBtn.textContent = sheetLabel;
+      sheetBtn.classList.toggle('is-active', active);
+    }
+  }
+
+  function cycleAudioSleepTimer() {
+    const steps = [
+      { mode: 'after-track', minutes: 0, label: '播完本篇自动停止' },
+      { mode: 'minutes', minutes: 15, label: '15 分钟后自动停止' },
+      { mode: 'minutes', minutes: 30, label: '30 分钟后自动停止' },
+      { mode: 'minutes', minutes: 45, label: '45 分钟后自动停止' },
+      { mode: 'minutes', minutes: 60, label: '60 分钟后自动停止' },
+      { mode: 'off', minutes: 0, label: '已关闭睡前定时' }
+    ];
+
+    let nextIdx = 0;
+    if (audioSleepState.mode === 'after-track') {
+      nextIdx = 1;
+    } else if (audioSleepState.mode === 'minutes') {
+      const remMin = Math.ceil((audioSleepState.endAt - Date.now()) / 60000);
+      if (remMin <= 15) nextIdx = 2;
+      else if (remMin <= 30) nextIdx = 3;
+      else if (remMin <= 45) nextIdx = 4;
+      else nextIdx = 5;
+    }
+
+    const next = steps[nextIdx];
+    clearAudioSleepTimer();
+    if (next.mode === 'after-track') {
+      audioSleepState.mode = 'after-track';
+    } else if (next.mode === 'minutes') {
+      audioSleepState.mode = 'minutes';
+      audioSleepState.endAt = Date.now() + next.minutes * 60 * 1000;
+      audioSleepState.timerId = setInterval(() => {
+        if (Date.now() >= audioSleepState.endAt) {
+          if (audioState.audio && !audioState.audio.paused) {
+            audioState.audio.pause();
+          }
+          clearAudioSleepTimer();
+          showPwaToast('🌙 睡前定时已到，已自动暂停播放');
+          return;
+        }
+        updateSleepTimerUI();
+      }, 1000);
+    }
+    updateSleepTimerUI();
+    showPwaToast(`🌙 ${next.label}`);
+  }
+
+  function syncPodcastSheetUI() {
+    const sheet = document.getElementById('audioPlayerSheet');
+    if (!sheet || !sheet.classList.contains('open')) return;
+    const titleEl = document.getElementById('sheetTrackTitle');
+    const subEl = document.getElementById('sheetTrackSub');
+    const statusEl = document.getElementById('sheetStatusText');
+    const slider = document.getElementById('sheetProgressSlider');
+    const curEl = document.getElementById('sheetCurrentTime');
+    const durEl = document.getElementById('sheetDuration');
+    const playBtn = document.getElementById('sheetPlayToggleBtn');
+    const speedBtn = document.getElementById('sheetSpeedBtn');
+    const coverWrap = document.getElementById('podcastCoverWrap');
+
+    if (titleEl && el.audioTrackTitle) titleEl.textContent = el.audioTrackTitle.textContent || '未加载音频';
+    if (subEl) subEl.textContent = (state.currentRepo && state.currentRepo.Name) ? `${state.currentRepo.Name} · DocLens 播客` : 'DocLens 语音播客';
+    if (statusEl && el.audioStatusPill) statusEl.textContent = el.audioStatusPill.textContent || '正在收听';
+    if (audioState.audio) {
+      const dur = audioState.audio.duration;
+      const cur = audioState.audio.currentTime || 0;
+      if (slider && Number.isFinite(dur) && dur > 0) slider.value = (cur / dur) * 100;
+      if (curEl) curEl.textContent = formatAudioTime(cur);
+      if (durEl) durEl.textContent = Number.isFinite(dur) && dur > 0 ? formatAudioTime(dur) : '--:--';
+    }
+    if (playBtn) playBtn.textContent = audioState.isPlaying ? '⏸' : '▶';
+    if (coverWrap) coverWrap.classList.toggle('is-playing', !!audioState.isPlaying);
+    if (speedBtn) speedBtn.textContent = `⚡ ${audioState.speed}x`;
+    updateSleepTimerUI();
+  }
+
+  function openAudioPlayerSheet() {
+    const sheet = document.getElementById('audioPlayerSheet');
+    if (!sheet) return;
+    openModal(sheet);
+    syncPodcastSheetUI();
+  }
+
+  function initPodcastSheetAndSleepTimer() {
+    const trackInfo = document.getElementById('audioTrackInfoBtn');
+    if (trackInfo) trackInfo.addEventListener('click', openAudioPlayerSheet);
+
+    const miniSleepBtn = document.getElementById('audioSleepBtn');
+    if (miniSleepBtn) miniSleepBtn.addEventListener('click', cycleAudioSleepTimer);
+
+    const sheetSleepBtn = document.getElementById('sheetSleepBtn');
+    if (sheetSleepBtn) sheetSleepBtn.addEventListener('click', cycleAudioSleepTimer);
+
+    const sheetPlayBtn = document.getElementById('sheetPlayToggleBtn');
+    if (sheetPlayBtn) {
+      sheetPlayBtn.addEventListener('click', () => {
+        if (el.audioPlayToggleBtn) el.audioPlayToggleBtn.click();
+        setTimeout(syncPodcastSheetUI, 40);
+      });
+    }
+
+    const sheetPrev = document.getElementById('sheetPrevBtn');
+    if (sheetPrev) sheetPrev.addEventListener('click', () => playAdjacentQueueItem(-1));
+    const sheetNext = document.getElementById('sheetNextBtn');
+    if (sheetNext) sheetNext.addEventListener('click', () => playAdjacentQueueItem(1));
+    const sheetBack = document.getElementById('sheetSeekBackBtn');
+    if (sheetBack) sheetBack.addEventListener('click', () => { seekAudioBy(-15); syncPodcastSheetUI(); });
+    const sheetFwd = document.getElementById('sheetSeekFwdBtn');
+    if (sheetFwd) sheetFwd.addEventListener('click', () => { seekAudioBy(30); syncPodcastSheetUI(); });
+
+    const sheetSlider = document.getElementById('sheetProgressSlider');
+    if (sheetSlider) {
+      sheetSlider.addEventListener('input', () => {
+        if (audioState.audio && Number.isFinite(audioState.audio.duration)) {
+          audioState.audio.currentTime = (parseFloat(sheetSlider.value) / 100) * audioState.audio.duration;
+          syncPodcastSheetUI();
+        }
+      });
+    }
+
+    const sheetSpeed = document.getElementById('sheetSpeedBtn');
+    if (sheetSpeed) {
+      sheetSpeed.addEventListener('click', () => {
+        if (el.audioSpeedBtn) el.audioSpeedBtn.click();
+        setTimeout(syncPodcastSheetUI, 30);
+      });
+    }
+
+    const sheetQueue = document.getElementById('sheetQueueBtn');
+    if (sheetQueue) {
+      sheetQueue.addEventListener('click', () => {
+        closeAllModals();
+        toggleListenQueue();
+      });
+    }
+
+    const sheetOpenDoc = document.getElementById('sheetOpenDocBtn');
+    if (sheetOpenDoc) {
+      sheetOpenDoc.addEventListener('click', () => {
+        closeAllModals();
+        const route = (audioState.queueItem && audioState.queueItem.route) || (audioState.currentDoc && audioState.currentDoc.path);
+        if (route && !state.isShareMode) routeTo(route);
+      });
+    }
+
+    const sheetOffline = document.getElementById('sheetOfflineBtn');
+    if (sheetOffline) {
+      sheetOffline.addEventListener('click', async () => {
+        if (state.isShareMode || !('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
+          showPwaToast('离线音频缓存需在 HTTPS 登录态下使用');
+          return;
+        }
+        const doc = audioState.currentDoc || (audioState.queueItem ? { repo_id: audioState.queueItem.repo_id, rel_path: audioState.queueItem.path } : null);
+        if (!doc || !doc.repo_id || !doc.rel_path) return;
+        const audioUrl = buildAudioUrl(doc.repo_id, doc.rel_path, audioState.voice);
+        showPwaToast('📥 正在离线缓存当前播客音频...', 6000);
+        const resp = await postMessageToSW({ type: 'CACHE_OFFLINE_URLS', urls: [audioUrl] }, 60000);
+        if (resp && resp.cached > 0) {
+          offlineCachedAudioUrls.add(audioUrl);
+          showPwaToast('✅ 当前音频已缓存，断网可无缝播放');
+          refreshListenQueueOfflineStatus();
+        } else {
+          showPwaToast('音频缓存失败，请稍后重试');
+        }
+      });
+    }
+  }
+
+  // --- 5. 正文划词轻量动作浮层（复制带源引用 / 站内搜 / 复制给 Paseo AI） ---
+  function initSelectionActionPopover() {
+    const pop = document.getElementById('selectionActionPopover');
+    const copyBtn = document.getElementById('selCopyQuoteBtn');
+    const searchBtn = document.getElementById('selSearchBtn');
+    const aiBtn = document.getElementById('selCopyPromptBtn');
+    if (!pop) return;
+
+    let currentSelectedText = '';
+    let selTimer = null;
+
+    const hidePopover = () => {
+      pop.style.display = 'none';
+      currentSelectedText = '';
+    };
+
+    const updatePopover = () => {
+      const sel = window.getSelection ? window.getSelection() : null;
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+        hidePopover();
+        return;
+      }
+      const text = sel.toString().trim();
+      if (text.length < 2 || text.length > 1500) {
+        hidePopover();
+        return;
+      }
+      const range = sel.getRangeAt(0);
+      const ancestor = range.commonAncestorContainer;
+      const anchorEl = ancestor.nodeType === 1 ? ancestor : ancestor.parentElement;
+      if (!anchorEl || !anchorEl.closest('.markdown-body')) {
+        hidePopover();
+        return;
+      }
+      const rect = range.getBoundingClientRect();
+      if (!rect || (rect.width === 0 && rect.height === 0)) {
+        hidePopover();
+        return;
+      }
+
+      currentSelectedText = text;
+      if (aiBtn) {
+        aiBtn.style.display = !state.isShareMode ? 'inline-flex' : 'none';
+      }
+      pop.style.display = 'flex';
+      const popW = pop.offsetWidth || 200;
+      const popH = pop.offsetHeight || 36;
+      const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left + rect.width / 2 - popW / 2));
+      let top = rect.top - popH - 10;
+      if (top < 64) {
+        top = Math.min(window.innerHeight - popH - 76, rect.bottom + 10);
+      }
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+    };
+
+    document.addEventListener('selectionchange', () => {
+      clearTimeout(selTimer);
+      selTimer = setTimeout(updatePopover, 220);
+    });
+
+    if (el.contentArea) {
+      el.contentArea.addEventListener('scroll', hidePopover, { passive: true });
+    }
+
+    // 防止点击浮层按钮时提前清空选区
+    pop.addEventListener('mousedown', (e) => e.preventDefault());
+
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        if (!currentSelectedText) return;
+        const docTitle = state.currentDoc ? cleanDocTitle((state.currentDoc.rel_path || state.currentDoc.path || '').split('/').pop()) : document.title;
+        const quoted = `> ${currentSelectedText.replace(/\n/g, '\n> ')}\n\n—— 摘自《${docTitle}》 ${window.location.href}`;
+        await copyTextToClipboard(quoted);
+        hidePopover();
+        if (window.getSelection) window.getSelection().removeAllRanges();
+        showPwaToast('📋 已复制带来源引用');
+      });
+    }
+
+    if (searchBtn) {
+      searchBtn.addEventListener('click', () => {
+        const kw = currentSelectedText.slice(0, 60);
+        hidePopover();
+        if (window.getSelection) window.getSelection().removeAllRanges();
+        openQuickSearchModal(kw);
+        if (typeof switchSearchMode === 'function') switchSearchMode('content');
+      });
+    }
+
+    if (aiBtn) {
+      aiBtn.addEventListener('click', async () => {
+        const snippet = currentSelectedText.slice(0, 1200);
+        hidePopover();
+        if (window.getSelection) window.getSelection().removeAllRanges();
+        await copyContextForAgent(state.currentDoc, snippet);
+      });
+    }
+  }
+
+  function initOfflineShelfEvents() {
+    const openBtn = document.getElementById('openOfflineShelfBtn');
+    if (openBtn) {
+      openBtn.addEventListener('click', () => {
+        const pop = document.getElementById('fontPopover');
+        if (pop) pop.style.display = 'none';
+        openOfflineShelfModal();
+      });
+    }
+
+    const cacheCurrBtn = document.getElementById('offlineCacheCurrentBtn');
+    if (cacheCurrBtn) cacheCurrBtn.addEventListener('click', cacheCurrentDocOffline);
+
+    const refreshBtn = document.getElementById('offlineRefreshBtn');
+    if (refreshBtn) refreshBtn.addEventListener('click', renderOfflineShelfData);
+
+    const clearAllBtn = document.getElementById('offlineClearAllBtn');
+    if (clearAllBtn) {
+      clearAllBtn.addEventListener('click', async () => {
+        if (!confirm('确认清空本机所有离线文档与音频缓存？不会影响服务端原始文件。')) return;
+        await postMessageToSW({ type: 'CLEAR_OFFLINE_CACHE' }, 5000);
+        offlineCachedAudioUrls.clear();
+        showPwaToast('🗑️ 已清空本机离线缓存');
+        renderOfflineShelfData();
+      });
+    }
+
+    document.querySelectorAll('.offline-shelf-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        offlineShelfState.activeTab = tab.getAttribute('data-shelf-tab') || 'docs';
+        document.querySelectorAll('.offline-shelf-tab').forEach((b) => {
+          b.classList.toggle('active', b === tab);
+        });
+        renderOfflineShelfList();
+      });
+    });
+  }
+
+  function initPwaV2Features() {
+    initMobileNativeTabBarAndKeyboard();
+    initSwipeChapterGesture();
+    initOfflineShelfEvents();
+    initPodcastSheetAndSleepTimer();
+    initSelectionActionPopover();
   }
 
   function initPwaExperience() {
@@ -10974,6 +11735,7 @@
     detectStandaloneMode();
     updateOnlineBadge();
     initNativeBrowserMenuGuard();
+    initPwaV2Features();
 
     if (window.matchMedia) {
       const mq = window.matchMedia('(display-mode: standalone)');

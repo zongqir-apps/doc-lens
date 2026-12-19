@@ -4,8 +4,8 @@ const SHELL_CACHE = 'doclens-shell-' + APP_VERSION;
 const STATIC_CACHE = 'doclens-static-v1';
 const OFFLINE_DATA_CACHE = 'doclens-private-offline-v1';
 
-const MAX_OFFLINE_JSON_ENTRIES = 100;
-const MAX_OFFLINE_AUDIO_ENTRIES = 15;
+const MAX_OFFLINE_JSON_ENTRIES = 250;
+const MAX_OFFLINE_AUDIO_ENTRIES = 30;
 
 const PRECACHE_SHELL = [
   '/',
@@ -313,9 +313,74 @@ self.addEventListener('message', (event) => {
     return;
   }
 
-  if (data.type === 'CLEAR_PRIVATE_CACHE') {
+  if (data.type === 'CLEAR_PRIVATE_CACHE' || data.type === 'CLEAR_OFFLINE_CACHE') {
     event.waitUntil(
       caches.delete(OFFLINE_DATA_CACHE).then(() => reply({ ok: true }))
+    );
+    return;
+  }
+
+  if (data.type === 'LIST_OFFLINE_CACHE') {
+    event.waitUntil(
+      (async () => {
+        const cache = await caches.open(OFFLINE_DATA_CACHE);
+        const keys = await cache.keys();
+        const docs = [];
+        const audios = [];
+        for (const req of keys) {
+          const u = new URL(req.url);
+          if (u.pathname === '/api/content') {
+            const p = u.searchParams.get('path') || '';
+            const res = await cache.match(req);
+            let title = p.split('/').pop() || p;
+            let repoName = '';
+            let size = 0;
+            if (res) {
+              try {
+                const cloned = res.clone();
+                const obj = await cloned.json();
+                if (obj) {
+                  repoName = obj.repo_name || '';
+                  size = obj.size || 0;
+                  if (obj.rel_path) title = obj.rel_path.split('/').pop();
+                }
+              } catch (_) {}
+            }
+            docs.push({ url: u.pathname + u.search, path: p, title, repoName, size });
+          } else if (isAudioStreamPath(u.pathname)) {
+            const pathParam = u.searchParams.get('path') || '';
+            const voiceParam = u.searchParams.get('voice') || '';
+            const repoParam = u.searchParams.get('repo') || '';
+            const res = await cache.match(req);
+            let size = 0;
+            if (res) {
+              const cl = res.headers.get('content-length');
+              if (cl) size = parseInt(cl, 10) || 0;
+            }
+            audios.push({
+              url: u.pathname + u.search,
+              repo: repoParam,
+              path: pathParam,
+              voice: voiceParam,
+              title: pathParam.split('/').pop() || pathParam,
+              size
+            });
+          }
+        }
+        reply({ docs, audios });
+      })()
+    );
+    return;
+  }
+
+  if (data.type === 'DELETE_OFFLINE_URL' && data.url) {
+    event.waitUntil(
+      (async () => {
+        const cache = await caches.open(OFFLINE_DATA_CACHE);
+        const abs = new URL(data.url, self.location.origin).href;
+        const ok = await cache.delete(abs);
+        reply({ ok });
+      })()
     );
     return;
   }
