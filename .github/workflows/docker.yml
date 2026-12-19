@@ -23,6 +23,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run Go unit and race tests
+        run: go test -race -v ./...
+
       - name: Run container automated smoke test
         run: |
           chmod +x scripts/test_docker.sh

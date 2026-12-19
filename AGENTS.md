@@ -33,13 +33,16 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 由于前端资源采用 Go 内置嵌入，修改 `web/` 或 `*.go` 后请直接执行以下标准构建命令：
 
 ```bash
-# 1. 统一编译命令（指定环境已就绪的 Go 工具链）：
-/home/zongqir/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/bin/go build -o bin/doc-lens .
+# 1. 运行安全与并发回归测试：
+go test -race ./...
 
-# 2. 重启 systemd 用户服务：
+# 2. 统一编译命令：
+go build -ldflags="-s -w" -o bin/doc-lens .
+
+# 3. 重启 systemd 用户服务：
 systemctl --user restart doc-lens
 
-# 3. 验证服务状态（确保 active 即可）：
+# 4. 验证服务状态（确保 active 即可）：
 systemctl --user is-active doc-lens
 ```
 

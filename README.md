@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://golang.org"><img src="https://img.shields.io/badge/Go-1.25+-00ADD8?style=flat&logo=go" alt="Go Version"></a>
-  <a href="https://github.com/zongqir/doc-lens/pkgs/container/doc-lens"><img src="https://img.shields.io/badge/Docker-ghcr.io-blue?style=flat&logo=docker" alt="Docker"></a>
+  <a href="https://github.com/zongqir-apps/doc-lens/pkgs/container/doc-lens"><img src="https://img.shields.io/badge/Docker-ghcr.io-blue?style=flat&logo=docker" alt="Docker"></a>
   <a href="#"><img src="https://img.shields.io/badge/Idle%20RAM-~15MB-success?style=flat" alt="Idle RAM"></a>
   <a href="#"><img src="https://img.shields.io/badge/Idle%20CPU-0.0%25-brightgreen?style=flat" alt="Idle CPU"></a>
   <a href="#"><img src="https://img.shields.io/badge/Cold%20Start-%3C5ms-blueviolet?style=flat" alt="Cold Start"></a>
@@ -92,7 +92,7 @@ docker run -d \
   --name doc-lens \
   -p 18086:18086 \
   -v ./data:/data \
-  ghcr.io/zongqir/doc-lens:latest
+  ghcr.io/zongqir-apps/doc-lens:latest
 ```
 > **Note**: DocLens automatically generates `config.yaml`, `docs/`, and `state/` inside `./data`. Backups and migrations require only copying this single folder!
 
@@ -102,14 +102,14 @@ docker run -d \
   --name doc-lens \
   -p 18086:18086 \
   -v /path/to/your/markdown/notes:/docs \
-  ghcr.io/zongqir/doc-lens:latest
+  ghcr.io/zongqir-apps/doc-lens:latest
 ```
 
 #### With Docker Compose:
 ```yaml
 services:
   doc-lens:
-    image: ghcr.io/zongqir/doc-lens:latest
+    image: ghcr.io/zongqir-apps/doc-lens:latest
     container_name: doc-lens
     restart: unless-stopped
     ports:
@@ -131,7 +131,7 @@ Run `docker compose up -d` and visit `http://localhost:18086`.
 
 ### Option 2: Pre-compiled Binary
 
-1. Download the latest binary for your OS and architecture from [GitHub Releases](https://github.com/zongqir/doc-lens/releases).
+1. Download the latest binary for your OS and architecture from [GitHub Releases](https://github.com/zongqir-apps/doc-lens/releases).
 2. Run the executable:
 ```bash
 ./doc-lens
@@ -143,7 +143,7 @@ Run `docker compose up -d` and visit `http://localhost:18086`.
 
 ```bash
 # Clone the repository
-git clone https://github.com/zongqir/doc-lens.git
+git clone https://github.com/zongqir-apps/doc-lens.git
 cd doc-lens
 
 # Build single static binary

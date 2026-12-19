@@ -51,10 +51,10 @@
 
 ## 🛠️ 开箱即用参考实现
 
-我们在项目根目录的 [scripts/](file:///home/zongqir/code/tool/doc-lens/scripts/) 中提供了官方参考实现：
+我们在项目根目录的 [scripts/](../scripts/) 中提供了官方参考实现：
 
 ### 方案 A：通用 OpenAI 兼容协议脚本（支持 DeepSeek / 智谱 / Kimi / OpenAI）
-- 文件路径：[scripts/ai_runner_example.py](file:///home/zongqir/code/tool/doc-lens/scripts/ai_runner_example.py)
+- 文件路径：[scripts/ai_runner_example.py](../scripts/ai_runner_example.py)
 - 特点：**纯 Python 3 原生标准库，零 pip 第三方依赖**。
 - 配置示例（`config.yaml`）：
   ```yaml
@@ -69,7 +69,7 @@
   ```
 
 ### 方案 B：本地离线大模型（Ollama）
-- 文件路径：[scripts/ai_runner_ollama.sh](file:///home/zongqir/code/tool/doc-lens/scripts/ai_runner_ollama.sh)
+- 文件路径：[scripts/ai_runner_ollama.sh](../scripts/ai_runner_ollama.sh)
 - 特点：纯 Bash + curl，开箱即用对接本地运行的 Ollama。
 - 配置示例（`config.yaml`）：
   ```yaml

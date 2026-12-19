@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://golang.org"><img src="https://img.shields.io/badge/Go-1.25+-00ADD8?style=flat&logo=go" alt="Go Version"></a>
-  <a href="https://github.com/zongqir/doc-lens/pkgs/container/doc-lens"><img src="https://img.shields.io/badge/Docker-ghcr.io-blue?style=flat&logo=docker" alt="Docker"></a>
+  <a href="https://github.com/zongqir-apps/doc-lens/pkgs/container/doc-lens"><img src="https://img.shields.io/badge/Docker-ghcr.io-blue?style=flat&logo=docker" alt="Docker"></a>
   <a href="#"><img src="https://img.shields.io/badge/内存常驻-~15MB-success?style=flat" alt="Idle RAM"></a>
   <a href="#"><img src="https://img.shields.io/badge/待机CPU-0.0%25-brightgreen?style=flat" alt="Idle CPU"></a>
   <a href="#"><img src="https://img.shields.io/badge/冷启动-%3C5ms-blueviolet?style=flat" alt="Cold Start"></a>
@@ -91,7 +91,7 @@ docker run -d \
   --name doc-lens \
   -p 18086:18086 \
   -v ./data:/data \
-  ghcr.io/zongqir/doc-lens:latest
+  ghcr.io/zongqir-apps/doc-lens:latest
 ```
 > **说明**：DocLens 会自动在 `./data` 下生成 `config.yaml`（配置文件）、`docs/`（文档库）和 `state/`（状态与日志）。迁移备份只需拷贝这一个文件夹！
 
@@ -101,14 +101,14 @@ docker run -d \
   --name doc-lens \
   -p 18086:18086 \
   -v /本地已有Markdown笔记绝对路径:/docs \
-  ghcr.io/zongqir/doc-lens:latest
+  ghcr.io/zongqir-apps/doc-lens:latest
 ```
 
 #### 使用 Docker Compose：
 ```yaml
 services:
   doc-lens:
-    image: ghcr.io/zongqir/doc-lens:latest
+    image: ghcr.io/zongqir-apps/doc-lens:latest
     container_name: doc-lens
     restart: unless-stopped
     ports:
@@ -130,7 +130,7 @@ services:
 
 ### 方式二：直接下载预编译二进制
 
-1. 前往 [GitHub Releases](https://github.com/zongqir/doc-lens/releases) 下载适合您操作系统的预编译包；
+1. 前往 [GitHub Releases](https://github.com/zongqir-apps/doc-lens/releases) 下载适合您操作系统的预编译包；
 2. 运行二进制即可：
 ```bash
 ./doc-lens
@@ -142,7 +142,7 @@ services:
 
 ```bash
 # 1. 克隆代码仓库
-git clone https://github.com/zongqir/doc-lens.git
+git clone https://github.com/zongqir-apps/doc-lens.git
 cd doc-lens
 
 # 2. 编译为单二进制文件
