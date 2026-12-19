@@ -332,7 +332,7 @@
 .share-control-svg {
   color: var(--text-muted);
   flex-shrink: 0;
-  display: inline-block;
+  display: inline-flex;
 }
 
 .share-control-icon {

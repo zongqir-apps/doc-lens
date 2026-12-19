@@ -1,3 +1,4 @@
+import './modules/icons.js';
 import { initAudioPlayer } from './modules/audio.js';
 import { renderWelcomeDashboard } from './modules/dashboard.js';
 import { clearRecentReads, loadRecentCreated, renderFavorites, renderRecentReads } from './modules/favorites.js';

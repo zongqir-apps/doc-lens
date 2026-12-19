@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { scrollToAnchor } from './markdown.js';
 import { closeModal } from './preferences.js';
 import { showPwaToast } from './pwa.js';
@@ -462,14 +463,14 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
     t('dashboard.tocRecentGroup'),
     '#homeSectionRecent',
     '1',
-    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>'
+    icon('clock', { size: 13 })
   );
   if (lastRead) {
     createHomeTocNode(
       t('dashboard.tocLastRead', { name: lastRead.name }),
       '#welcomeLastReadCard',
       '2',
-      '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>',
+      icon('book', { size: 12 }),
       () => {
         const card = document.getElementById('welcomeLastReadCard');
         if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -480,7 +481,7 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
     t('dashboard.tocLatestUpdates', { count: recentDocs ? recentDocs.length : 0 }),
     '#homeSectionRecent',
     '2',
-    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
+    icon('zap', { size: 12 }),
     () => {
       const sec = document.getElementById('homeSectionRecent');
       if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -492,7 +493,7 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
     t('dashboard.tocChaptersGroup'),
     '#homeSectionChapters',
     '1',
-    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>'
+    icon('book-open', { size: 13 })
   );
   if (chapters && chapters.length > 0) {
     chapters.forEach((ch, idx) => {
@@ -500,7 +501,7 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
         `${ch.name} (${t('dashboard.docsCount', { count: ch.docs.length })})`,
         `#chapter-card-${idx}`,
         '2',
-        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
+        icon('folder', { size: 12 }),
         () => {
           const card = document.getElementById(`chapter-card-${idx}`);
           if (card) {

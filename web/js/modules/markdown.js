@@ -1,4 +1,4 @@
-import { SVG_ICONS } from './icons.js';
+import { icon, SVG_ICONS } from './icons.js';
 import MarkdownItGitHubAlerts from './markdown-it-github-alerts.js';
 import { setupLazyMermaidObserver } from './mermaid.js';
 import { openImageLightbox } from './mermaid-lightbox.js';
@@ -139,7 +139,7 @@ export function renderMarkdownDoc(rawMarkdown, serverFrontmatter = null, serverR
     return `
       <div class="mermaid-wrapper" data-chart-key="${uniqueKey}">
         <div style="color:var(--text-muted);font-size:12.5px;display:flex;align-items:center;gap:6px;padding:20px 0;">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
+          ${icon('clock', { size: 15 })}
           <span>架构图解析中...</span>
         </div>
       </div>
@@ -228,7 +228,7 @@ function resolveMarkdownImages() {
       img.style.display = 'none';
       const hint = document.createElement('div');
       hint.className = 'img-broken-hint';
-      hint.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg><span>图片未找到: ${escapeHtml(src)}</span>`;
+      hint.innerHTML = `${icon('alert-circle', { size: 14 })}<span>图片未找到: ${escapeHtml(src)}</span>`;
       if (img.parentNode) {
         img.parentNode.insertBefore(hint, img);
       }
@@ -682,9 +682,7 @@ export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
       </div>
       <div class="code-header-actions">
         <button class="code-toggle-btn" type="button" aria-expanded="${!shouldCollapse}" title="${shouldCollapse ? t('article.expandCode') : t('article.collapseCode')}">
-          <svg class="code-toggle-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
+          ${icon('chevron-down', { size: 13, strokeWidth: 2.5, className: 'code-toggle-icon' })}
           <span class="code-toggle-text">${shouldCollapse ? t('article.expand') : t('article.collapse')}</span>
         </button>
         <button class="code-copy-btn" type="button" title="${t('article.copyCodeTitle')}">

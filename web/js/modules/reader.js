@@ -1,7 +1,7 @@
 import { renderWelcomeDashboard } from './dashboard.js';
 import { copyContextForAgent, renderCodeDoc, renderErrorDocument, renderHtmlDoc, renderPdfDoc } from './doc-viewers.js';
 import { isFavorite, loadRecentCreated, recordRecentRead, renderFavorites, renderRecentReads, toggleFavorite } from './favorites.js';
-import { SVG_ICONS } from './icons.js';
+import { icon, SVG_ICONS } from './icons.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { renderMarkdownDoc, scrollToAnchor } from './markdown.js';
 import { openDocMindmap } from './mindmap.js';
@@ -699,7 +699,7 @@ function updateBreadcrumbs(doc) {
 
   let html = `
     <span class="breadcrumb-item breadcrumb-home" id="breadcrumbHomeBtn" title="返回 ${escapeHtml(repoName)} 概览页" role="button" tabindex="0">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+      ${icon('home', { size: 13 })}
       <span>${escapeHtml(repoName)}</span>
     </span>
   `;

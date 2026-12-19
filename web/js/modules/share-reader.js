@@ -1,5 +1,5 @@
 import { startAudioPlayback } from './audio.js';
-import { SVG_ICONS } from './icons.js';
+import { icon, SVG_ICONS } from './icons.js';
 import { openListenQueue, renderListenCurrentDocCard, saveGuestListenQueue } from './listen-queue.js';
 import { renderMarkdownDoc } from './markdown.js';
 import { openDocMindmap } from './mindmap.js';
@@ -144,7 +144,7 @@ function renderShareErrorPage(msg) {
     el.articleBody.innerHTML = `
       <div style="text-align:center;padding:60px 20px;max-width:500px;margin:0 auto;">
         <div class="empty-icon-svg" style="margin:0 auto 16px;">
-          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+          ${icon('alert-circle', { size: 42, strokeWidth: 1.6 })}
         </div>
         <h2 style="font-size:18px;font-weight:700;margin-bottom:10px;color:var(--text-primary);">分享链接不可访问</h2>
         <p style="font-size:14px;color:var(--text-muted);line-height:1.6;margin-bottom:24px;">${escapeHtml(msg)}</p>
@@ -376,7 +376,7 @@ export function renderSharedFolder(docData) {
   if (el.headerBreadcrumbs) {
     el.headerBreadcrumbs.innerHTML = `
       <span class="breadcrumb-item breadcrumb-home">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+        ${icon('home', { size: 14 })}
         <span>${escapeHtml(docData.repo_name || '知识库')}</span>
       </span>
       <span class="breadcrumb-sep">/</span>
@@ -490,10 +490,7 @@ export function renderSharedFolder(docData) {
           <div class="doc-pagination-card-wrapper doc-pagination-prev-wrapper">
             <a href="#${encodeURIComponent(prevChapter.subpath)}" class="doc-pagination-card doc-pagination-prev" data-subpath="${escapeHtml(prevChapter.subpath)}" title="上一讲: ${escapeHtml(prevChapter.title)}">
               <div class="doc-pagination-header">
-                <svg class="doc-pagination-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="19" y1="12" x2="5" y2="12"></line>
-                  <polyline points="12 19 5 12 12 5"></polyline>
-                </svg>
+                ${icon('arrow-left', { size: 14, strokeWidth: 2.5, className: 'doc-pagination-arrow' })}
                 <span class="doc-pagination-label">上一讲</span>
               </div>
               <div class="doc-pagination-title">${escapeHtml(prevChapter.title)}</div>
@@ -510,10 +507,7 @@ export function renderSharedFolder(docData) {
             <a href="#${encodeURIComponent(nextChapter.subpath)}" class="doc-pagination-card doc-pagination-next" data-subpath="${escapeHtml(nextChapter.subpath)}" title="下一讲: ${escapeHtml(nextChapter.title)}">
               <div class="doc-pagination-header">
                 <span class="doc-pagination-label">下一讲</span>
-                <svg class="doc-pagination-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="5" y1="12" x2="19" y2="12"></line>
-                  <polyline points="12 5 19 12 12 19"></polyline>
-                </svg>
+                ${icon('arrow-right', { size: 14, strokeWidth: 2.5, className: 'doc-pagination-arrow' })}
               </div>
               <div class="doc-pagination-title">${escapeHtml(nextChapter.title)}</div>
             </a>
@@ -570,7 +564,7 @@ export function renderSharedDocument(docData) {
   if (el.headerBreadcrumbs) {
     el.headerBreadcrumbs.innerHTML = `
       <span class="breadcrumb-item breadcrumb-home">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+        ${icon('home', { size: 14 })}
         <span>${escapeHtml(docData.repo_name || '知识库')}</span>
       </span>
       <span class="breadcrumb-sep">/</span>

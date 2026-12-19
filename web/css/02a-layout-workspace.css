@@ -478,7 +478,9 @@ body.is-resizing-sidebar .sidebar {
   left: 10px;
   width: 14px;
   height: 14px;
+  color: var(--text-muted);
   stroke: var(--text-muted);
+  pointer-events: none;
 }
 
 .search-input {

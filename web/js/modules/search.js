@@ -1,4 +1,4 @@
-import { SVG_ICONS } from './icons.js';
+import { icon, SVG_ICONS } from './icons.js';
 import { closeAllModals, closeMobileSidebar, closeModal, openModal } from './preferences.js';
 import { routeTo } from './reader.js';
 import { el, state } from './state.js';
@@ -216,7 +216,7 @@ function renderSearchEmptyState() {
   el.modalSearchResults.innerHTML = `
     <div class="search-empty-state">
       <div class="search-empty-icon">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        ${icon('search', { size: 32, strokeWidth: 1.6 })}
       </div>
       <div class="search-empty-text">${t('search.emptyText')}</div>
       <div class="search-empty-sub">${t('search.emptySub')}</div>

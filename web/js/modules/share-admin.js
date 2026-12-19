@@ -1,4 +1,4 @@
-import { SVG_ICONS } from './icons.js';
+import { icon, SVG_ICONS } from './icons.js';
 import { openModal } from './preferences.js';
 import { loadAllShares } from './share-hub.js';
 import { el, state } from './state.js';
@@ -412,7 +412,7 @@ export async function handleStartShare() {
     if (el.mainCopyShareBtn && copied) {
       const origHtml = el.mainCopyShareBtn.innerHTML;
       el.mainCopyShareBtn.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        ${icon('check', { size: 15, strokeWidth: 2.5, color: '#10b981' })}
         <span style="color:#10b981;font-weight:600;">已生成并自动复制!</span>
       `;
       setTimeout(() => {
@@ -441,7 +441,7 @@ export async function copyMainShareUrl() {
     if (ok) {
       const tipText = currentDocActiveShare.passcode ? '已复制直达链接!' : '已复制链接!';
       copyBtn.innerHTML = `
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        ${icon('check', { size: 14, strokeWidth: 2.5, color: '#10b981' })}
         <span style="color:#10b981;font-weight:600;">${tipText}</span>
       `;
     } else {
@@ -462,7 +462,7 @@ export async function copySafeShareUrl() {
     const origHtml = safeBtn.innerHTML;
     if (ok) {
       safeBtn.innerHTML = `
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        ${icon('check', { size: 13, strokeWidth: 2.5, color: '#10b981' })}
         <span style="color:#10b981;font-weight:600;">已复制纯短链!</span>
       `;
     } else {

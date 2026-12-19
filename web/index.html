@@ -48,14 +48,14 @@
   <header class="header">
     <div class="header-left">
       <button class="btn btn-icon-only pwa-back-btn" id="pwaBackBtn" aria-label="返回上一页" title="返回上一页" data-i18n-aria="header.backBtn" data-i18n-title="header.backBtn" style="display:none;">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        <dl-icon name="chevron-left" size="17" stroke-width="2.2"></dl-icon>
       </button>
       <button class="btn btn-icon-only menu-toggle-btn" id="menuBtn" aria-label="切换目录树" title="切换目录树 (Alt+B)" data-i18n-aria="header.toggleSidebar" data-i18n-title="header.toggleSidebar">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        <dl-icon name="menu" size="18"></dl-icon>
       </button>
       <a href="/" class="brand-title">
         <div class="brand-logo-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" fill="rgba(255,255,255,0.2)"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" fill="rgba(255,255,255,0.36)"></path></svg>
+          <dl-icon name="brand-logo" size="2.1" stroke-width="2.1"></dl-icon>
         </div>
         <span class="brand-name">DocLens</span>
         <span class="shared-reader-badge" id="sharedBadge" style="display:none;" data-i18n="header.sharedBadge">分享</span>
@@ -65,7 +65,7 @@
     <div class="header-center">
       <nav class="header-breadcrumbs" id="headerBreadcrumbs" aria-label="文档层级面包屑">
         <span class="breadcrumb-item breadcrumb-home">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+          <dl-icon name="home" size="14"></dl-icon>
           <span data-i18n="header.repoBreadcrumb">知识库</span>
         </span>
       </nav>
@@ -74,7 +74,7 @@
     <div class="header-right">
       <span class="pwa-offline-badge" id="pwaOfflineBadge" style="display:none;" title="当前网络已断开，正在使用离线缓存" data-i18n="header.offlineBadge" data-i18n-title="header.offlineBadgeTitle">离线</span>
       <div class="quick-search-trigger" id="quickSearchBtn" title="快速聚焦搜索 (Ctrl+K)" data-i18n-title="header.searchPlaceholder">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <dl-icon name="search" size="14"></dl-icon>
         <span class="quick-search-text" data-i18n="header.searchPlaceholder">搜索文件</span>
         <kbd class="kbd-badge">⌘K</kbd>
       </div>
@@ -83,7 +83,7 @@
       <div class="font-dropdown-container">
         <button class="btn btn-icon-only font-toggle-btn" id="fontSettingBtn" aria-label="主题与阅读排版" title="外观与排版设置" data-i18n-aria="header.appearanceTitle" data-i18n-title="header.appearanceTitle">
           <span id="themeIcon" style="display:inline-flex;align-items:center;justify-content:center;">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            <dl-icon name="moon" size="16"></dl-icon>
           </span>
         </button>
         <div class="font-settings-popover" id="fontPopover" style="display:none;">
@@ -95,15 +95,15 @@
           <div class="popover-label" data-i18n="header.themeLabel">外观主题</div>
           <div class="theme-option-grid theme-option-grid-3">
             <button type="button" class="theme-opt-btn" data-theme="system">
-              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+              <dl-icon name="monitor" size="13.5"></dl-icon>
               <span data-i18n="header.themeSystem">跟随系统</span>
             </button>
             <button type="button" class="theme-opt-btn" data-theme="light">
-              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+              <dl-icon name="sun" size="13.5"></dl-icon>
               <span data-i18n="header.themeLight">浅色</span>
             </button>
             <button type="button" class="theme-opt-btn" data-theme="dark">
-              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+              <dl-icon name="moon" size="13.5"></dl-icon>
               <span data-i18n="header.themeDark">深色</span>
             </button>
           </div>
@@ -142,11 +142,11 @@
           <div class="popover-label" data-i18n="header.readingWidthLabel">正文阅读栏宽</div>
           <div class="theme-option-grid">
             <button type="button" class="width-opt-btn active" data-width="standard">
-              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="6" x2="18" y2="6"></line><line x1="6" y1="12" x2="18" y2="12"></line><line x1="6" y1="18" x2="15" y2="18"></line></svg>
+              <dl-icon name="align-narrow" size="13.5"></dl-icon>
               <span data-i18n="header.widthStandard">标准 760px</span>
             </button>
             <button type="button" class="width-opt-btn" data-width="wide">
-              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="18" y2="18"></line></svg>
+              <dl-icon name="align-wide" size="13.5"></dl-icon>
               <span data-i18n="header.widthWide">宽幅 1080px</span>
             </button>
           </div>
@@ -163,15 +163,15 @@
             <div class="popover-label" data-i18n="header.pwaSectionLabel">应用与离线 (PWA)</div>
             <div class="pwa-popover-actions">
               <button type="button" class="btn btn-sm pwa-install-btn" id="pwaInstallBtn" style="display:none;">
-                <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <dl-icon name="download" size="13.5"></dl-icon>
                 <span data-i18n="header.pwaInstallBtn">安装为桌面/手机 App</span>
               </button>
               <button type="button" class="btn btn-sm pwa-check-update-btn" id="openOfflineShelfBtn">
-                <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><polyline points="3.29 7 12 12 20.71 7"></polyline><line x1="12" y1="22" x2="12" y2="12"></line></svg>
+                <dl-icon name="package" size="13.5"></dl-icon>
                 <span data-i18n="header.pwaOfflineShelfBtn">离线书架与存储</span>
               </button>
               <button type="button" class="btn btn-sm pwa-check-update-btn" id="pwaCheckUpdateBtn">
-                <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                <dl-icon name="refresh" size="13.5"></dl-icon>
                 <span data-i18n="header.pwaCheckUpdateBtn">检查服务端更新</span>
               </button>
             </div>
@@ -183,11 +183,11 @@
             <div class="popover-label" data-i18n="header.sessionSectionLabel">账户与会话安全</div>
             <div class="session-popover-actions">
               <button type="button" class="btn btn-sm session-logout-btn" id="logoutBtn">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                <dl-icon name="logout" size="13"></dl-icon>
                 <span data-i18n="header.logoutBtn">退出当前设备</span>
               </button>
               <button type="button" class="btn btn-sm session-revoke-btn" id="revokeAllSessionsBtn">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.69 14a6.9 6.9 0 0 0 .31-2V5l-8-3-3.16 1.18"></path><path d="M4.73 4.73 4 5v7c0 6 8 10 8 10a20.29 20.29 0 0 0 5.62-4.38"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                <dl-icon name="shield-off" size="13"></dl-icon>
                 <span data-i18n="header.revokeAllBtn">注销全部设备</span>
               </button>
             </div>
@@ -196,11 +196,11 @@
       </div>
 
       <button class="btn btn-listen-queue" id="listenQueueBtn" title="打开听文章与播单面板" data-i18n-title="header.listenQueueBtnTitle">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg><span class="btn-text" data-i18n="header.listenQueueBtn">听文章</span><span class="listen-count-badge" id="listenQueueCount" style="display:none;">0</span>
+        <dl-icon name="headphones" size="15"></dl-icon><span class="btn-text" data-i18n="header.listenQueueBtn">听文章</span><span class="listen-count-badge" id="listenQueueCount" style="display:none;">0</span>
       </button>
 
       <button class="btn btn-shares-hub" id="sharesHubBtn" title="统一管理所有对外公开分享链接" data-i18n-title="header.sharesHubBtnTitle">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+        <dl-icon name="share" size="14"></dl-icon>
         <span class="btn-text" data-i18n="header.sharesHubBtn">公开链接</span>
         <span class="shares-count-badge" id="sharesCountBadge" style="display:none;">0</span>
       </button>
@@ -227,17 +227,14 @@
         <div class="repo-dropdown-container" id="repoDropdownContainer">
           <button type="button" class="repo-switcher-btn" id="repoSwitcherBtn" aria-haspopup="true" aria-expanded="false" title="切换挂载知识库" data-i18n-title="sidebar.switchRepo">
             <span class="repo-switcher-icon">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+              <dl-icon name="book" size="15"></dl-icon>
             </span>
             <span class="repo-switcher-title" id="currentRepoName" data-i18n="sidebar.repoIndex">知识库目录</span>
-            <svg class="repo-switcher-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <dl-icon name="chevron-down" size="12" stroke-width="2.5" class="repo-switcher-chevron"></dl-icon>
           </button>
           <div class="sidebar-header-actions">
             <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="收起目录树 (Alt+B)" aria-label="收起目录树" data-i18n-title="sidebar.collapseTree" data-i18n-aria="sidebar.collapseTree">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="11 17 6 12 11 7"></polyline>
-                <polyline points="18 17 13 12 18 7"></polyline>
-              </svg>
+              <dl-icon name="chevrons-left" size="13" stroke-width="2.2"></dl-icon>
             </button>
             <button class="btn btn-icon-only close-sidebar-btn" id="closeSidebarBtn" title="关闭目录" data-i18n-title="sidebar.closeSidebar">✕</button>
           </div>
@@ -251,7 +248,7 @@
 
         <div class="search-box">
           <div class="search-wrapper">
-            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <dl-icon name="search" size="2" class="search-icon"></dl-icon>
             <input type="text" class="search-input" id="searchInput" placeholder="过滤当前目录树..." autocomplete="off" spellcheck="false" data-i18n-placeholder="sidebar.filterPlaceholder">
             <button class="clear-search-btn" id="clearSearchBtn" title="清空搜索" style="display:none;" data-i18n-title="sidebar.clearSearch">✕</button>
           </div>
@@ -260,16 +257,16 @@
         <!-- 侧边栏高质感分段导航条 (Segmented Nav Tabs) -->
         <nav class="sidebar-nav-tabs" id="sidebarNavTabs" aria-label="侧边栏模块切换">
           <button class="nav-tab-item active" data-tab="tree" id="tabTreeBtn" type="button" aria-selected="true" title="知识库文件目录" data-i18n-title="sidebar.tabTreeTitle">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+            <dl-icon name="folder" size="13"></dl-icon>
             <span data-i18n="sidebar.tabTree">目录树</span>
           </button>
           <button class="nav-tab-item" data-tab="favorites" id="tabFavBtn" type="button" aria-selected="false" title="已收藏的文档与书签" data-i18n-title="sidebar.tabFavTitle">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            <dl-icon name="star" size="13"></dl-icon>
             <span data-i18n="sidebar.tabFav">收藏</span>
             <span class="tab-badge" id="tabFavBadge" style="display:none;">0</span>
           </button>
           <button class="nav-tab-item" data-tab="recent" id="tabRecentBtn" type="button" aria-selected="false" title="最近阅读记录与研报" data-i18n-title="sidebar.tabRecentTitle">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <dl-icon name="clock" size="13"></dl-icon>
             <span data-i18n="sidebar.tabRecent">最近</span>
           </button>
         </nav>
@@ -280,13 +277,13 @@
         <div class="sidebar-section" id="sectionFavorites">
           <div class="sidebar-section-header" id="headerFavorites">
             <div class="section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="#f59e0b" stroke="#f59e0b" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+              <dl-icon name="star" size="13"></dl-icon>
               <span data-i18n="sidebar.sectionFavorites">我的收藏与书签</span>
             </div>
             <div class="section-actions">
               <span class="tree-badge" id="favoritesCountBadge">0 项</span>
               <span class="section-toggle-chevron" aria-label="切换面板展开">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                <dl-icon name="chevron-down" size="14" stroke-width="2.2"></dl-icon>
               </span>
             </div>
           </div>
@@ -299,18 +296,18 @@
         <div class="sidebar-section sidebar-tree-section" id="sectionFileTree">
           <div class="sidebar-section-header" id="headerFileTree">
             <div class="section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+              <dl-icon name="folder" size="13"></dl-icon>
               <span data-i18n="sidebar.sectionFileTree">知识库目录</span>
             </div>
             <div class="section-actions">
               <button class="tree-action-icon-btn" id="collapseAllBtn" aria-label="全部折叠" title="折叠所有目录" data-i18n-aria="sidebar.collapseAllTitle" data-i18n-title="sidebar.collapseAllTitle">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+                <dl-icon name="minimize" size="13"></dl-icon>
               </button>
               <button class="tree-action-icon-btn" id="refreshTreeBtn" aria-label="强制刷新索引" title="强制刷新索引" data-i18n-aria="sidebar.refreshTreeTitle" data-i18n-title="sidebar.refreshTreeTitle">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                <dl-icon name="refresh" size="13"></dl-icon>
               </button>
               <span class="section-toggle-chevron" aria-label="切换面板展开">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                <dl-icon name="chevron-down" size="14" stroke-width="2.2"></dl-icon>
               </span>
             </div>
           </div>
@@ -323,15 +320,15 @@
         <div class="sidebar-section" id="sectionRecentReads">
           <div class="sidebar-section-header" id="headerRecentReads">
             <div class="section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              <dl-icon name="clock" size="13"></dl-icon>
               <span data-i18n="sidebar.sectionRecentReads">最近浏览过的文章</span>
             </div>
             <div class="section-actions">
               <button class="tree-action-icon-btn" id="clearRecentReadsBtn" aria-label="清空当前仓库浏览记录" title="清空浏览记录" data-i18n-aria="sidebar.clearRecentReadsTitle" data-i18n-title="sidebar.clearRecentReadsTitle">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                <dl-icon name="trash" size="13"></dl-icon>
               </button>
               <span class="section-toggle-chevron" aria-label="切换面板展开">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                <dl-icon name="chevron-down" size="14" stroke-width="2.2"></dl-icon>
               </span>
             </div>
           </div>
@@ -344,15 +341,15 @@
         <div class="sidebar-section collapsed" id="sectionRecentCreated">
           <div class="sidebar-section-header" id="headerRecentCreated">
             <div class="section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+              <dl-icon name="sparkles" size="13"></dl-icon>
               <span data-i18n="sidebar.sectionRecentCreated">最新生成 / 变更研报</span>
             </div>
             <div class="section-actions">
               <button class="tree-action-icon-btn" id="refreshRecentCreatedBtn" aria-label="刷新最新研报" title="刷新最新研报" data-i18n-aria="sidebar.refreshRecentCreatedTitle" data-i18n-title="sidebar.refreshRecentCreatedTitle">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                <dl-icon name="refresh" size="13"></dl-icon>
               </button>
               <span class="section-toggle-chevron" aria-label="切换面板展开">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                <dl-icon name="chevron-down" size="14" stroke-width="2.2"></dl-icon>
               </span>
             </div>
           </div>
@@ -365,10 +362,7 @@
 
     <!-- 电脑端左侧目录树收起后的悬浮唤起按钮 (Desktop Sidebar Expand Button) -->
     <button type="button" class="desktop-sidebar-float-btn" id="desktopSidebarFloatBtn" title="展开目录树 (Alt+B)" aria-label="展开目录树" data-i18n-title="sidebar.expandTree" data-i18n-aria="sidebar.expandTree">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="13 17 18 12 13 7"></polyline>
-        <polyline points="6 17 11 12 6 7"></polyline>
-      </svg>
+      <dl-icon name="chevrons-right" size="13" stroke-width="2.2"></dl-icon>
       <span data-i18n="sidebar.tabTree">目录树</span>
     </button>
 
@@ -404,7 +398,7 @@
 
       <div class="toc-header">
         <div class="toc-header-title">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
+          <dl-icon name="list" size="14"></dl-icon>
           <span data-i18n="toc.pageNav">本页导航</span>
         </div>
         <div class="toc-header-actions">
@@ -414,10 +408,7 @@
             <button type="button" class="toc-level-btn" data-level="all" title="展开全部层级" data-i18n="toc.tocLevelAll" data-i18n-title="toc.tocLevelAllTitle">全部</button>
           </div>
           <button type="button" class="toc-collapse-btn" id="tocCollapseBtn" title="收起本页导航 (Alt+T)" aria-label="收起本页导航" data-i18n-title="toc.collapseTocTitle" data-i18n-aria="toc.collapseTocTitle">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="13 17 18 12 13 7"></polyline>
-              <polyline points="6 17 11 12 6 7"></polyline>
-            </svg>
+            <dl-icon name="chevrons-right" size="13" stroke-width="2.2"></dl-icon>
           </button>
         </div>
       </div>
@@ -430,10 +421,7 @@
 
     <!-- 电脑端大纲收起后的悬浮唤起按钮 (Desktop TOC Expand Button) -->
     <button type="button" class="desktop-toc-float-btn" id="desktopTocFloatBtn" title="展开本页导航 (Alt+T)" aria-label="展开本页导航" data-i18n-title="toc.expandTocTitle" data-i18n-aria="toc.expandTocTitle">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="11 17 6 12 11 7"></polyline>
-        <polyline points="18 17 13 12 18 7"></polyline>
-      </svg>
+      <dl-icon name="chevrons-left" size="13" stroke-width="2.2"></dl-icon>
       <span data-i18n="toc.pageNav">本页导航</span>
     </button>
   </main>
@@ -441,11 +429,7 @@
   <!-- 手机端大纲悬浮球 (可拖动 + 左右贴边吸附 + 位置记忆) -->
   <div class="fab-container" id="fabContainer">
     <button class="fab-btn fab-toc-btn" id="fabTocBtn" aria-label="查看大纲" title="文章大纲导轨" data-i18n-aria="toc.pageNav" data-i18n-title="toc.pageNav">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="4" y1="6" x2="20" y2="6"></line>
-        <line x1="4" y1="12" x2="20" y2="12"></line>
-        <line x1="4" y1="18" x2="20" y2="18"></line>
-      </svg>
+      <dl-icon name="list" size="20" stroke-width="2.2"></dl-icon>
     </button>
   </div>
 
@@ -455,11 +439,11 @@
       <div class="drag-handle"></div>
       <div class="modal-header">
         <span class="modal-title-with-icon">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
+          <dl-icon name="list" size="16"></dl-icon>
           <span data-i18n="toc.pageNav">本页导航</span>
         </span>
         <button type="button" class="btn btn-sm btn-mobile-mindmap" id="mobileMindmapBtn" title="查看文章思维导图（层级大纲脑图）" data-i18n-title="article.mindmapTitle">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+          <dl-icon name="share" size="13" stroke-width="2.2"></dl-icon>
           <span data-i18n="article.mindmapShort">导图</span>
         </button>
         <div class="toc-level-ctrl" id="mobileTocLevelCtrl" style="display:none;margin-left:auto;margin-right:12px;">
@@ -481,7 +465,7 @@
       <div class="modal-header">
         <span class="modal-title-with-icon">
           <div class="auth-lock-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            <dl-icon name="lock" size="18"></dl-icon>
           </div>
           <span data-i18n="auth.title">身份权限认证</span>
         </span>
@@ -509,13 +493,7 @@
       <div class="modal-header">
         <span class="modal-title-with-icon">
           <div class="share-icon-box">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="18" cy="5" r="3"></circle>
-              <circle cx="6" cy="12" r="3"></circle>
-              <circle cx="18" cy="19" r="3"></circle>
-              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-            </svg>
+            <dl-icon name="share" size="16"></dl-icon>
           </div>
           <span id="shareModalHeading" data-i18n="share.modalHeading">分享此文档</span>
         </span>
@@ -526,7 +504,7 @@
         <!-- 顶部文档信息预览 -->
         <div class="share-doc-preview">
           <span class="share-doc-icon" id="shareModalDocIcon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="13" y1="17" x2="8" y2="17"></line></svg>
+            <dl-icon name="markdown" size="18" stroke-width="1.8"></dl-icon>
           </span>
           <div class="share-doc-info">
             <div class="share-doc-title" id="shareModalDocTitle" data-i18n="share.docTitle">文档标题</div>
@@ -554,7 +532,7 @@
           <div class="share-channel-bar" id="shareChannelBar">
             <div class="share-channel-header">
               <span class="share-channel-label">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                <dl-icon name="globe" size="12"></dl-icon>
                 <span data-i18n="share.channelLabel">分享通道</span>
               </span>
               <span class="share-channel-tip" id="shareChannelTip"></span>
@@ -571,7 +549,7 @@
                 <span id="copyBtnText" data-i18n="share.mainCopyBtn">一键复制</span>
               </button>
               <button type="button" class="btn btn-secondary btn-copy-share-safe" id="safeCopyShareBtn" title="仅复制安全短链（不含密码），访客必须手动输入密码阅读" style="display:none;" data-i18n-title="share.safeCopyTitle">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                <dl-icon name="lock" size="13" stroke-width="2.2"></dl-icon>
                 <span id="safeCopyBtnText" data-i18n="share.safeCopyBtn">安全复制</span>
               </button>
             </div>
@@ -580,7 +558,7 @@
           <!-- 在卡片内直接调整有效期与密码，修改即时保存生效 -->
           <div class="share-inline-controls">
             <div class="share-control-item">
-              <svg class="share-control-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              <dl-icon name="clock" size="14" class="share-control-svg"></dl-icon>
               <select id="activeShareExpireSelect" class="share-modern-select" title="直接更改有效期">
                 <option value="7" data-i18n="share.expire7">7 天有效</option>
                 <option value="1" data-i18n="share.expire1">1 天有效</option>
@@ -591,7 +569,7 @@
             </div>
 
             <div class="share-control-item">
-              <svg class="share-control-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+              <dl-icon name="lock" size="14" class="share-control-svg"></dl-icon>
               <span class="share-control-desc" id="activeSharePassDesc" data-i18n="share.publicNoPass">公开免密</span>
               <button type="button" class="btn btn-xs btn-copy-passcode" id="activeShareCopyPassBtn" style="display:none;" title="单独复制访问密码" data-i18n-title="share.copyPassBtn" data-i18n="share.copyPassBtn">复制密码</button>
               <button type="button" class="btn btn-sm btn-edit-pass-toggle" id="activeShareEditPassToggle" data-i18n="share.setPassBtn">设置密码</button>
@@ -603,7 +581,7 @@
             <div class="share-pass-drawer-inner">
               <input type="text" class="text-input share-pass-drawer-input" id="activeSharePassInput" placeholder="输入4位密码" maxlength="8" data-i18n-placeholder="share.passInputPlaceholder">
               <button type="button" class="btn btn-sm" id="activeShareDiceBtn" title="随机生成4位密码" data-i18n-title="share.diceTitle">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+                <dl-icon name="shuffle" size="13"></dl-icon>
               </button>
               <button type="button" class="btn btn-sm btn-primary" id="activeShareSavePassBtn" data-i18n="common.save">保存</button>
               <button type="button" class="btn btn-sm btn-danger-link" id="activeShareRemovePassBtn" style="display:none;" data-i18n="share.removePassBtn">取消密码</button>
@@ -620,7 +598,7 @@
 
           <div class="share-create-fields">
             <div class="share-control-item">
-              <svg class="share-control-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              <dl-icon name="clock" size="14" class="share-control-svg"></dl-icon>
               <select id="newShareExpireSelect" class="share-modern-select">
                 <option value="7" selected data-i18n="share.expire7Rec">7 天有效 (推荐)</option>
                 <option value="1" data-i18n="share.expire1Tmp">1 天有效 (临时阅读)</option>
@@ -640,7 +618,7 @@
           <div class="share-passcode-input-wrap" id="newSharePassWrap" style="display:none;">
             <input type="text" id="newSharePassInput" class="text-input" placeholder="4位密码" maxlength="8" data-i18n-placeholder="share.passInputPlaceholder">
             <button type="button" class="btn btn-sm" id="newShareDiceBtn" title="随机生成 4 位数字密码" data-i18n-title="share.diceTitle">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+              <dl-icon name="shuffle" size="13"></dl-icon>
               <span data-i18n="share.diceBtn">随机</span>
             </button>
           </div>
@@ -652,7 +630,7 @@
         <div class="share-origin-link-bar">
           <span class="share-origin-link-text" data-i18n="share.originLinkBarText">站内直达链接（内部成员阅读）</span>
           <button type="button" class="btn-copy-origin-link" id="copyOriginDocLinkBtn" title="复制当前文档的系统内部直达链接" data-i18n-title="share.copyOriginLinkTitle">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+            <dl-icon name="link" size="13"></dl-icon>
             <span id="copyOriginLinkText" data-i18n="share.copyOriginLinkBtn">复制原链接</span>
           </button>
         </div>
@@ -666,13 +644,7 @@
       <div class="modal-header">
         <span class="modal-title-with-icon">
           <div class="share-icon-box">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="18" cy="5" r="3"></circle>
-              <circle cx="6" cy="12" r="3"></circle>
-              <circle cx="18" cy="19" r="3"></circle>
-              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-            </svg>
+            <dl-icon name="share" size="17"></dl-icon>
           </div>
           <span data-i18n="share.hubHeading">公开分享统一管理中心</span>
         </span>
@@ -707,7 +679,7 @@
         <!-- 过滤与搜索条 -->
         <div class="shares-toolbar">
           <div class="shares-search-input-wrap">
-            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <dl-icon name="search" size="2" class="search-icon"></dl-icon>
             <input type="text" class="text-input shares-search-input" id="sharesSearchInput" placeholder="按文档标题、短链 ID 或路径过滤..." autocomplete="off" data-i18n-placeholder="share.hubSearchPlaceholder">
             <button type="button" class="clear-search-btn" id="sharesClearSearchBtn" style="display:none;">✕</button>
           </div>
@@ -723,7 +695,7 @@
             </select>
           </div>
           <button type="button" class="btn btn-sm btn-refresh-shares" id="refreshSharesBtn" title="刷新分享列表" data-i18n-title="share.hubRefreshTitle">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+            <dl-icon name="refresh" size="13"></dl-icon>
             <span data-i18n="common.refresh">刷新</span>
           </button>
         </div>
@@ -742,7 +714,7 @@
       <div class="modal-header">
         <span class="modal-title-with-icon">
           <div class="auth-lock-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            <dl-icon name="lock" size="18"></dl-icon>
           </div>
           <span data-i18n="share.guestTitle">受密码保护的技术文档</span>
         </span>
@@ -769,20 +741,20 @@
     <div class="modal-card modal-mermaid-card">
       <div class="modal-header">
         <span class="modal-title-with-icon">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
+          <dl-icon name="clock" size="16"></dl-icon>
           <span data-i18n="mindmap.modalTitle">架构拓扑图全屏查看</span>
         </span>
         <div class="mermaid-modal-actions">
           <div class="mermaid-zoom-controls">
             <button type="button" class="btn btn-icon-only" id="mermaidZoomOutBtn" title="缩小 (-)" data-i18n-title="mindmap.zoomOutTitle">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              <dl-icon name="minus" size="14"></dl-icon>
             </button>
             <span class="mermaid-zoom-label" id="mermaidZoomLabel" title="点击复位 100%" data-i18n-title="mindmap.zoomResetTitle">100%</span>
             <button type="button" class="btn btn-icon-only" id="mermaidZoomInBtn" title="放大 (+)" data-i18n-title="mindmap.zoomInTitle">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              <dl-icon name="plus" size="14"></dl-icon>
             </button>
             <button type="button" class="btn btn-sm" id="mermaidFitBtn" title="居中自适应视野" data-i18n-title="mindmap.fitBtnTitle">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+              <dl-icon name="maximize" size="13"></dl-icon>
               <span data-i18n="mindmap.fitBtn">适配</span>
             </button>
           </div>
@@ -803,7 +775,7 @@
       <div class="modal-header mindmap-modal-header">
         <div class="mindmap-header-nav">
           <button type="button" class="mindmap-back-btn" id="mindmapBackBtn" style="display:none;" title="返回上一层级" data-i18n-title="mindmap.backUpTitle">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            <dl-icon name="chevron-left" size="13" stroke-width="2.5"></dl-icon>
             <span data-i18n="mindmap.backUpBtn">返回上级</span>
           </button>
           <div class="mindmap-breadcrumbs-track" id="mindmapBreadcrumbsTrack">
@@ -819,7 +791,7 @@
             <button type="button" class="btn btn-sm depth-btn" data-depth="0" title="全部折叠只保留当前根节点" data-i18n="mindmap.depthCollapse" data-i18n-title="mindmap.depthCollapseTitle">收拢</button>
           </div>
           <button type="button" class="btn btn-sm" id="mindmapFitBtn" title="居中自适应视野" data-i18n-title="mindmap.fitBtnTitle">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+            <dl-icon name="maximize" size="13"></dl-icon>
             <span data-i18n="mindmap.fitBtn">适配</span>
           </button>
           <button type="button" class="btn btn-icon-only close-modal-btn">✕</button>
@@ -832,13 +804,7 @@
         </div>
         <div class="mindmap-empty-state" id="mindmapEmptyState" style="display:none;">
           <div class="empty-state-icon">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <polyline points="14 2 14 8 20 8"></polyline>
-              <line x1="16" y1="13" x2="8" y2="13"></line>
-              <line x1="16" y1="17" x2="8" y2="17"></line>
-              <polyline points="10 9 9 9 8 9"></polyline>
-            </svg>
+            <dl-icon name="properties" size="32" stroke-width="1.8"></dl-icon>
           </div>
           <div class="empty-state-title" data-i18n="mindmap.emptyTitle">未检测到文档层级大纲</div>
           <div class="empty-state-desc" data-i18n-html="mindmap.emptyDesc">当前文档仅包含纯正文段落，未包含层级标题（#、##）或列表大纲。<br>在正文中添加章节标题后即可自动呈现全景思维导图。</div>
@@ -849,11 +815,11 @@
         <!-- 悬浮操作气泡按钮（聚焦下钻 / 定位正文） -->
         <div id="mindmapFocusPill" class="mindmap-focus-pill" style="display:none;">
           <button type="button" class="mindmap-pill-action mindmap-pill-focus" id="mindmapPillFocusBtn" title="下钻深入此分支（幕布聚焦）" data-i18n-title="mindmap.focusBtnTitle">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
+            <dl-icon name="target" size="12" stroke-width="2.5"></dl-icon>
             <span data-i18n="mindmap.focusBtn">聚焦</span>
           </button>
           <button type="button" class="mindmap-pill-action mindmap-pill-locate" id="mindmapPillLocateBtn" title="在文章正文中定位并高亮此章节" data-i18n-title="mindmap.locateBtnTitle">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+            <dl-icon name="book-open" size="12"></dl-icon>
             <span data-i18n="mindmap.locateBtn">正文</span>
           </button>
         </div>
@@ -866,7 +832,7 @@
     <div class="modal-card modal-search-card">
       <div class="search-modal-header">
         <div class="search-modal-input-wrap">
-          <svg class="search-modal-input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <dl-icon name="search" size="18" class="search-modal-input-icon"></dl-icon>
           <input type="text" id="modalSearchInput" class="search-modal-input" placeholder="搜索文档标题、路径或正文内容..." autocomplete="off" spellcheck="false" data-i18n-placeholder="search.inputPlaceholder">
           <button type="button" id="modalSearchClearBtn" class="search-modal-clear" title="清空" style="display:none;" data-i18n-title="common.clear">✕</button>
         </div>
@@ -877,12 +843,12 @@
       <div class="search-modal-tabs">
         <div class="search-mode-tabs" role="tablist">
           <button type="button" class="search-tab-btn active" data-mode="title" id="searchTabTitle">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="13" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg>
+            <dl-icon name="markdown" size="13" stroke-width="1.8"></dl-icon>
             <span data-i18n="search.tabTitle">搜标题 / 路径</span>
             <kbd class="search-tab-kbd">Tab</kbd>
           </button>
           <button type="button" class="search-tab-btn" data-mode="content" id="searchTabContent">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="9" x2="20" y2="9"></line><line x1="4" y1="15" x2="20" y2="15"></line><line x1="10" y1="3" x2="8" y2="21"></line><line x1="16" y1="3" x2="14" y2="21"></line></svg>
+            <dl-icon name="hash" size="13"></dl-icon>
             <span data-i18n="search.tabContent">搜正文全文</span>
           </button>
         </div>
@@ -898,7 +864,7 @@
       <div class="search-modal-body" id="modalSearchResults">
         <div class="search-empty-state">
           <div class="search-empty-icon">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <dl-icon name="search" size="32" stroke-width="1.6"></dl-icon>
           </div>
           <div class="search-empty-text" data-i18n="search.emptyText">输入关键词即可秒级检索</div>
           <div class="search-empty-sub" data-i18n="search.emptySub">支持快速直达文档，或切换「搜正文全文」跨文件透视内容细节</div>
@@ -926,7 +892,7 @@
         <button type="button" class="audio-tool-btn" id="audioPrevBtn" title="上一篇" data-i18n-title="audio.prevTitle">‹</button>
         <button type="button" class="audio-play-btn" id="audioPlayToggleBtn" aria-label="播放或暂停" title="播放 / 暂停" data-i18n-aria="audio.playOrPause" data-i18n-title="audio.playOrPause">
           <span id="audioPlayIcon">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+            <dl-icon name="play-solid" size="15"></dl-icon>
           </span>
         </button>
         <div class="audio-track-info" id="audioTrackInfoBtn" title="点击展开全屏播客播放器" data-i18n-title="audio.expandPlayerTitle">
@@ -957,12 +923,12 @@
           </select>
         </div>
         <button type="button" class="audio-speed-btn audio-sleep-btn" id="audioSleepBtn" title="睡前定时关闭" data-i18n-title="audio.sleepTitle">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          <dl-icon name="moon" size="13"></dl-icon>
           <span class="audio-sleep-text" id="audioSleepText" data-i18n="audio.sleepOffShort">定时</span>
         </button>
         <button type="button" class="audio-speed-btn" id="audioSpeedBtn" title="切换播放倍速" data-i18n-title="audio.speedTitle">1.0x</button>
         <a class="audio-tool-btn" id="audioDownloadBtn" title="下载音频 MP3" data-i18n-title="audio.downloadTitle" download target="_blank">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <dl-icon name="download" size="14"></dl-icon>
         </a>
         <button type="button" class="audio-tool-btn audio-close-btn" id="audioCloseBtn" title="关闭音频播放条" data-i18n-title="audio.closeTitle">✕</button>
       </div>
@@ -974,13 +940,13 @@
     <div class="listen-queue-header">
       <div>
         <strong class="listen-queue-title-row">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg>
+          <dl-icon name="headphones" size="15"></dl-icon>
           <span data-i18n="audio.queueTitle">听文章</span>
         </strong>
         <small data-i18n="audio.queueSub">立即朗读或按顺序连续播放</small>
       </div>
       <button class="listen-drawer-close-btn" id="listenQueueCloseBtn" type="button" aria-label="关闭听文章面板" data-i18n-aria="audio.drawerCloseAria">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        <dl-icon name="x" size="15"></dl-icon>
       </button>
     </div>
     <div class="listen-current-doc-card" id="listenCurrentDocCard" style="display:none;"></div>
@@ -1014,15 +980,15 @@
   <!-- 正文划词轻量动作浮层（复制引用 / 站内搜 / 复制给 Paseo AI） -->
   <div class="selection-action-popover" id="selectionActionPopover" style="display:none;" role="toolbar" aria-label="划词快捷操作" data-i18n-aria="pwa.selToolbarAria">
     <button type="button" class="sel-act-btn" id="selCopyQuoteBtn" title="复制带来源引用" data-i18n-title="pwa.selCopyQuoteTitle">
-      <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"></path><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"></path></svg>
+      <dl-icon name="quote" size="13.5"></dl-icon>
       <span data-i18n="pwa.selCopyQuote">引用</span>
     </button>
     <button type="button" class="sel-act-btn" id="selSearchBtn" title="全文搜索选中词" data-i18n-title="pwa.selSearchTitle">
-      <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <dl-icon name="search" size="13.5"></dl-icon>
       <span data-i18n="pwa.selSearch">站内搜</span>
     </button>
     <button type="button" class="sel-act-btn sel-act-ai" id="selCopyPromptBtn" title="复制含文档路径的提示词，粘贴到 Paseo 对话即可继续讨论或改稿" data-i18n-title="pwa.selCopyForAiTitle">
-      <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path></svg>
+      <dl-icon name="sparkle-star" size="13.5"></dl-icon>
       <span data-i18n="pwa.selCopyForAi">给 AI</span>
     </button>
   </div>
@@ -1030,20 +996,20 @@
   <!-- 移动端底部原生导航栏 (PWA Native Tab Bar · 精简 4 Tab / 无 TTS 自动 3 Tab) -->
   <nav class="mobile-tab-bar" id="mobileTabBar" aria-label="移动端主导航" data-i18n-aria="pwa.tabNavAria">
     <button type="button" class="mobile-tab-item" data-mob-tab="dirs" aria-label="目录" data-i18n-aria="pwa.tabDirs">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+      <dl-icon name="folder" size="20" stroke-width="1.9"></dl-icon>
       <span data-i18n="pwa.tabDirs">目录</span>
     </button>
     <button type="button" class="mobile-tab-item active" data-mob-tab="read" aria-label="阅读" data-i18n-aria="pwa.tabRead">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+      <dl-icon name="book-open" size="20" stroke-width="1.9"></dl-icon>
       <span data-i18n="pwa.tabRead">阅读</span>
     </button>
     <button type="button" class="mobile-tab-item" data-mob-tab="search" aria-label="搜索" data-i18n-aria="pwa.tabSearch">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <dl-icon name="search" size="20" stroke-width="1.9"></dl-icon>
       <span data-i18n="pwa.tabSearch">搜索</span>
     </button>
     <button type="button" class="mobile-tab-item" data-mob-tab="listen" aria-label="听书" data-i18n-aria="pwa.tabListen">
       <span class="mobile-tab-icon-wrap">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg>
+        <dl-icon name="headphones" size="20" stroke-width="1.9"></dl-icon>
         <span class="mobile-tab-badge" id="mobileTabListenBadge" style="display:none;">0</span>
       </span>
       <span data-i18n="pwa.tabListen">听书</span>
@@ -1055,7 +1021,7 @@
     <div class="modal-card modal-offline-card">
       <div class="modal-header">
         <span class="modal-title-with-icon">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><polyline points="3.29 7 12 12 20.71 7"></polyline><line x1="12" y1="22" x2="12" y2="12"></line></svg>
+          <dl-icon name="package" size="16"></dl-icon>
           <span data-i18n="pwa.shelfTitle">离线书架与本机缓存</span>
         </span>
         <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">✕</button>
@@ -1071,22 +1037,22 @@
           </div>
           <div class="offline-storage-actions">
             <button type="button" class="btn btn-sm btn-primary" id="offlineCacheCurrentBtn">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              <dl-icon name="download" size="13"></dl-icon>
               <span data-i18n="pwa.shelfCacheCurrent">离线缓存当前文章</span>
             </button>
             <button type="button" class="btn btn-sm" id="offlineRefreshBtn">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              <dl-icon name="refresh" size="13"></dl-icon>
               <span data-i18n="pwa.shelfRefresh">刷新</span>
             </button>
             <button type="button" class="btn btn-sm offline-clear-btn" id="offlineClearAllBtn">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+              <dl-icon name="trash" size="13"></dl-icon>
               <span data-i18n="pwa.shelfClearAll">清空缓存</span>
             </button>
           </div>
         </div>
         <div class="offline-shelf-tabs">
-          <button type="button" class="offline-shelf-tab active" data-shelf-tab="docs"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg><span data-i18n="pwa.shelfTabDocs">离线文档</span> (<span id="offlineDocCount">0</span>)</button>
-          <button type="button" class="offline-shelf-tab" data-shelf-tab="audios"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg><span data-i18n="pwa.shelfTabAudios">离线音频</span> (<span id="offlineAudioCount">0</span>)</button>
+          <button type="button" class="offline-shelf-tab active" data-shelf-tab="docs"><dl-icon name="file" size="13"></dl-icon><span data-i18n="pwa.shelfTabDocs">离线文档</span> (<span id="offlineDocCount">0</span>)</button>
+          <button type="button" class="offline-shelf-tab" data-shelf-tab="audios"><dl-icon name="headphones" size="13"></dl-icon><span data-i18n="pwa.shelfTabAudios">离线音频</span> (<span id="offlineAudioCount">0</span>)</button>
         </div>
         <div class="offline-shelf-list" id="offlineShelfList"></div>
       </div>
@@ -1099,7 +1065,7 @@
       <div class="drag-handle"></div>
       <div class="podcast-sheet-header">
         <button type="button" class="btn btn-sm" id="sheetOpenDocBtn">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+          <dl-icon name="book-open" size="13"></dl-icon>
           <span data-i18n="podcast.openDocBtn">查看原文</span>
         </button>
         <span class="podcast-sheet-label" id="sheetStatusText" data-i18n="podcast.listening">正在收听</span>
@@ -1124,13 +1090,13 @@
         <div class="podcast-transport">
           <button type="button" class="podcast-ctrl-btn" id="sheetSeekBackBtn" title="快退 15 秒" data-i18n-title="podcast.seekBackTitle">-15s</button>
           <button type="button" class="podcast-ctrl-btn podcast-ctrl-step" id="sheetPrevBtn" title="上一篇" data-i18n-title="audio.prevTitle">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
+            <dl-icon name="skip-back" size="16"></dl-icon>
           </button>
           <button type="button" class="podcast-play-main" id="sheetPlayToggleBtn" aria-label="播放或暂停" data-i18n-aria="audio.playOrPause">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+            <dl-icon name="play-solid" size="22"></dl-icon>
           </button>
           <button type="button" class="podcast-ctrl-btn podcast-ctrl-step" id="sheetNextBtn" title="下一篇" data-i18n-title="audio.nextTitle">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+            <dl-icon name="skip-forward" size="16"></dl-icon>
           </button>
           <button type="button" class="podcast-ctrl-btn" id="sheetSeekFwdBtn" title="快进 30 秒" data-i18n-title="podcast.seekFwdTitle">+30s</button>
         </div>
@@ -1138,15 +1104,15 @@
         <div class="podcast-tools-row">
           <button type="button" class="podcast-pill-btn" id="sheetSpeedBtn">1.0x</button>
           <button type="button" class="podcast-pill-btn" id="sheetSleepBtn">
-            <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            <dl-icon name="moon" size="12.5"></dl-icon>
             <span id="sheetSleepText" data-i18n="audio.sleepOffBtn">定时关闭</span>
           </button>
           <button type="button" class="podcast-pill-btn" id="sheetQueueBtn">
-            <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg>
+            <dl-icon name="headphones" size="12.5"></dl-icon>
             <span data-i18n="podcast.queueBtn">队列</span>
           </button>
           <button type="button" class="podcast-pill-btn" id="sheetOfflineBtn">
-            <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <dl-icon name="download" size="12.5"></dl-icon>
             <span data-i18n="podcast.offlineTrackBtn">离线本篇</span>
           </button>
         </div>

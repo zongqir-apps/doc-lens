@@ -167,10 +167,49 @@ test('UI icon consistency: zero stray decorative emojis in HTML, i18n, and first
   assert.deepEqual(violations, [], `found stray decorative emojis:\n${violations.join('\n')}`);
 });
 
-test('SVG_ICONS entries all declare explicit width and height to prevent flexbox blowout', async () => {
-  const { SVG_ICONS } = await import('../../web/js/modules/icons.js');
-  for (const [name, markup] of Object.entries(SVG_ICONS)) {
-    assert.ok(/\bwidth="\d+(\.\d+)?"/.test(markup), `SVG_ICONS.${name} missing explicit width`);
-    assert.ok(/\bheight="\d+(\.\d+)?"/.test(markup), `SVG_ICONS.${name} missing explicit height`);
+test('dl-icon registry: all ICON_DEFS render sized SVGs, sanitize inputs, and zero stray raw <svg> tags exist', async () => {
+  const { ICON_DEFS, SVG_ICONS, icon, renderIconSvg, resolveIconDef } = await import('../../web/js/modules/icons.js');
+
+  for (const name of Object.keys(ICON_DEFS)) {
+    const svg = renderIconSvg(name);
+    assert.ok(svg.startsWith('<svg '), `ICON_DEFS['${name}'] must render <svg>`);
+    assert.ok(/\bwidth="\d+(\.\d+)?"/.test(svg), `ICON_DEFS['${name}'] missing explicit width`);
+    assert.ok(/\bheight="\d+(\.\d+)?"/.test(svg), `ICON_DEFS['${name}'] missing explicit height`);
   }
+
+  assert.equal(renderIconSvg('nonexistent-icon-xyz'), '');
+  const safeColored = renderIconSvg('check', { color: '"><script>alert(1)</script>' });
+  assert.equal(safeColored.includes('<script>'), false);
+  assert.ok(icon('folder-open', { size: 16 }).includes('<dl-icon name="folder-open" size="16"></dl-icon>'));
+
+  for (const [key, markup] of Object.entries(SVG_ICONS)) {
+    const m = markup.match(/^<dl-icon\b[^>]*\bname="([^"]+)"/);
+    assert.ok(m, `SVG_ICONS.${key} must output <dl-icon>`);
+    assert.ok(resolveIconDef(m[1]), `SVG_ICONS.${key} references unknown icon '${m[1]}'`);
+  }
+
+  const targets = [
+    path.join(repoRoot, 'web/index.html'),
+    path.join(repoRoot, 'web/js/app.js'),
+    ...fs.readdirSync(path.join(repoRoot, 'web/js/modules'))
+      .filter((f) => f.endsWith('.js') && !['icons.js', 'floating-ui.js', 'markdown-it-github-alerts.js'].includes(f))
+      .map((f) => path.join(repoRoot, 'web/js/modules', f))
+  ];
+  const rawSvgs = [];
+  const unknownIcons = [];
+  for (const file of targets) {
+    const src = fs.readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/<svg\b[^>]*>/g)) {
+      if (m[0].includes('id="mindmapSvg"')) continue;
+      rawSvgs.push(`${path.relative(repoRoot, file)}: ${m[0].slice(0, 70)}`);
+    }
+    for (const m of src.matchAll(/<dl-icon\b[^>]*\bname="([^"]+)"/g)) {
+      if (!resolveIconDef(m[1])) unknownIcons.push(`${path.relative(repoRoot, file)}: ${m[1]}`);
+    }
+    for (const m of src.matchAll(/\bicon\(\s*'([a-zA-Z0-9-]+)'/g)) {
+      if (!resolveIconDef(m[1])) unknownIcons.push(`${path.relative(repoRoot, file)}: ${m[1]}`);
+    }
+  }
+  assert.deepEqual(rawSvgs, [], `found unmigrated raw <svg> tags:\n${rawSvgs.join('\n')}`);
+  assert.deepEqual(unknownIcons, [], `found invalid <dl-icon> names:\n${unknownIcons.join('\n')}`);
 });

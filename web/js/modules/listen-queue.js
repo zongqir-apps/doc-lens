@@ -7,7 +7,7 @@ import {
   startAudioPlayback,
   toggleDocAudio
 } from './audio.js';
-import { SVG_ICONS } from './icons.js';
+import { icon, SVG_ICONS } from './icons.js';
 import { closeAllModals, openModal } from './preferences.js';
 import { refreshListenQueueOfflineStatus } from './pwa-offline.js';
 import { postMessageToSW, showPwaToast, syncAppBadge } from './pwa.js';
@@ -195,12 +195,8 @@ export function renderListenCurrentDocCard() {
     ? `<span class="listen-current-doc-pill is-playing">${escapeHtml(t('audio.statusPlaying'))}</span>`
     : (docInfo.isInQueue ? `<span class="listen-current-doc-pill">${escapeHtml(t('audio.queueAlreadyIn'))}</span>` : '');
 
-  const playIcon = docInfo.isCurrentPlaying
-    ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>'
-    : '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>';
-  const queueIcon = docInfo.isInQueue
-    ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>'
-    : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
+  const playIcon = icon(docInfo.isCurrentPlaying ? 'pause-solid' : 'play-solid', { size: 13 });
+  const queueIcon = icon(docInfo.isInQueue ? 'check' : 'plus', { size: 13, strokeWidth: docInfo.isInQueue ? 2.4 : 2.2 });
 
   el.listenCurrentDocCard.style.display = 'block';
   el.listenCurrentDocCard.innerHTML = `

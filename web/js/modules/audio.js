@@ -12,6 +12,7 @@ import {
   syncPodcastSheetUI,
   toggleListenQueue
 } from './listen-queue.js';
+import { icon } from './icons.js';
 import { cacheListenQueueOffline } from './pwa-offline.js';
 import { showPwaToast } from './pwa.js';
 import { audioSleepState, audioState, el, state } from './state.js';
@@ -250,11 +251,7 @@ export function formatAudioTime(secs) {
 
 function updateAudioPlayButtonUI(isPlaying) {
   if (el.audioPlayIcon) {
-    if (isPlaying) {
-      el.audioPlayIcon.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
-    } else {
-      el.audioPlayIcon.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`;
-    }
+    el.audioPlayIcon.innerHTML = icon(isPlaying ? 'pause-solid' : 'play-solid', { size: 15 });
   }
   syncPodcastSheetUI();
   const listenTab = document.querySelector('.mobile-tab-item[data-mob-tab="listen"]');

@@ -1,4 +1,4 @@
-import { SVG_ICONS } from './icons.js';
+import { icon, SVG_ICONS } from './icons.js';
 import {
   autoHealMermaidSyntax,
   autoWrapLongMermaidLabels,
@@ -269,28 +269,24 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
       const canToggleDirection = flowInfo !== null;
       const isVisuallyVert = isFlowchartVisuallyVertical(rawCode, targetDir);
       const chartTitle = wrapper.getAttribute('data-chart-title');
-      const titleHtml = chartTitle ? `<div class="diagram-custom-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-accent, #3b82f6);flex-shrink:0;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg><span>${escapeHtml(chartTitle)}</span></div>` : '';
+      const titleHtml = chartTitle ? `<div class="diagram-custom-title">${icon('layout-panel', { size: 15, style: 'color:var(--text-accent, #3b82f6);flex-shrink:0;' })}<span>${escapeHtml(chartTitle)}</span></div>` : '';
 
       wrapper.innerHTML = `
         ${titleHtml}
         <div class="mermaid-toolbar">
-          ${isHealed ? `<span class="mermaid-heal-badge" title="图表节点或连线包含非标字符，系统已自动宽容自愈渲染"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>容错自愈</span>` : ''}
+          ${isHealed ? `<span class="mermaid-heal-badge" title="图表节点或连线包含非标字符，系统已自动宽容自愈渲染">${icon('sparkles', { size: 11, strokeWidth: 2.5 })}容错自愈</span>` : ''}
           ${canToggleDirection ? `
             <button type="button" class="mermaid-tool-btn mermaid-dir-toggle-btn" 
               title="排版方向：${isVisuallyVert ? '当前为纵向排布，点击切换为横排' : '当前为横排，点击切换为纵向排布'}" 
               aria-label="切换流程图排版方向">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                ${isVisuallyVert 
-                  ? '<path d="M7 8l-4 4 4 4M3 12h14M21 5v14"/>' 
-                  : '<path d="M8 7l4-4 4 4M12 3v14M5 21h14"/>'}
-              </svg>
+              ${icon(isVisuallyVert ? 'direction-horizontal' : 'direction-vertical', { size: 14, strokeWidth: 2.2 })}
             </button>
           ` : ''}
           <button type="button" class="mermaid-tool-btn mermaid-copy-svg-btn" title="复制矢量 SVG (可直接无损粘贴进 Word/PPT 转换为形状)" aria-label="复制矢量 SVG">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+            ${icon('copy', { size: 14 })}
           </button>
           <button type="button" class="mermaid-tool-btn mermaid-fullscreen-btn" title="全屏高清查看 (点击图表亦可放大)" aria-label="全屏高清查看">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+            ${icon('maximize', { size: 14, strokeWidth: 2.2 })}
           </button>
         </div>
         <div class="mermaid-viewport">
@@ -343,7 +339,7 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
             copySvgBtn.innerHTML = `${SVG_ICONS.check}`;
             copySvgBtn.title = '已复制矢量 SVG，可直接粘贴进 Word / PPT！';
             setTimeout(() => {
-              copySvgBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
+              copySvgBtn.innerHTML = icon('copy', { size: 14 });
               copySvgBtn.title = '复制矢量 SVG (可直接无损粘贴进 Word/PPT 转换为形状)';
             }, 2000);
           }
@@ -375,7 +371,7 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
       wrapper.innerHTML = `
         <div style="width:100%;font-size:12px;color:var(--text-secondary);background:var(--bg-surface-hover);padding:14px;border-radius:var(--radius-md);border:1px solid var(--border-default);">
           <div style="font-weight:600;margin-bottom:6px;color:#f59e0b;display:flex;align-items:center;gap:6px;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+            ${icon('alert-triangle', { size: 14 })}
             <span>架构图存在严重语法错误，已降级源码显示：</span>
           </div>
           <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;font-family:var(--font-mono);">${escapeHtml(errMsg.split('\n')[0])}</div>

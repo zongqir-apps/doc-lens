@@ -1,6 +1,6 @@
 import { renderWelcomeDashboard } from './dashboard.js';
 import { isDirectoryFavorite, loadRecentCreated, renderFavorites, renderRecentReads, toggleDirFavorite } from './favorites.js';
-import { SVG_ICONS } from './icons.js';
+import { icon, SVG_ICONS } from './icons.js';
 import { loadListenQueue } from './listen-queue.js';
 import { renderDocPagination } from './pagination.js';
 import { scheduleDirectoryPrefetch } from './prefetch.js';
@@ -120,7 +120,7 @@ export function renderRepoDropdownMenu() {
     btn.innerHTML = `
       <div class="repo-item-main">
         <span class="repo-item-icon">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+          ${icon('book', { size: 14 })}
         </span>
         <span class="repo-item-name">${escapeHtml(r.Name)}</span>
         <span class="repo-item-prefix">${escapeHtml(r.RoutePrefix || '')}</span>
@@ -455,7 +455,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
       ${!node.is_repo ? `
       <div class="tree-dir-actions">
         <button type="button" class="tree-dir-action-btn tree-dir-offline-btn" title="${window.t ? window.t('sidebar.cacheDirOfflineTitle') : '离线缓存此目录下全部文档'}" data-path="${escapeHtml(node.path)}" aria-label="${window.t ? window.t('sidebar.cacheDirOfflineAria') : '离线缓存目录'}">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          ${icon('download', { size: 13, strokeWidth: 2.1 })}
         </button>
         <button type="button" class="tree-dir-action-btn tree-dir-share-btn" title="${window.t ? window.t('sidebar.shareDirTitle') : '分享此专栏/目录'}" data-path="${escapeHtml(node.path)}" aria-label="${window.t ? window.t('sidebar.shareDirAria') : '分享目录'}">
           ${SVG_ICONS.share}

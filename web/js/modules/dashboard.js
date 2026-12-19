@@ -1,4 +1,4 @@
-import { SVG_ICONS } from './icons.js';
+import { icon, SVG_ICONS } from './icons.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { openMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
@@ -131,7 +131,7 @@ export function renderWelcomeDashboard() {
   if (el.headerBreadcrumbs) {
     el.headerBreadcrumbs.innerHTML = `
       <span class="breadcrumb-item breadcrumb-home" id="breadcrumbHomeBtn" title="${escapeHtml(repoName)}" role="button" tabindex="0">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+        ${icon('home', { size: 13 })}
         <span>${escapeHtml(repoName)}</span>
       </span>
       <span class="breadcrumb-separator">/</span>
@@ -336,7 +336,7 @@ export function renderWelcomeDashboard() {
             <span class="recent-live-badge"><span class="live-dot"></span>${escapeHtml(t('dashboard.recentLive'))}</span>
             <button type="button" class="btn-collapse-chapters" id="toggleRecentBtn">
               <span id="toggleRecentText">${escapeHtml(isRecentCollapsed ? t('common.expand') : t('common.collapse'))}</span>
-              <svg id="toggleRecentIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="transform:${isRecentCollapsed ? 'rotate(180deg)' : 'rotate(0deg)'};transition:transform 0.2s ease;"><polyline points="18 15 12 9 6 15"></polyline></svg>
+              ${icon('chevron-up', { id: 'toggleRecentIcon', size: 13, strokeWidth: 2.2, style: `transform:${isRecentCollapsed ? 'rotate(180deg)' : 'rotate(0deg)'};transition:transform 0.2s ease;` })}
             </button>
           </div>
         </div>
@@ -360,7 +360,7 @@ export function renderWelcomeDashboard() {
           <div class="welcome-section-actions">
             <button type="button" class="btn-collapse-chapters" id="toggleChaptersBtn">
               <span id="toggleChaptersText">${escapeHtml(isChaptersCollapsed ? t('common.expand') : t('common.collapse'))}</span>
-              <svg id="toggleChaptersIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="transform:${isChaptersCollapsed ? 'rotate(180deg)' : 'rotate(0deg)'};transition:transform 0.2s ease;"><polyline points="18 15 12 9 6 15"></polyline></svg>
+              ${icon('chevron-up', { id: 'toggleChaptersIcon', size: 13, strokeWidth: 2.2, style: `transform:${isChaptersCollapsed ? 'rotate(180deg)' : 'rotate(0deg)'};transition:transform 0.2s ease;` })}
             </button>
           </div>
         </div>

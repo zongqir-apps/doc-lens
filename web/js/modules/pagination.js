@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { prefetchDocument, routeTo } from './reader.js';
 import { el, state } from './state.js';
 import { getStoredTree, loadTree } from './tree.js';
@@ -62,7 +63,7 @@ function updateHeaderPaginationButtons(prevDoc, nextDoc) {
     const prevLabel = t('article.prevDoc');
     prevBtnHtml = `
       <button class="btn-ghost btn-ghost-icon header-nav-btn" id="headerPrevDocBtn" aria-label="${escapeHtml(prevLabel)}: ${escapeHtml(cleanDocTitle(prevDoc.name))}" title="${escapeHtml(prevLabel)}: ${escapeHtml(cleanDocTitle(prevDoc.name))}">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        ${icon('chevron-left', { size: 14, strokeWidth: 2.2 })}
       </button>
     `;
   }
@@ -72,7 +73,7 @@ function updateHeaderPaginationButtons(prevDoc, nextDoc) {
     const nextLabel = t('article.nextDoc');
     nextBtnHtml = `
       <button class="btn-ghost btn-ghost-icon header-nav-btn" id="headerNextDocBtn" aria-label="${escapeHtml(nextLabel)}: ${escapeHtml(cleanDocTitle(nextDoc.name))}" title="${escapeHtml(nextLabel)}: ${escapeHtml(cleanDocTitle(nextDoc.name))}">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+        ${icon('chevron-right', { size: 14, strokeWidth: 2.2 })}
       </button>
     `;
   }
@@ -218,10 +219,7 @@ export async function renderDocPagination() {
       <div class="doc-pagination-card-wrapper doc-pagination-prev-wrapper">
         <a href="${prevDoc.fullRoute}" class="doc-pagination-card doc-pagination-prev" title="${escapeHtml(prevLabel)}: ${escapeHtml(prevDoc.name)}">
           <div class="doc-pagination-header">
-            <svg class="doc-pagination-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="19" y1="12" x2="5" y2="12"></line>
-              <polyline points="12 19 5 12 12 5"></polyline>
-            </svg>
+            ${icon('arrow-left', { size: 14, strokeWidth: 2.5, className: 'doc-pagination-arrow' })}
             <span class="doc-pagination-label">${escapeHtml(prevLabel)}</span>
           </div>
           <div class="doc-pagination-title">${escapeHtml(cleanDocTitle(prevDoc.name))}</div>
@@ -238,10 +236,7 @@ export async function renderDocPagination() {
         <a href="${nextDoc.fullRoute}" class="doc-pagination-card doc-pagination-next" title="${escapeHtml(nextLabel)}: ${escapeHtml(nextDoc.name)}">
           <div class="doc-pagination-header">
             <span class="doc-pagination-label">${escapeHtml(nextLabel)}</span>
-            <svg class="doc-pagination-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-              <polyline points="12 5 19 12 12 19"></polyline>
-            </svg>
+            ${icon('arrow-right', { size: 14, strokeWidth: 2.5, className: 'doc-pagination-arrow' })}
           </div>
           <div class="doc-pagination-title">${escapeHtml(cleanDocTitle(nextDoc.name))}</div>
         </a>
