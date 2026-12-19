@@ -10069,6 +10069,7 @@
       if (document.body) document.body.classList.toggle('is-wco', visible);
 
       if (!visible) {
+        root.classList.remove('is-wco-right', 'is-wco-left');
         root.style.removeProperty('--wco-inset-left');
         root.style.removeProperty('--wco-inset-right');
         root.style.removeProperty('--wco-height');
@@ -10081,7 +10082,10 @@
           if (rect && rect.width > 0) {
             const leftInset = Math.max(0, Math.round(rect.x));
             const rightInset = Math.max(0, Math.round(window.innerWidth - (rect.x + rect.width)));
-            const h = Math.max(40, Math.round(rect.height || 0));
+            const rawH = Math.round(rect.height || 0);
+            const h = rawH > 0 ? Math.max(36, rawH) : 38;
+            root.classList.toggle('is-wco-right', rightInset > 0);
+            root.classList.toggle('is-wco-left', leftInset > 0);
             root.style.setProperty('--wco-inset-left', `${leftInset}px`);
             root.style.setProperty('--wco-inset-right', `${rightInset}px`);
             root.style.setProperty('--wco-height', `${h}px`);

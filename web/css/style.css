@@ -7399,7 +7399,7 @@ body.is-share-mode.is-share-folder #headerFileTree .section-toggle-chevron {
   font-size: 13px;
   font-weight: 500;
   padding: 6px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: all var(--transition-fast);
 }
@@ -8424,15 +8424,15 @@ textarea {
   height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
 }
 
-/* 桌面端 Edge / Chrome PWA 一体化标题栏 (Window Controls Overlay) */
+/* 桌面端 Edge / Chrome PWA 一体化标题栏 (Window Controls Overlay · Linear/VS Code 极简风) */
 @media (display-mode: window-controls-overlay) {
   :root {
-    --header-height: max(44px, var(--wco-height, env(titlebar-area-height, 44px)));
+    --header-height: max(36px, var(--wco-height, env(titlebar-area-height, 38px)));
   }
 }
 
 :root.is-wco {
-  --header-height: max(44px, var(--wco-height, env(titlebar-area-height, 44px)));
+  --header-height: max(36px, var(--wco-height, env(titlebar-area-height, 38px)));
 }
 
 @media (display-mode: window-controls-overlay) {
@@ -8440,9 +8440,10 @@ textarea {
     background-color: #ffffff;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    box-shadow: none;
     padding-top: 0;
-    padding-left: calc(14px + var(--wco-inset-left, env(titlebar-area-x, 0px)));
-    padding-right: calc(14px + var(--wco-inset-right, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))));
+    padding-left: calc(10px + var(--wco-inset-left, env(titlebar-area-x, 0px)));
+    padding-right: calc(8px + var(--wco-inset-right, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))));
     height: var(--header-height);
     -webkit-app-region: drag;
     app-region: drag;
@@ -8471,9 +8472,10 @@ textarea {
   background-color: #ffffff;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  box-shadow: none;
   padding-top: 0;
-  padding-left: calc(14px + var(--wco-inset-left, env(titlebar-area-x, 0px)));
-  padding-right: calc(14px + var(--wco-inset-right, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))));
+  padding-left: calc(10px + var(--wco-inset-left, env(titlebar-area-x, 0px)));
+  padding-right: calc(8px + var(--wco-inset-right, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))));
   height: var(--header-height);
   -webkit-app-region: drag;
   app-region: drag;
@@ -8496,6 +8498,144 @@ textarea {
 :root.is-wco .header .font-settings-popover * {
   -webkit-app-region: no-drag;
   app-region: no-drag;
+}
+
+/* WCO 紧凑 28px 无边框 Ghost 按钮体系（严格限定顶栏直属按钮，不误伤外观下拉面板） */
+:root.is-wco .header-left,
+:root.is-wco .header-right {
+  gap: 4px;
+}
+
+:root.is-wco .brand-title {
+  gap: 7px;
+  font-size: 13.5px;
+  padding: 2px 4px;
+}
+
+:root.is-wco .brand-logo-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+:root.is-wco .brand-logo-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+:root.is-wco .header-center {
+  margin: 0 12px;
+}
+
+:root.is-wco .header-breadcrumbs {
+  font-size: 12.5px;
+}
+
+:root.is-wco .header-left > .btn,
+:root.is-wco .header-right > .btn,
+:root.is-wco .header-right > .font-dropdown-container > .font-toggle-btn {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  gap: 5px;
+}
+
+:root.is-wco .header-left > .btn.btn-icon-only,
+:root.is-wco .header-right > .font-dropdown-container > .font-toggle-btn {
+  width: 28px;
+  padding: 0;
+}
+
+:root.is-wco .header-left > .btn svg,
+:root.is-wco .header-right > .btn svg,
+:root.is-wco .header-right > .font-dropdown-container > .font-toggle-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+:root.is-wco .header-left > .btn:hover,
+:root.is-wco .header-right > .btn:hover,
+:root.is-wco .header-right > .font-dropdown-container > .font-toggle-btn:hover {
+  background: var(--bg-surface-hover);
+  border-color: transparent;
+  color: var(--text-primary);
+}
+
+:root.is-wco .header-left > .btn:active,
+:root.is-wco .header-right > .btn:active,
+:root.is-wco .header-right > .font-dropdown-container > .font-toggle-btn:active {
+  transform: scale(0.96);
+}
+
+:root.is-wco .quick-search-trigger {
+  height: 28px;
+  padding: 0 8px 0 9px;
+  gap: 6px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+:root.is-wco .quick-search-trigger:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+:root.is-wco .quick-search-trigger .kbd-badge {
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 16px;
+  border-radius: 4px;
+  opacity: 0.85;
+}
+
+/* Windows 右侧 WCO：在应用按钮与 Edge 系统窗口键之间加极淡 1px 竖向分区线 */
+:root.is-wco-right .header-right {
+  position: relative;
+  padding-right: 12px;
+}
+
+:root.is-wco-right .header-right::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 16px;
+  background: var(--border-default);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+/* macOS 左侧 WCO：在红黄绿交通灯与应用左侧按钮之间加极淡竖向分区线 */
+:root.is-wco-left .header-left {
+  position: relative;
+  padding-left: 10px;
+}
+
+:root.is-wco-left .header-left::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 16px;
+  background: var(--border-default);
+  opacity: 0.85;
+  pointer-events: none;
 }
 
 .doc-audio-bar {
