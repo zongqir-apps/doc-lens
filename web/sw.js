@@ -24,7 +24,6 @@ const NEVER_CACHE_PREFIXES = [
   '/api/auth/',
   '/api/shares',
   '/api/share/',
-  '/api/diagram/',
   '/api/doc/',
   '/api/search',
   '/api/audio/generate',

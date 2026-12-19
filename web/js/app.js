@@ -68,10 +68,8 @@
   };
 
   const mermaidStore = new Map();
-  const d2Store = new Map();
   const el = {};
   let mermaidObserver = null;
-  let d2Observer = null;
   let scrollSpyObserver = null;
   let searchDebounceTimer = null;
   let modalSearchDebounceTimer = null;
@@ -1040,11 +1038,6 @@
         renderSingleMermaidChart(wrapper);
       });
     }
-
-    document.querySelectorAll('.d2-wrapper').forEach(wrapper => {
-      wrapper.removeAttribute('data-rendered');
-      renderSingleD2Chart(wrapper);
-    });
 
     updateMindmapTheme();
   }
@@ -5277,259 +5270,6 @@
     return result.join('\n');
   }
 
-  // ==========================================================================
-  // D2 至 Mermaid 实时轻量转译器 (Transpiler)
-  // 核心解决：D2 默认渲染为 1400x1400 巨型大方框、大箱套小箱、482px 虚空大间距与手机端蚂蚁字痛点
-  // 转译为高密度扁平化主角卡片 (Mermaid Flowchart)，继承自适应移动端纵排与全屏自由缩放能力
-  // ==========================================================================
-  function d2ToMermaid(d2Code) {
-    if (!d2Code || typeof d2Code !== 'string') return null;
-    const lines = d2Code.split('\n');
-    let dir = 'LR';
-    let title = '';
-
-    for (const line of lines) {
-      const t = line.trim();
-      if (t.startsWith('direction:')) {
-        const val = t.replace('direction:', '').trim().toLowerCase();
-        if (val === 'down' || val === 'td' || val === 'tb') dir = 'TD';
-        else if (val === 'right' || val === 'lr') dir = 'LR';
-        else if (val === 'left' || val === 'rl') dir = 'RL';
-        else if (val === 'up' || val === 'bt') dir = 'BT';
-      }
-    }
-
-    // 预检提取图表顶部标题
-    for (let i = 0; i < lines.length; i++) {
-      const t = lines[i].trim();
-      const tm = t.match(/^title:\s*(.+?)(?:\s*\{)?$/);
-      if (tm) {
-        title = tm[1].replace(/\{$/, '').replace(/^["']|["']$/g, '').trim();
-        break;
-      }
-    }
-
-    const blocks = [];
-    const topConnections = [];
-
-    let current = null;
-    let braceDepth = 0;
-
-    for (let i = 0; i < lines.length; i++) {
-      const raw = lines[i];
-      const t = raw.trim();
-
-      if (!t || t.startsWith('#') || t.startsWith('//') || t.startsWith('direction:')) {
-        continue;
-      }
-
-      // 顶层 title 自定义块跳过
-      if (t.startsWith('title:') && !current) {
-        if (t.includes('{')) {
-          braceDepth = 1;
-          while (i + 1 < lines.length && braceDepth > 0) {
-            i++;
-            if (lines[i].includes('{')) braceDepth++;
-            if (lines[i].includes('}')) braceDepth--;
-          }
-        }
-        continue;
-      }
-
-      // 顶层连线
-      const connMatch = t.match(/^([a-zA-Z0-9_.]+)\s*(\->|\-\->|\-\.\->|\.\->|\<\-|\<\-\>|\-\-)\s*([a-zA-Z0-9_.]+)(?::\s*(.+))?$/);
-      if (connMatch && !current) {
-        const src = connMatch[1].replace(/\./g, '_');
-        const arrow = connMatch[2];
-        const dst = connMatch[3].replace(/\./g, '_');
-        let label = (connMatch[4] || '').replace(/\{$/, '').replace(/["']/g, '').trim();
-        topConnections.push({ src, arrow, dst, label });
-        if (t.endsWith('{')) {
-          braceDepth = 1;
-          while (i + 1 < lines.length && braceDepth > 0) {
-            i++;
-            if (lines[i].includes('{')) braceDepth++;
-            if (lines[i].includes('}')) braceDepth--;
-          }
-        }
-        continue;
-      }
-
-      // 块起始: id: Title {
-      const headerMatch = t.match(/^([a-zA-Z0-9_]+):\s*(.+?)(?:\s*\{)?$/);
-      if (headerMatch && !current) {
-        const id = headerMatch[1];
-        let rawTitle = headerMatch[2].replace(/\{$/, '').replace(/^["']|["']$/g, '').trim();
-        current = {
-          id,
-          title: rawTitle,
-          lines: [],
-          hasInternalArrows: false
-        };
-        if (t.endsWith('{') || headerMatch[2].endsWith('{')) {
-          braceDepth = 1;
-        } else {
-          blocks.push(current);
-          current = null;
-        }
-        continue;
-      }
-
-      if (current) {
-        if (t.includes('{')) braceDepth++;
-        if (t.includes('}')) {
-          braceDepth--;
-          if (braceDepth <= 0) {
-            blocks.push(current);
-            current = null;
-            continue;
-          }
-        }
-        if (t.match(/\->|\-\->|\-\.\->/)) {
-          current.hasInternalArrows = true;
-        }
-        current.lines.push(t);
-      }
-    }
-
-    if (blocks.length === 0 && topConnections.length === 0) {
-      return null;
-    }
-
-    function cleanMermaidText(s) {
-      if (!s) return '';
-      return s.replace(/["]/g, "'").replace(/[<]/g, '＜').replace(/[>]/g, '＞').trim();
-    }
-
-    function detectColorClass(fill, stroke) {
-      const c = ((fill || '') + ' ' + (stroke || '')).toLowerCase();
-      if (c.includes('fff5') || c.includes('ffe3') || c.includes('e031') || c.includes('c92a') || c.includes('red')) return 'd2-red';
-      if (c.includes('e7f5') || c.includes('1971') || c.includes('blue')) return 'd2-blue';
-      if (c.includes('ebfb') || c.includes('2f9e') || c.includes('green')) return 'd2-green';
-      if (c.includes('ffd4') || c.includes('fff9') || c.includes('f08c') || c.includes('yellow') || c.includes('orange')) return 'd2-yellow';
-      if (c.includes('f3f0') || c.includes('7048') || c.includes('purple')) return 'd2-purple';
-      if (c.includes('f8f9') || c.includes('868e') || c.includes('gray') || c.includes('grey')) return 'd2-gray';
-      return '';
-    }
-
-    const out = [];
-    out.push(`graph ${dir}`);
-    const classAssignments = [];
-
-    for (const b of blocks) {
-      if (b.hasInternalArrows) {
-        out.push(`    subgraph ${b.id}["${cleanMermaidText(b.title)}"]`);
-        const subNodes = new Map();
-        const subConns = [];
-
-        for (const line of b.lines) {
-          if (line.startsWith('style.') || line.startsWith('shape:') || line.startsWith('near:') || line.startsWith('icon:')) continue;
-          const connMatch = line.match(/^([a-zA-Z0-9_.]+)\s*(\->|\-\->|\-\.\->|\.\->|\<\-|\<\-\>|\-\-)\s*([a-zA-Z0-9_.]+)(?::\s*(.+))?$/);
-          if (connMatch) {
-            const src = connMatch[1].replace(/\./g, '_');
-            let arrow = '-->';
-            if (connMatch[2].includes('.')) arrow = '-.->';
-            else if (connMatch[2].includes('<>')) arrow = '<-->';
-            else if (connMatch[2] === '--') arrow = '---';
-            const dst = connMatch[3].replace(/\./g, '_');
-            const label = (connMatch[4] || '').replace(/["']/g, '').trim();
-            if (label) {
-              subConns.push(`        ${src} ${arrow}|"${cleanMermaidText(label)}"| ${dst}`);
-            } else {
-              subConns.push(`        ${src} ${arrow} ${dst}`);
-            }
-            continue;
-          }
-
-          const nodeMatch = line.match(/^([a-zA-Z0-9_]+):\s*(.+)$/);
-          if (nodeMatch) {
-            const nid = nodeMatch[1];
-            const ntext = nodeMatch[2].replace(/\{$/, '').replace(/["']/g, '').trim();
-            if (nid && ntext && !nid.startsWith('style') && nid !== 'shape') {
-              subNodes.set(nid, ntext);
-            }
-          }
-        }
-
-        for (const [nid, ntext] of subNodes) {
-          out.push(`        ${nid}["${cleanMermaidText(ntext)}"]`);
-        }
-        for (const sc of subConns) {
-          out.push(sc);
-        }
-        out.push(`    end`);
-      } else {
-        let fill = '';
-        let stroke = '';
-        const items = [];
-
-        for (const line of b.lines) {
-          if (line.startsWith('style.fill:')) {
-            fill = line.replace('style.fill:', '').replace(/["';\s]/g, '');
-          } else if (line.startsWith('style.stroke:')) {
-            stroke = line.replace('style.stroke:', '').replace(/["';\s]/g, '');
-          } else if (line.startsWith('shape:') || line.startsWith('style.') || line.startsWith('near:') || line.startsWith('icon:')) {
-            // ignore
-          } else {
-            let val = '';
-            const pm = line.match(/^([a-zA-Z0-9_]+):\s*(.+)$/);
-            if (pm) {
-              val = pm[2];
-            } else if (/^[-*•]\s*(.+)$/.test(line)) {
-              val = line.replace(/^[-*•]\s*/, '');
-            } else if (/^["'].*["']$/.test(line)) {
-              val = line.replace(/^["']|["']$/g, '');
-            }
-            if (val) {
-              val = val.replace(/\{$/, '').replace(/^["']|["']$/g, '').trim();
-              if (val) items.push(val);
-            }
-          }
-        }
-
-        let cardHtml = `<b>${cleanMermaidText(b.title)}</b>`;
-        if (items.length > 0) {
-          cardHtml += `<br/><span style='display:block;margin:6px auto 7px;width:95%;border-top:1px dashed currentColor;opacity:0.22;'></span>`;
-          for (const it of items) {
-            cardHtml += `<br/>• ${cleanMermaidText(it)}`;
-          }
-        }
-        out.push(`    ${b.id}["${cardHtml}"]`);
-
-        const cls = detectColorClass(fill, stroke);
-        if (cls) {
-          classAssignments.push(`    class ${b.id} ${cls}`);
-        }
-      }
-    }
-
-    for (const c of topConnections) {
-      let arrow = '-->';
-      if (c.arrow.includes('.')) arrow = '-.->';
-      else if (c.arrow.includes('<>')) arrow = '<-->';
-      else if (c.arrow === '--') arrow = '---';
-      if (c.label) {
-        out.push(`    ${c.src} ${arrow}|"${cleanMermaidText(c.label)}"| ${c.dst}`);
-      } else {
-        out.push(`    ${c.src} ${arrow} ${c.dst}`);
-      }
-    }
-
-    if (classAssignments.length > 0) {
-      out.push('    classDef d2-red fill:#fff5f5,stroke:#fca5a5,stroke-width:1.2px;');
-      out.push('    classDef d2-blue fill:#f0f9ff,stroke:#7dd3fc,stroke-width:1.2px;');
-      out.push('    classDef d2-green fill:#f0fdf4,stroke:#86efac,stroke-width:1.2px;');
-      out.push('    classDef d2-yellow fill:#fffbeb,stroke:#fde68a,stroke-width:1.2px;');
-      out.push('    classDef d2-purple fill:#faf5ff,stroke:#d8b4fe,stroke-width:1.2px;');
-      out.push('    classDef d2-gray fill:#f8fafc,stroke:#e2e8f0,stroke-width:1.2px;');
-      for (const ca of classAssignments) {
-        out.push(ca);
-      }
-    }
-
-    return { title, mermaid: out.join('\n') };
-  }
-
   // DOM 级 HTML 清洗器：在保留安全 Markdown 排版与 GitHub Alerts 的同时彻底拦截同源 XSS
   function sanitizeRenderedHtml(dirtyHtml) {
     if (!dirtyHtml) return '';
@@ -5574,7 +5314,6 @@
 
   function renderMarkdownDoc(rawMarkdown) {
     mermaidStore.clear();
-    d2Store.clear();
 
     const { frontmatter, rawYaml, body } = parseYamlFrontmatter(rawMarkdown);
     const propertiesHtml = buildPropertiesCardHtml(frontmatter, rawYaml);
@@ -5599,45 +5338,6 @@
       `;
     });
 
-    let d2Counter = 0;
-    html = html.replace(/<pre><code class="language-d2">([\s\S]*?)<\/code><\/pre>/gi, (match, code) => {
-      const cleanCode = unescapeHtml(code.trim());
-      if (!cleanCode) return '';
-
-      // 阶段一：首选将 D2 转译为高密度扁平化 Mermaid 流水卡片，彻底规避巨型大方框与字号缩水
-      const mRes = d2ToMermaid(cleanCode);
-      if (mRes && mRes.mermaid) {
-        mermaidCounter++;
-        const uniqueKey = `mermaid-${Date.now()}-${mermaidCounter}`;
-        mermaidStore.set(uniqueKey, mRes.mermaid);
-        const titleAttr = mRes.title ? ` data-chart-title="${escapeHtml(mRes.title)}"` : '';
-        const titleHtml = mRes.title ? `<div class="diagram-custom-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-accent, #3b82f6);flex-shrink:0;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg><span>${escapeHtml(mRes.title)}</span></div>` : '';
-        return `
-          <div class="mermaid-wrapper" data-chart-key="${uniqueKey}"${titleAttr}>
-            ${titleHtml}
-            <div style="color:var(--text-muted);font-size:12.5px;display:flex;align-items:center;gap:6px;padding:20px 0;">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
-              <span>架构图解析中...</span>
-            </div>
-          </div>
-        `;
-      }
-
-      // 阶段二：若包含转译器未覆盖的超复杂特殊语法，优雅保底回退至原生 D2 渲染引擎
-      d2Counter++;
-      const uniqueKey = `d2-${Date.now()}-${d2Counter}`;
-      d2Store.set(uniqueKey, cleanCode);
-
-      return `
-        <div class="d2-wrapper" data-chart-key="${uniqueKey}">
-          <div style="color:var(--text-muted);font-size:12.5px;display:flex;align-items:center;gap:6px;padding:20px 0;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
-            <span>D2 现代架构图渲染中...</span>
-          </div>
-        </div>
-      `;
-    });
-
     el.articleBody.innerHTML = `<div class="markdown-body">${propertiesHtml}${html}</div>`;
 
     bindPropertiesCardEvents();
@@ -5645,7 +5345,6 @@
     interceptMarkdownLinks();
     enhanceCodeBlocksAsync();
     setupLazyMermaidObserver();
-    setupLazyD2Observer();
 
     requestAnimationFrame(() => {
       generateTOC();
@@ -7399,151 +7098,6 @@
       }
     } finally {
       wrapper._isToggling = false;
-    }
-  }
-
-  // ==========================================================================
-  // D2 现代矢量架构图渲染引擎控制器 (双轨制核心，Go 原生内存秒级出图)
-  // ==========================================================================
-  function setupLazyD2Observer() {
-    if (d2Observer) {
-      d2Observer.disconnect();
-    }
-
-    const wrappers = el.articleBody.querySelectorAll('.d2-wrapper[data-chart-key]');
-    if (wrappers.length === 0) return;
-
-    d2Observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          const wrapper = entry.target;
-          d2Observer.unobserve(wrapper);
-          renderSingleD2Chart(wrapper);
-        }
-      });
-    }, { rootMargin: '300px 0px 300px 0px' });
-
-    wrappers.forEach(w => d2Observer.observe(w));
-  }
-
-  async function renderSingleD2Chart(wrapper) {
-    if (wrapper.getAttribute('data-rendered') === 'true') return;
-    const chartKey = wrapper.getAttribute('data-chart-key');
-    const rawCode = (d2Store.get(chartKey) || '').trim();
-    if (!rawCode) {
-      wrapper.setAttribute('data-rendered', 'true');
-      wrapper.innerHTML = '';
-      return;
-    }
-
-    const isDark = state.theme === 'dark';
-
-    try {
-      const payload = {
-        code: rawCode,
-        dark: isDark
-      };
-      if (state.isShareMode && state.shareId) {
-        payload.share_id = state.shareId;
-        if (state.sharePasscode) {
-          payload.passcode = state.sharePasscode;
-        }
-      }
-      const resp = await fetch('/api/diagram/d2', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
-      }
-
-      const res = await resp.json();
-      if (!res.success || !res.svg) {
-        throw new Error(res.error || 'D2 渲染响应异常');
-      }
-
-      wrapper.innerHTML = `
-        <div class="d2-toolbar">
-          <button type="button" class="mermaid-tool-btn d2-copy-svg-btn" title="复制矢量 SVG (可直接无损粘贴进 Word/PPT 转换为形状)" aria-label="复制矢量 SVG">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-          </button>
-          <button type="button" class="mermaid-tool-btn d2-fullscreen-btn" title="全屏高清查看 (点击图表亦可放大)" aria-label="全屏高清查看">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
-          </button>
-        </div>
-        <div class="d2-viewport">
-          ${res.svg}
-        </div>
-      `;
-
-      wrapper.setAttribute('data-rendered', 'true');
-
-      const viewportEl = wrapper.querySelector('.d2-viewport');
-      const chartSvgEl = viewportEl ? viewportEl.querySelector('svg') : null;
-
-      // 密度与字号防过度等比压缩保底：对于较宽的 D2 图表，适度保底 min-width，避免强压成 8px 蚂蚁字，确保文字维持在 12.5px-14px 黄金舒适阅读尺寸
-      if (chartSvgEl) {
-        let vbW = 0;
-        const vbAttr = chartSvgEl.getAttribute('viewBox');
-        if (vbAttr) {
-          const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
-          if (parts.length === 4) vbW = parts[2];
-        }
-        if (vbW > 680) {
-          const targetMinW = Math.min(vbW * 0.82, 1000);
-          chartSvgEl.style.minWidth = `${Math.round(targetMinW)}px`;
-        }
-      }
-
-      const copyBtn = wrapper.querySelector('.d2-copy-svg-btn');
-      const fullscreenBtn = wrapper.querySelector('.d2-fullscreen-btn');
-
-      if (copyBtn) {
-        copyBtn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const ok = await copyTextToClipboard(res.svg);
-          if (ok) {
-            copyBtn.innerHTML = `${SVG_ICONS.check}`;
-            copyBtn.title = '已复制矢量 SVG，可直接粘贴进 Word / PPT！';
-            setTimeout(() => {
-              copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
-              copyBtn.title = '复制矢量 SVG (可直接无损粘贴进 Word/PPT 转换为形状)';
-            }, 2000);
-          }
-        });
-      }
-
-      if (fullscreenBtn) {
-        fullscreenBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          openMermaidLightbox(res.svg);
-        });
-      }
-
-      if (viewportEl) {
-        viewportEl.addEventListener('click', (e) => {
-          if (e.target.closest('a') || e.target.closest('.d2-toolbar')) return;
-          const selection = window.getSelection();
-          if (selection && selection.toString().trim().length > 0) return;
-          openMermaidLightbox(res.svg);
-        });
-      }
-
-    } catch (err) {
-      console.warn('D2 render error, graceful fallback:', err);
-      wrapper.innerHTML = `
-        <div style="width:100%;font-size:12px;color:var(--text-secondary);background:var(--bg-surface-hover);padding:14px;border-radius:var(--radius-md);border:1px solid var(--border-default);">
-          <div style="font-weight:600;margin-bottom:6px;color:#f59e0b;display:flex;align-items:center;gap:6px;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-            <span>D2 架构图解析微瑕，已优雅折叠源码显示：</span>
-          </div>
-          <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;font-family:var(--font-mono);">${escapeHtml(err.message || String(err))}</div>
-          <pre style="margin:0;background:transparent;border:none;padding:0;font-size:11.5px;color:var(--text-muted);overflow-x:auto;">${escapeHtml(rawCode)}</pre>
-        </div>
-      `;
-      wrapper.setAttribute('data-rendered', 'true');
     }
   }
 
@@ -10870,7 +10424,7 @@
       const inArticle = target.closest('.markdown-body, .code-block-wrapper pre');
       if (!inArticle) return false;
       // 正文中的按钮、工具栏、图片、矢量图、链接在长按时不弹浏览器原生菜单
-      if (target.closest('button, .btn, a, img, svg, .mermaid-wrapper, .d2-wrapper, .code-header, .properties-card')) {
+      if (target.closest('button, .btn, a, img, svg, .mermaid-wrapper, .code-header, .properties-card')) {
         const sel = window.getSelection ? window.getSelection().toString().trim() : '';
         return sel.length > 0;
       }
@@ -11125,7 +10679,7 @@
       // 留出 24px 边缘给系统侧滑返回手势
       if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
       // 忽略可横向滚动元素或输入框
-      if (e.target && e.target.closest('pre, code, table, .mermaid-wrapper, .d2-wrapper, input, textarea, .code-block-wrapper')) return;
+      if (e.target && e.target.closest('pre, code, table, .mermaid-wrapper, input, textarea, .code-block-wrapper')) return;
       const sel = window.getSelection ? window.getSelection().toString().trim() : '';
       if (sel.length > 0) return;
 

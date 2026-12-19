@@ -156,25 +156,6 @@ func TestSecurity_SharePasscodeBruteForceAndCacheHeaders(t *testing.T) {
 	}
 }
 
-func TestSecurity_DiagramD2AuthGate(t *testing.T) {
-	tmpDir := t.TempDir()
-	sm := NewShareManager(tmpDir)
-	defer sm.Close()
-	cfg := &Config{
-		StateDir: tmpDir,
-		Auth:     AuthConfig{SessionSecret: "d2_test_secret_1234567890abcdef"},
-	}
-	app := &App{cfg: cfg, sm: sm}
-
-	reqAnon := httptest.NewRequest("POST", "/api/diagram/d2", strings.NewReader(`{"code":"a -> b"}`))
-	reqAnon.RemoteAddr = "198.51.100.30:1234"
-	wAnon := httptest.NewRecorder()
-	app.handleDiagramD2(wAnon, reqAnon)
-	if wAnon.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated /api/diagram/d2 must return 401, got %d", wAnon.Code)
-	}
-}
-
 func TestSecurity_DiffCommitFlagInjection(t *testing.T) {
 	rm := NewRepoManager([]RepoConfig{{ID: "r1", Name: "Repo", Path: t.TempDir(), RoutePrefix: "/r1"}})
 	repo, _ := rm.GetRepoByID("r1")
@@ -394,11 +375,13 @@ func TestPWA_ManifestServiceWorkerAndVersionAPI(t *testing.T) {
 		t.Fatalf("apple-touch-icon.png is not a valid PNG")
 	}
 
-	// 5. 已下线的 /api/tasks 必须返回 JSON 404（且 /api/auth/me 不再暴露 ai_enabled）
-	wRetired := httptest.NewRecorder()
-	h.ServeHTTP(wRetired, httptest.NewRequest("POST", "/api/tasks", strings.NewReader(`{"prompt":"test"}`)))
-	if wRetired.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for retired /api/tasks, got %d", wRetired.Code)
+	// 5. 已下线的 /api/tasks 与 /api/diagram/d2 必须返回 JSON 404（且 /api/auth/me 不再暴露 ai_enabled）
+	for _, retired := range []string{"/api/tasks", "/api/diagram/d2"} {
+		wRetired := httptest.NewRecorder()
+		h.ServeHTTP(wRetired, httptest.NewRequest("POST", retired, strings.NewReader(`{}`)))
+		if wRetired.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for retired %s, got %d", retired, wRetired.Code)
+		}
 	}
 	wAuthMe := httptest.NewRecorder()
 	h.ServeHTTP(wAuthMe, httptest.NewRequest("GET", "/api/auth/me", nil))

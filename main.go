@@ -307,9 +307,6 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/share/audio.mp3", a.handleShareAudio)
 	mux.HandleFunc("/api/share/raw", a.handleShareRaw)
 
-	// 3.7 矢量图表引擎 API (D2 毫秒级内存渲染，支持免登预览)
-	mux.HandleFunc("/api/diagram/d2", a.handleDiagramD2)
-
 	// 4. 原始文件直读 (供 HTML 沙箱 Iframe 读取，需要认证)
 	mux.HandleFunc("/raw/", a.requireAuth(a.handleRaw))
 
@@ -1643,91 +1640,4 @@ func (a *App) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 
 	setShareCacheControl(w, item, "public, max-age=3600")
 	http.ServeFile(w, r, absPath)
-}
-
-type diagramD2Request struct {
-	Code     string `json:"code"`
-	Dark     bool   `json:"dark"`
-	ShareID  string `json:"share_id,omitempty"`
-	Passcode string `json:"passcode,omitempty"`
-}
-
-type diagramD2Response struct {
-	Success bool   `json:"success"`
-	SVG     string `json:"svg,omitempty"`
-	Error   string `json:"error,omitempty"`
-}
-
-func (a *App) handleDiagramD2(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "method not allowed"})
-		return
-	}
-
-	ip := GetClientIP(r)
-	if !globalD2Limiter.Allow(ip, 1.0, 10.0) {
-		w.Header().Set("Retry-After", "3")
-		w.WriteHeader(http.StatusTooManyRequests)
-		_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "too many diagram requests"})
-		return
-	}
-
-	var req diagramD2Request
-	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "invalid json request"})
-		return
-	}
-
-	// 访问门禁：要求已登录会话，或携带有效的活跃分享凭据（杜绝公网匿名 DDoS 锁死 D2 编译器）
-	if a.cfg != nil && !IsAuthenticated(r, a.cfg.Auth.SessionSecret) {
-		shareID := strings.TrimSpace(req.ShareID)
-		if shareID == "" {
-			shareID = strings.TrimSpace(r.Header.Get("X-DocLens-Share-ID"))
-		}
-		if shareID == "" || a.sm == nil {
-			w.WriteHeader(http.StatusUnauthorized)
-			_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "unauthorized"})
-			return
-		}
-		item, err := a.sm.GetShare(shareID)
-		if err != nil {
-			w.WriteHeader(http.StatusUnauthorized)
-			_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "invalid share"})
-			return
-		}
-		pass := req.Passcode
-		if pass == "" {
-			pass = r.Header.Get("X-DocLens-Passcode")
-		}
-		if !a.verifySharePasscode(w, r, item, pass, false) {
-			return
-		}
-	}
-
-	req.Code = strings.TrimSpace(req.Code)
-	if req.Code == "" {
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "empty D2 diagram code"})
-		return
-	}
-
-	engine, err := GetD2Engine()
-	if err != nil {
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "D2 engine init failed"})
-		return
-	}
-
-	svg, err := engine.Render(r.Context(), req.Code, req.Dark)
-	if err != nil {
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: err.Error()})
-		return
-	}
-
-	_ = json.NewEncoder(w).Encode(diagramD2Response{Success: true, SVG: svg})
 }

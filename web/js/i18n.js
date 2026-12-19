@@ -91,7 +91,7 @@
       article: {
         welcomeCentral: 'DocLens Central',
         welcomeTitle: '现代化知识库与代码投影',
-        welcomeDesc: '从左侧目录树选择技术文档、研报或源码文件开启阅读。支持 Mermaid / D2 矢量架构图缩放、离线书架缓存与语音播客朗读。',
+        welcomeDesc: '从左侧目录树选择技术文档、研报或源码文件开启阅读。支持 Mermaid 矢量架构图缩放、离线书架缓存与语音播客朗读。',
         linesCount: '{lines} 行',
         listenDoc: '听文章',
         listenDocShort: '听书',
@@ -390,7 +390,7 @@
       article: {
         welcomeCentral: 'DocLens Central',
         welcomeTitle: 'Modern Knowledge Base & Code Projection',
-        welcomeDesc: 'Select technical documents, reports or source code from the left sidebar to start reading. Features Mermaid & D2 vector diagrams, offline shelf caching, and TTS audio narration.',
+        welcomeDesc: 'Select technical documents, reports or source code from the left sidebar to start reading. Features Mermaid vector diagrams, offline shelf caching, and TTS audio narration.',
         linesCount: '{lines} lines',
         listenDoc: 'Listen',
         listenDocShort: 'Audio',

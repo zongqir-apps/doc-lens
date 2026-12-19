@@ -28,7 +28,7 @@ Traditional knowledge base setups often introduce heavy runtime stacks, multi-co
 **DocLens takes an uncompromisingly minimalist and pragmatic approach:**
 - **Single Static Binary**: The entire backend, authentication, file scanning, and native vanilla frontend (HTML/CSS/JS) are packed into a single executable via Go `//go:embed`.
 - **Direct Filesystem Mapping**: Zero external database. Your Markdown files, folders, and code files are your database. No vendor lock-in.
-- **Beyond Plain Text Reading**: Built-in Neural TTS podcast player with sleep timer & offline cache, Morandi-toned D2 / Mermaid charts, instant mindmaps, and an installable offline-first PWA experience.
+- **Beyond Plain Text Reading**: Built-in Neural TTS podcast player with sleep timer & offline cache, Mermaid architecture diagrams, instant mindmaps, and an installable offline-first PWA experience.
 - **Strictly Read-Only By Design**: DocLens never mutates repository files or spawns arbitrary shell runners from the web UI; use the 1-click "Copy for AI" bridge (whole doc or text selection) to continue editing or analysis in your external AI workflow.
 
 ---
@@ -56,8 +56,8 @@ Traditional knowledge base setups often introduce heavy runtime stacks, multi-co
 - **Listen Later Queue**: Drawer-style playlist queue to save and auto-play articles back-to-back during commutes or bedtime.
 - **Floating Audio Dock**: Background playback bar with playback rate control (0.75x - 2.0x), quick navigation, and mp3 download.
 
-### 3. 🎨 Morandi D2 Diagrams, Mermaid & Mindmaps
-- **D2 Diagram Transpilation**: Converts D2 architectural schemas into elegant Mermaid cards using low-saturation Morandi color palettes and dashed hairline dividers.
+### 3. 🎨 Mermaid Architecture Diagrams & Instant Mindmaps
+- **Mermaid Vector Diagrams**: Renders Mermaid flowcharts, sequence diagrams, and state graphs with fullscreen lightbox zoom/pan and one-click SVG copy.
 - **Instant Mindmaps**: Generate visual hierarchical outline mindmaps for any article with a single click.
 - **Curated Typography**: Built-in one-click switcher for system fonts, Alibaba PuHuiTi, LXGW WenKai, and Source Han Serif.
 

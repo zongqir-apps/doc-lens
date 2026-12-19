@@ -3676,9 +3676,8 @@ body.is-resizing-sidebar .sidebar {
   background-color: var(--bg-surface-hover);
 }
 
-/* Mermaid & D2 现代容器与微工具条 (极简现代高质感) */
-.mermaid-wrapper,
-.d2-wrapper {
+/* Mermaid 现代容器与微工具条 (极简现代高质感) */
+.mermaid-wrapper {
   margin: 28px 0;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-default);
@@ -3689,14 +3688,12 @@ body.is-resizing-sidebar .sidebar {
   overflow: hidden;
 }
 
-.mermaid-wrapper:hover,
-.d2-wrapper:hover {
+.mermaid-wrapper:hover {
   border-color: var(--border-focus, #3b82f6);
   box-shadow: var(--shadow-sm);
 }
 
-.mermaid-toolbar,
-.d2-toolbar {
+.mermaid-toolbar {
   position: absolute;
   top: 10px;
   right: 12px;
@@ -3707,8 +3704,7 @@ body.is-resizing-sidebar .sidebar {
   pointer-events: auto;
 }
 
-.mermaid-viewport,
-.d2-viewport {
+.mermaid-viewport {
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -3719,85 +3715,37 @@ body.is-resizing-sidebar .sidebar {
   cursor: zoom-in;
 }
 
-.mermaid-viewport svg,
-.d2-viewport svg {
+.mermaid-viewport svg {
   margin: 0 auto;
   flex-shrink: 0;
 }
 
 .mermaid-wrapper a,
-.mermaid-wrapper .mermaid-toolbar,
-.d2-wrapper a,
-.d2-wrapper .d2-toolbar {
+.mermaid-wrapper .mermaid-toolbar {
   cursor: default;
 }
 
-.mermaid-wrapper svg,
-.d2-wrapper svg {
+.mermaid-wrapper svg {
   max-width: 100%;
   height: auto;
   font-family: var(--font-sans) !important;
 }
 
-.d2-wrapper svg text {
-  font-family: var(--font-sans) !important;
-  letter-spacing: -0.01em;
-  user-select: none;
-}
-
-.d2-wrapper svg text.text-bold {
-  font-weight: 600 !important;
-}
-
-/* D2 画布透明化：去除硬边缘白色/深色底框，无缝融入 DocLens 阅读卡片 */
-.d2-wrapper svg rect.fill-N7,
-.d2-wrapper svg rect[fill="transparent"] {
-  fill: transparent !important;
-  stroke: none !important;
-}
-
-/* Mermaid & D2 现代扁平化主角卡片 */
+/* Mermaid 现代扁平化主角卡片 */
 .mermaid-wrapper svg .node rect,
 .mermaid-wrapper svg .node polygon,
 .mermaid-wrapper svg .node circle,
-.mermaid-wrapper svg .node path,
-.d2-wrapper svg .shape > rect:not(mask rect),
-.d2-wrapper svg .shape > polygon,
-.d2-wrapper svg .shape > circle {
+.mermaid-wrapper svg .node path {
   rx: 10px !important;
   ry: 10px !important;
   stroke-width: 1.25px !important;
   transition: all 0.2s ease;
 }
 
-/* 扁平化行徽章条目：将容器内的子节点转变为优雅的内容行，而非抢夺主角地位的厚重边框箱 */
-.d2-wrapper svg .shape > rect.fill-B5,
-.d2-wrapper svg .shape > rect.fill-B4 {
-  rx: 6px !important;
-  ry: 6px !important;
-  stroke-width: 1px !important;
-  stroke: var(--border-subtle, rgba(0, 0, 0, 0.08)) !important;
-  fill: var(--bg-surface-hover, rgba(255, 255, 255, 0.9)) !important;
-}
-
-[data-theme="dark"] .d2-wrapper svg .shape > rect.fill-B5,
-[data-theme="dark"] .d2-wrapper svg .shape > rect.fill-B4 {
-  stroke: var(--border-subtle, rgba(255, 255, 255, 0.08)) !important;
-  fill: var(--bg-surface-hover, rgba(255, 255, 255, 0.04)) !important;
-}
-
-.mermaid-wrapper svg .edgePath path.path,
-.d2-wrapper svg .connection {
+.mermaid-wrapper svg .edgePath path.path {
   stroke-width: 1.5px !important;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-/* 连线与标签文本排版 */
-.d2-wrapper svg .text-italic {
-  font-style: normal !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
 }
 
 /* 隐形连线双重兜底隐藏：确保任何情况下连线完全隐形不可见 */
@@ -3863,91 +3811,6 @@ body.is-resizing-sidebar .sidebar {
 
 .mermaid-wrapper:has(.diagram-custom-title) .mermaid-toolbar {
   top: 6px;
-}
-
-/* 转译 D2 现代低饱和高质感色彩体系 (Morandi & Linear Design) */
-.mermaid-wrapper svg .node.d2-red rect,
-.mermaid-wrapper svg .node.d2-red polygon,
-.mermaid-wrapper svg .node.d2-red circle {
-  fill: #fff5f5 !important;
-  stroke: #fca5a5 !important;
-  stroke-width: 1.2px !important;
-}
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-red rect,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-red polygon,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-red circle {
-  fill: rgba(244, 63, 94, 0.08) !important;
-  stroke: rgba(244, 63, 94, 0.35) !important;
-}
-
-.mermaid-wrapper svg .node.d2-blue rect,
-.mermaid-wrapper svg .node.d2-blue polygon,
-.mermaid-wrapper svg .node.d2-blue circle {
-  fill: #f0f9ff !important;
-  stroke: #7dd3fc !important;
-  stroke-width: 1.2px !important;
-}
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-blue rect,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-blue polygon,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-blue circle {
-  fill: rgba(56, 189, 248, 0.08) !important;
-  stroke: rgba(56, 189, 248, 0.35) !important;
-}
-
-.mermaid-wrapper svg .node.d2-green rect,
-.mermaid-wrapper svg .node.d2-green polygon,
-.mermaid-wrapper svg .node.d2-green circle {
-  fill: #f0fdf4 !important;
-  stroke: #86efac !important;
-  stroke-width: 1.2px !important;
-}
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-green rect,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-green polygon,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-green circle {
-  fill: rgba(34, 197, 94, 0.08) !important;
-  stroke: rgba(34, 197, 94, 0.35) !important;
-}
-
-.mermaid-wrapper svg .node.d2-yellow rect,
-.mermaid-wrapper svg .node.d2-yellow polygon,
-.mermaid-wrapper svg .node.d2-yellow circle {
-  fill: #fffbeb !important;
-  stroke: #fde68a !important;
-  stroke-width: 1.2px !important;
-}
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-yellow rect,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-yellow polygon,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-yellow circle {
-  fill: rgba(245, 158, 11, 0.08) !important;
-  stroke: rgba(245, 158, 11, 0.35) !important;
-}
-
-.mermaid-wrapper svg .node.d2-purple rect,
-.mermaid-wrapper svg .node.d2-purple polygon,
-.mermaid-wrapper svg .node.d2-purple circle {
-  fill: #faf5ff !important;
-  stroke: #d8b4fe !important;
-  stroke-width: 1.2px !important;
-}
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-purple rect,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-purple polygon,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-purple circle {
-  fill: rgba(168, 85, 247, 0.08) !important;
-  stroke: rgba(168, 85, 247, 0.35) !important;
-}
-
-.mermaid-wrapper svg .node.d2-gray rect,
-.mermaid-wrapper svg .node.d2-gray polygon,
-.mermaid-wrapper svg .node.d2-gray circle {
-  fill: #f8fafc !important;
-  stroke: #e2e8f0 !important;
-  stroke-width: 1.2px !important;
-}
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-gray rect,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-gray polygon,
-[data-theme="dark"] .mermaid-wrapper svg .node.d2-gray circle {
-  fill: rgba(255, 255, 255, 0.03) !important;
-  stroke: rgba(255, 255, 255, 0.08) !important;
 }
 
 .mermaid-wrapper svg .node foreignObject div {
@@ -9521,7 +9384,6 @@ html, body {
 .brand-title,
 .doc-pagination,
 .mermaid-toolbar,
-.d2-toolbar,
 .pwa-update-toast,
 button,
 .btn {
@@ -9547,8 +9409,7 @@ textarea {
 }
 
 .markdown-body img,
-.markdown-body .mermaid-wrapper svg,
-.markdown-body .d2-wrapper svg {
+.markdown-body .mermaid-wrapper svg {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;

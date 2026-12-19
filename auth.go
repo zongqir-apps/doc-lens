@@ -256,7 +256,6 @@ func (l *GlobalAPILimiter) Allow(key string, rate float64, burst float64) bool {
 var (
 	globalLoginLimiter    = NewGlobalAPILimiter()
 	globalAPILimiter      = NewGlobalAPILimiter()
-	globalD2Limiter       = NewGlobalAPILimiter()
 	globalShareTTSLimiter = NewGlobalAPILimiter()
 )
 
