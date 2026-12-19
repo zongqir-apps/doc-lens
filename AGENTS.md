@@ -30,7 +30,7 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`web/index.html`** | SPA 骨架与 DOM 结构（零内联 `<script>` 与 `on*=`，匹配严格 CSP） |
 | **`web/js/theme-boot.js`** | 同步首屏主题防闪烁脚本 |
 | **`web/js/app.js`** | ES Module 入口：`initApp()`、DOM 绑定、URL `?pwd=` 清理与路由编排 |
-| **`web/js/modules/icons.js` / `state.js` / `utils.js`** | SVG 图标、全局状态容器、纯工具函数（`escapeHtml` 含单引号转义、路径归一化） |
+| **`web/js/modules/icons.js` / `state.js` / `utils.js`** | 统一矢量图标组件 `<dl-icon>` 与单源注册表（Light DOM Custom Element，强制显式宽高防 flex 撑爆）、全局状态容器、纯工具函数（`escapeHtml` 含单引号转义、路径归一化） |
 | **`web/js/modules/sanitize.js`** | 基于 **DOMPurify 3.5** 的严格 HTML 清洗（防 mXSS/DOM Clobbering）、Pandoc 货币安全公式提取、强调修复与 Frontmatter 剥离 |
 | **`web/js/modules/preferences.js`** | 主题/字体（按需懒加载）/字号/i18n、弹窗、侧边栏切换、快捷键与 FAB 悬浮球 |
 | **`web/js/modules/tree.js` / `favorites.js` / `search.js`** | 登录与仓库切换、惰性目录树（大树跳过 sessionStorage）、收藏/最近阅读、全局搜索弹窗 |

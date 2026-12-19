@@ -203,8 +203,15 @@ test('dl-icon registry: all ICON_DEFS render sized SVGs, sanitize inputs, and ze
       if (m[0].includes('id="mindmapSvg"')) continue;
       rawSvgs.push(`${path.relative(repoRoot, file)}: ${m[0].slice(0, 70)}`);
     }
-    for (const m of src.matchAll(/<dl-icon\b[^>]*\bname="([^"]+)"/g)) {
-      if (!resolveIconDef(m[1])) unknownIcons.push(`${path.relative(repoRoot, file)}: ${m[1]}`);
+    for (const m of src.matchAll(/<dl-icon\b([^>]*)>/g)) {
+      const attrs = m[1];
+      const nameM = attrs.match(/\bname="([^"]+)"/);
+      if (nameM && !resolveIconDef(nameM[1])) unknownIcons.push(`${path.relative(repoRoot, file)}: ${nameM[1]}`);
+      const sizeM = attrs.match(/\bsize="([^"]+)"/);
+      if (sizeM) {
+        const num = parseFloat(sizeM[1]);
+        assert.ok(num >= 10 && num <= 64, `${path.relative(repoRoot, file)} has suspect <dl-icon> size="${sizeM[1]}"`);
+      }
     }
     for (const m of src.matchAll(/\bicon\(\s*'([a-zA-Z0-9-]+)'/g)) {
       if (!resolveIconDef(m[1])) unknownIcons.push(`${path.relative(repoRoot, file)}: ${m[1]}`);
