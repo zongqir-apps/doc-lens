@@ -3,6 +3,7 @@ import { getFavorites, isDirectoryFavorite, loadRecentCreated, renderRecentReads
 import { SVG_ICONS } from './icons.js';
 import { loadListenQueue } from './listen-queue.js';
 import { renderDocPagination } from './pagination.js';
+import { scheduleDirectoryPrefetch } from './prefetch.js';
 import { closeMobileSidebar, closeModal, openModal, switchSidebarTab } from './preferences.js';
 import { cacheDirectoryOffline } from './pwa-offline.js';
 import { clearPwaPrivateCache } from './pwa.js';
@@ -577,6 +578,11 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
       // 核心：记录并持久化该目录的展开/折叠状态
       if (state.currentRepo && node.path) {
         setDirExpanded(state.currentRepo.ID, node.path, willOpen);
+      }
+
+      // 展开普通目录时防抖 350ms 后低优增量批拉直属文档（主文档加载中自动让路）
+      if (willOpen && !node.is_repo && !state.isShareMode) {
+        scheduleDirectoryPrefetch(node, routePrefix, { delayMs: 350 });
       }
     });
   } else {

@@ -103,6 +103,7 @@ var knownAPIRouteLabels = map[string]struct{}{
 	"/api/tree":            {},
 	"/api/recent":          {},
 	"/api/content":         {},
+	"/api/content/batch":   {},
 	"/api/search":          {},
 	"/api/audio/voices":    {},
 	"/api/audio/generate":  {},

@@ -272,3 +272,94 @@ test('reader.js revalidates memory docCache with If-None-Match and removes dead 
   assert.ok(readerSrc.includes("cache = 'no-cache'") || readerSrc.includes("cache: 'no-cache'"), 'reader.js SWR revalidation should bypass browser max-age with cache: no-cache');
   assert.ok(readerSrc.includes('preserveScroll'), 'SWR update should preserve scroll position on background refresh');
 });
+
+test('prefetch.js enforces directory budgets, metadata ETag diffing, Save-Data, and P0 abort', async () => {
+  const {
+    buildDirectoryPrefetchPlan,
+    cancelBackgroundPrefetch,
+    findParentDirNode,
+    scheduleDirectoryPrefetch,
+    shouldSkipBackgroundPrefetch
+  } = await import('../../web/js/modules/prefetch.js');
+  const { putMemoryDocCache } = await import('../../web/js/modules/reader.js');
+  const { state } = await import('../../web/js/modules/state.js');
+
+  const now = 1_700_000_000_000;
+  const dirNode = {
+    name: 'chapter',
+    path: 'chapter',
+    is_dir: true,
+    children: [
+      { name: 'nested', path: 'chapter/nested', is_dir: true, children: [] },
+      { name: 'current.md', path: 'chapter/current.md', is_dir: false, size: 1024, mod_time: 100 },
+      { name: 'fresh.md', path: 'chapter/fresh.md', is_dir: false, size: 1024, mod_time: 100 },
+      { name: 'stale.md', path: 'chapter/stale.md', is_dir: false, size: 2048, mod_time: 200 },
+      { name: 'huge.md', path: 'chapter/huge.md', is_dir: false, size: 300 * 1024, mod_time: 100 },
+      { name: 'new.md', path: 'chapter/new.md', is_dir: false, size: 4096, mod_time: 150 }
+    ]
+  };
+
+  const mockEntries = new Map([
+    ['/docs/chapter/fresh.md', { doc: { mod_time: 100, size: 1024 }, meta: { etag: '"e1"', ts: now - 5000 } }],
+    ['/docs/chapter/stale.md', { doc: { mod_time: 100, size: 2048 }, meta: { etag: '"e2"', ts: now - 5000 } }]
+  ]);
+
+  const plan = buildDirectoryPrefetchPlan(dirNode, '/docs', {
+    excludeRoute: '/docs/chapter/current.md',
+    getEntry: (route) => mockEntries.get(route) || null,
+    now
+  });
+
+  // 应排除子目录、当前文档、超大文档、元数据未变且刚校验过的 fresh.md；
+  // stale.md 带 ETag 走增量比对，new.md 直接拉取
+  assert.deepEqual(plan, [
+    { path: '/docs/chapter/stale.md', etag: '"e2"' },
+    { path: '/docs/chapter/new.md' }
+  ]);
+
+  // 父目录查找
+  const rootTree = { name: 'Root', path: '', is_dir: true, children: [dirNode] };
+  assert.equal(findParentDirNode(rootTree, 'chapter/new.md'), dirNode);
+  assert.equal(findParentDirNode(rootTree, 'README.md'), rootTree);
+
+  // Save-Data / 2g 自动关闭预取
+  state.isShareMode = false;
+  assert.equal(shouldSkipBackgroundPrefetch({ navigator: { onLine: true, connection: { saveData: true } } }), true);
+  assert.equal(shouldSkipBackgroundPrefetch({ navigator: { onLine: true, connection: { effectiveType: '2g' } } }), true);
+  assert.equal(shouldSkipBackgroundPrefetch({ navigator: { onLine: true, connection: { saveData: false, effectiveType: '4g' } } }), false);
+
+  // P0 抢占：点击文章触发 cancelBackgroundPrefetch 立即 abort 在途批量请求
+  const origFetch = globalThis.fetch;
+  let aborted = false;
+  try {
+    state.docCache = new Map();
+    state.docAbortController = null;
+    globalThis.fetch = (url, opts = {}) => new Promise((resolve, reject) => {
+      assert.equal(url, '/api/content/batch');
+      if (opts.signal) {
+        opts.signal.addEventListener('abort', () => {
+          aborted = true;
+          const err = new Error('Aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      }
+    });
+    scheduleDirectoryPrefetch(dirNode, '/docs', { delayMs: 0, excludeRoute: '/docs/chapter/current.md' });
+    await new Promise(r => setTimeout(r, 80));
+    cancelBackgroundPrefetch();
+    assert.equal(aborted, true, 'P0 cancelBackgroundPrefetch must immediately abort in-flight batch fetch');
+
+    // 验证内存双限额 LRU 字节驱逐（写入超 12MB 时自动淘汰最旧文档）
+    state.docCache = new Map();
+    const bigText = 'x'.repeat(2 * 1024 * 1024); // UTF-16 ~4MB per doc
+    putMemoryDocCache('/docs/a.md', { content: bigText, size: bigText.length }, '"a"');
+    putMemoryDocCache('/docs/b.md', { content: bigText, size: bigText.length }, '"b"');
+    putMemoryDocCache('/docs/c.md', { content: bigText, size: bigText.length }, '"c"');
+    putMemoryDocCache('/docs/d.md', { content: bigText, size: bigText.length }, '"d"');
+    assert.equal(state.docCache.has('/docs/a.md'), false, 'oldest doc must be evicted when exceeding 12MB byte cap');
+    assert.equal(state.docCache.has('/docs/d.md'), true, 'newest doc must stay cached');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

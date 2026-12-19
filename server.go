@@ -324,6 +324,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/tree", a.requireAuth(a.handleTree))
 	mux.HandleFunc("/api/recent", a.requireAuth(a.handleRecent))
 	mux.HandleFunc("/api/content", a.requireAuth(a.handleContent))
+	mux.HandleFunc("/api/content/batch", a.requireAuth(a.handleContentBatch))
 	mux.HandleFunc("/api/search", a.requireAuth(a.handleSearch))
 
 	// 3. 语音朗读 TTS API (需要认证)

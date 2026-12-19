@@ -34,7 +34,7 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`web/js/modules/sanitize.js`** | 基于 **DOMPurify 3.5** 的严格 HTML 清洗（防 mXSS/DOM Clobbering）、Pandoc 货币安全公式提取、强调修复与 Frontmatter 剥离 |
 | **`web/js/modules/preferences.js`** | 主题/字体（按需懒加载）/字号/i18n、弹窗、侧边栏切换、快捷键与 FAB 悬浮球 |
 | **`web/js/modules/tree.js` / `favorites.js` / `search.js`** | 登录与仓库切换、惰性目录树（大树跳过 sessionStorage）、收藏/最近阅读、全局搜索弹窗 |
-| **`web/js/modules/reader.js` / `pagination.js` / `dashboard.js` / `markdown.js`** | 文档读取与 30 篇上限内存缓存、安全沙箱预览、WeakMap 扁平翻页、首页全景仪表盘、Markdown（`markdown-it-github-alerts` + `markdown-it-task-lists`）/KaTeX/Prism 渲染 |
+| **`web/js/modules/reader.js` / `prefetch.js` / `pagination.js` / `dashboard.js` / `markdown.js`** | 文档读取与 120 篇 / 12MB 双限额内存 LRU 缓存、主文档 P0 抢占 + 闲时同目录元数据增量批拉（`/api/content/batch`）、安全沙箱预览、WeakMap 扁平翻页、首页全景仪表盘、Markdown（`markdown-it-github-alerts` + `markdown-it-task-lists`）/KaTeX/Prism 渲染 |
 | **`web/js/modules/mermaid.js` / `mermaid-engine.js` / `mermaid-lightbox.js`** | Mermaid 懒渲染调度、无 DOM 纯算法引擎（语法自愈/拓扑分析/智能选向/软折行）、基于 **@panzoom/panzoom** 的全屏架构图与图片缩放视窗 |
 | **`web/js/modules/mindmap.js` / `toc.js` / `floating-ui.js`** | Markmap 思维导图钻取、基于 **@floating-ui/dom** 的锚点浮层定位、Pointer Events 统一可拖拽左右侧栏与桌面/移动 TOC 大纲导轨 |
 | **`web/js/modules/audio.js` / `listen-queue.js`** | 底层语音播放条/TTS 合成/MediaSession；稍后听队列 CRUD、当前文档听书卡片、全屏播客卡片与睡前定时关闭 |

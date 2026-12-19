@@ -5,6 +5,7 @@ import { renderListenCurrentDocCard } from './listen-queue.js';
 import { enhanceCodeBlocksAsync, getLanguageInfo, renderMarkdownDoc } from './markdown.js';
 import { openDocMindmap } from './mindmap.js';
 import { renderDocPagination } from './pagination.js';
+import { cancelBackgroundPrefetch, scheduleSiblingDirectoryPrefetch } from './prefetch.js';
 import { openMobileSidebar } from './preferences.js';
 import { showPwaToast, updatePwaBackBtnVisibility } from './pwa.js';
 import { openShareModal } from './share-admin.js';
@@ -14,7 +15,17 @@ import { copyTextToClipboard, escapeHtml, safeDecodeURIComponent } from './utils
 
 const DOC_STORAGE_PREFIX = 'doc_lens_doc_v2_';
 const DOC_REVALIDATE_MS = 20 * 1000;
+const MAX_MEMORY_DOC_CACHE = 120;
+const MAX_MEMORY_DOC_BYTES = 12 * 1024 * 1024;
 const docCacheMeta = new Map();
+let memoryDocCacheBytes = 0;
+
+function estimateDocBytes(doc) {
+  if (!doc || typeof doc !== 'object') return 0;
+  const contentLen = typeof doc.content === 'string' ? doc.content.length * 2 : 0;
+  const sizeHint = Number(doc.size || 0);
+  return Math.max(contentLen, sizeHint, 256);
+}
 
 function getStoredDoc(path) {
   try {
@@ -51,7 +62,11 @@ function saveStoredDoc(path, doc, etag = '') {
 }
 
 function invalidateDocCache(path) {
-  if (state.docCache) state.docCache.delete(path);
+  if (state.docCache && state.docCache.has(path)) {
+    const prevMeta = docCacheMeta.get(path);
+    memoryDocCacheBytes = Math.max(0, memoryDocCacheBytes - (prevMeta?.bytes || 0));
+    state.docCache.delete(path);
+  }
   docCacheMeta.delete(path);
   if (state.inFlightDocs) state.inFlightDocs.delete(path);
   try {
@@ -103,21 +118,60 @@ function fetchDocument(fullRoute, options = {}) {
   return p;
 }
 
-const MAX_MEMORY_DOC_CACHE = 30;
 function putDocCache(route, doc, etag = '', checkedAt = Date.now()) {
   if (!state.docCache) state.docCache = new Map();
-  if (state.docCache.has(route)) state.docCache.delete(route);
-  state.docCache.set(route, doc);
+  if (state.docCache.size === 0) {
+    memoryDocCacheBytes = 0;
+  }
   const prevMeta = docCacheMeta.get(route);
+  if (state.docCache.has(route)) {
+    memoryDocCacheBytes = Math.max(0, memoryDocCacheBytes - (prevMeta?.bytes || 0));
+    state.docCache.delete(route);
+  }
+  const docBytes = estimateDocBytes(doc);
+  state.docCache.set(route, doc);
+  memoryDocCacheBytes += docBytes;
   docCacheMeta.set(route, {
     ts: checkedAt,
-    etag: etag || prevMeta?.etag || ''
+    etag: etag || prevMeta?.etag || '',
+    bytes: docBytes
   });
-  while (state.docCache.size > MAX_MEMORY_DOC_CACHE) {
+  while (
+    state.docCache.size > MAX_MEMORY_DOC_CACHE ||
+    (memoryDocCacheBytes > MAX_MEMORY_DOC_BYTES && state.docCache.size > 1)
+  ) {
     const oldestKey = state.docCache.keys().next().value;
+    const oldMeta = docCacheMeta.get(oldestKey);
+    memoryDocCacheBytes = Math.max(0, memoryDocCacheBytes - (oldMeta?.bytes || 0));
     state.docCache.delete(oldestKey);
     docCacheMeta.delete(oldestKey);
   }
+}
+
+export function getMemoryDocEntry(route) {
+  if (!route || !state.docCache || !state.docCache.has(route)) return null;
+  return {
+    doc: state.docCache.get(route),
+    meta: docCacheMeta.get(route) || null
+  };
+}
+
+export function putMemoryDocCache(route, doc, etag = '', checkedAt = Date.now()) {
+  putDocCache(route, doc, etag, checkedAt);
+}
+
+export function touchMemoryDocCheckedAt(route, etag = '', checkedAt = Date.now()) {
+  if (!route || !state.docCache || !state.docCache.has(route)) return;
+  const prevMeta = docCacheMeta.get(route) || { bytes: estimateDocBytes(state.docCache.get(route)) };
+  docCacheMeta.set(route, {
+    ts: checkedAt,
+    etag: etag || prevMeta.etag || '',
+    bytes: prevMeta.bytes || 0
+  });
+}
+
+export function isPrimaryDocLoading() {
+  return !!state.docAbortController;
 }
 
 export function prefetchDocument(fullRoute) {
@@ -218,6 +272,8 @@ export function resetDocScroll() {
 }
 
 export async function routeTo(urlPath, pushState = true) {
+  // P0 绝对优先：切换文档瞬间立刻中止一切后台低优目录预缓，绝不抢占当前文章带宽
+  cancelBackgroundPrefetch();
   const decodedPath = safeDecodeURIComponent(urlPath).replace(/\/+$/, '') || '/';
   if (pushState) {
     history.pushState(null, '', decodedPath);
@@ -277,6 +333,9 @@ export async function routeTo(urlPath, pushState = true) {
       if (el.contentArea) el.contentArea.scrollTop = prevScrollTop;
     } else {
       resetDocScroll();
+    }
+    if (!state.isShareMode) {
+      scheduleSiblingDirectoryPrefetch(doc, targetRepo);
     }
   };
 

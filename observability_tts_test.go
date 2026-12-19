@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -355,6 +356,109 @@ func TestHandlersRepo_FullLifecycle(t *testing.T) {
 	wForbid := doGet("/raw/docs/guide/code.go", nil)
 	if wForbid.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for non-raw-allowed .go file, got %d", wForbid.Code)
+	}
+}
+
+func TestHandlersRepo_ContentBatchETagAndBudgets(t *testing.T) {
+	app, repoDir, _, pass := newTestAppBundle(t)
+	// 写入一篇超 256KB 大文档与多篇中等文档测试单篇和总包预算
+	_ = os.WriteFile(filepath.Join(repoDir, "guide", "huge.md"), bytes.Repeat([]byte("H"), 300*1024), 0644)
+	for i := 0; i < 8; i++ {
+		_ = os.WriteFile(filepath.Join(repoDir, "guide", fmt.Sprintf("chunk_%02d.md", i)), bytes.Repeat([]byte("C"), 220*1024), 0644)
+	}
+
+	h := app.routes()
+	cookie := loginAndGetCookie(t, h, pass)
+
+	doBatch := func(body string, authed bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/content/batch", strings.NewReader(body))
+		req.RemoteAddr = "127.0.0.1:42009"
+		req.Header.Set("Content-Type", "application/json")
+		if authed {
+			req.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+
+	// 1. 鉴权与方法守卫
+	if w := doBatch(`{"items":[]}`, false); w.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated batch, got %d", w.Code)
+	}
+	reqGet := httptest.NewRequest(http.MethodGet, "/api/content/batch", nil)
+	reqGet.RemoteAddr = "127.0.0.1:42009"
+	reqGet.AddCookie(cookie)
+	wGet := httptest.NewRecorder()
+	h.ServeHTTP(wGet, reqGet)
+	if wGet.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for GET /api/content/batch, got %d", wGet.Code)
+	}
+
+	// 2. 首次批拉：正常返回 2 篇 + 跳过超大文件 + 拦截越权路径 + 自动去重
+	w1 := doBatch(`{"items":[
+		{"path":"/docs/README.md"},
+		{"path":"/docs/README.md"},
+		{"path":"/docs/guide/intro.md"},
+		{"path":"/docs/guide/huge.md"},
+		{"path":"/docs/../../etc/passwd"}
+	]}`, true)
+	if w1.Code != http.StatusOK {
+		t.Fatalf("batch request failed: %d %s", w1.Code, w1.Body.String())
+	}
+	var resp1 struct {
+		Items []contentBatchResponseItem `json:"items"`
+	}
+	if err := json.Unmarshal(w1.Body.Bytes(), &resp1); err != nil {
+		t.Fatalf("invalid batch response json: %v", err)
+	}
+	if len(resp1.Items) != 4 {
+		t.Fatalf("expected 4 deduplicated batch items, got %d: %+v", len(resp1.Items), resp1.Items)
+	}
+	if resp1.Items[0].Doc == nil || resp1.Items[0].ETag == "" {
+		t.Fatalf("expected README doc and ETag, got %+v", resp1.Items[0])
+	}
+	if resp1.Items[2].Skipped != "too_large" || resp1.Items[2].Doc != nil {
+		t.Fatalf("expected huge.md skipped as too_large, got %+v", resp1.Items[2])
+	}
+	if resp1.Items[3].Skipped != "not_found" || resp1.Items[3].Doc != nil {
+		t.Fatalf("expected traversal path skipped, got %+v", resp1.Items[3])
+	}
+
+	// 3. 元数据增量校验：携带匹配 ETag 时返回 not_modified:true 且零正文回传
+	w2 := doBatch(fmt.Sprintf(`{"repo":"docs","items":[{"path":"/docs/README.md","etag":%q},{"path":"/docs/guide/intro.md","etag":"stale-etag"}]}`, resp1.Items[0].ETag), true)
+	if w2.Code != http.StatusOK {
+		t.Fatalf("incremental batch failed: %d %s", w2.Code, w2.Body.String())
+	}
+	var resp2 struct {
+		Items []contentBatchResponseItem `json:"items"`
+	}
+	_ = json.Unmarshal(w2.Body.Bytes(), &resp2)
+	if len(resp2.Items) != 2 || !resp2.Items[0].NotModified || resp2.Items[0].Doc != nil {
+		t.Fatalf("expected README not_modified with nil doc, got %+v", resp2.Items[0])
+	}
+	if resp2.Items[1].NotModified || resp2.Items[1].Doc == nil {
+		t.Fatalf("expected intro.md with stale etag to return full doc, got %+v", resp2.Items[1])
+	}
+
+	// 4. 总响应字节硬上限（8 * 220KB = 1.76MB > 1.5MB）必须将尾部超限项标为 budget_exceeded
+	var chunkReq []string
+	for i := 0; i < 8; i++ {
+		chunkReq = append(chunkReq, fmt.Sprintf(`{"path":"/docs/guide/chunk_%02d.md"}`, i))
+	}
+	w3 := doBatch(`{"items":[`+strings.Join(chunkReq, ",")+`]}`, true)
+	var resp3 struct {
+		Items []contentBatchResponseItem `json:"items"`
+	}
+	_ = json.Unmarshal(w3.Body.Bytes(), &resp3)
+	budgetSkipped := 0
+	for _, it := range resp3.Items {
+		if it.Skipped == "budget_exceeded" {
+			budgetSkipped++
+		}
+	}
+	if budgetSkipped == 0 {
+		t.Fatalf("expected total 1.5MB budget to cap 8x220KB batch, got 0 budget_exceeded items")
 	}
 }
 
