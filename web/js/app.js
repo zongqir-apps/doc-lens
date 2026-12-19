@@ -3197,18 +3197,9 @@
 
     const fav = isFavorite(doc.path);
     const isMarkdown = doc.type === 'markdown';
-    const isAudioPlayingCurrent = audioState.isPlaying && audioState.currentDoc && audioState.currentDoc.path === doc.path;
     const t = window.t || ((k) => k);
     el.articleActions.innerHTML = `
       ${isMarkdown ? `
-      <button class="btn btn-audio ${isAudioPlayingCurrent ? 'is-playing' : ''}" id="docAudioBtn" title="${t('article.listenDocTitle')}">
-        ${SVG_ICONS.headphones}
-        <span class="btn-text-full">${t('article.listenDoc')}</span>
-        <span class="btn-text-short">${t('article.listenDocShort')}</span>
-      </button>
-      <button class="btn" id="addListenQueueBtn" title="${t('article.addListenQueueTitle')}">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12V9a8 8 0 0 1 16 0v3"></path><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v-7zM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2v-7z"></path><line x1="12" y1="12" x2="12" y2="20"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg><span class="btn-text-full">${t('article.addListenQueue')}</span><span class="btn-text-short">${t('article.addListenQueueShort')}</span>
-      </button>
       <button class="btn btn-mindmap" id="docMindmapBtn" title="${t('article.mindmapTitle')}">
         ${SVG_ICONS.mindmap}
         <span class="btn-text-full">${t('article.mindmap')}</span>
@@ -3238,14 +3229,6 @@
     `;
 
     if (isMarkdown) {
-      const audioBtn = document.getElementById('docAudioBtn');
-      if (audioBtn) {
-        audioBtn.addEventListener('click', () => {
-          toggleDocAudio(doc);
-        });
-      }
-      const addListenBtn = document.getElementById('addListenQueueBtn');
-      if (addListenBtn) addListenBtn.addEventListener('click', () => addToListenQueue(doc));
       const mindmapBtn = document.getElementById('docMindmapBtn');
       if (mindmapBtn) {
         mindmapBtn.addEventListener('click', () => {
@@ -3253,6 +3236,7 @@
         });
       }
     }
+    renderListenCurrentDocCard();
 
     if (el.mobileMindmapBtn) {
       el.mobileMindmapBtn.style.display = isMarkdown ? 'inline-flex' : 'none';
@@ -3746,8 +3730,10 @@
   }
 
   function renderWelcomeDashboard() {
+    state.currentDoc = null;
     if (el.articleHeader) el.articleHeader.style.display = 'none';
     if (el.docPagination) el.docPagination.style.display = 'none';
+    renderListenCurrentDocCard();
     if (!state.repos || state.repos.length === 0) return;
 
     const currentRepo = state.currentRepo || state.repos[0];
@@ -7625,6 +7611,8 @@
     el.audioNextBtn = document.getElementById('audioNextBtn');
     el.listenQueueBtn = document.getElementById('listenQueueBtn');
     el.listenQueueDrawer = document.getElementById('listenQueueDrawer');
+    el.listenCurrentDocCard = document.getElementById('listenCurrentDocCard');
+    el.listenQueueSectionLabel = document.getElementById('listenQueueSectionLabel');
     el.listenQueueList = document.getElementById('listenQueueList');
     el.listenQueueClearBtn = document.getElementById('listenQueueClearBtn');
     el.listenQueueCacheBtn = document.getElementById('listenQueueCacheBtn');
@@ -7632,13 +7620,18 @@
 
     if (!audioState.audio) return;
 
-    if (el.listenQueueBtn) el.listenQueueBtn.addEventListener('click', toggleListenQueue);
+    if (el.listenQueueBtn) el.listenQueueBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleListenQueue();
+    });
     if (el.listenQueueClearBtn) el.listenQueueClearBtn.addEventListener('click', clearListenQueue);
     if (el.listenQueueCacheBtn) el.listenQueueCacheBtn.addEventListener('click', cacheListenQueueOffline);
     window.addEventListener('resize', positionListenQueue);
     document.addEventListener('click', (event) => {
       if (!el.listenQueueDrawer || el.listenQueueDrawer.style.display === 'none') return;
-      if (el.listenQueueDrawer.contains(event.target) || (el.listenQueueBtn && el.listenQueueBtn.contains(event.target))) return;
+      const tEl = event.target;
+      if (el.listenQueueDrawer.contains(tEl)) return;
+      if (tEl && tEl.closest && tEl.closest('#listenQueueBtn, #sharedAudioBtn, #sheetQueueBtn, .mobile-tab-item[data-mob-tab="listen"]')) return;
       closeListenQueue();
     });
     if (el.audioPrevBtn) el.audioPrevBtn.addEventListener('click', () => playAdjacentQueueItem(-1));
@@ -7738,8 +7731,10 @@
         el.audioStatusPill.textContent = window.t ? window.t('audio.statusPlaying') : '播放中';
         el.audioStatusPill.className = 'audio-status-pill playing';
       }
-      const audioBtn = document.getElementById('docAudioBtn');
-      if (audioBtn) audioBtn.classList.add('is-playing');
+      if (el.listenQueueBtn) el.listenQueueBtn.classList.add('is-playing');
+      const sharedBtn = document.getElementById('sharedAudioBtn');
+      if (sharedBtn) sharedBtn.classList.add('is-playing');
+      renderListenCurrentDocCard();
     });
 
     audioState.audio.addEventListener('pause', () => {
@@ -7750,8 +7745,10 @@
         el.audioStatusPill.textContent = window.t ? window.t('audio.statusPaused') : '已暂停';
         el.audioStatusPill.className = 'audio-status-pill';
       }
-      const audioBtn = document.getElementById('docAudioBtn');
-      if (audioBtn) audioBtn.classList.remove('is-playing');
+      if (el.listenQueueBtn) el.listenQueueBtn.classList.remove('is-playing');
+      const sharedBtn = document.getElementById('sharedAudioBtn');
+      if (sharedBtn) sharedBtn.classList.remove('is-playing');
+      renderListenCurrentDocCard();
       if (audioState.queueItem && !audioState.audio.ended) saveListenProgress(audioState.queueItem.id, audioState.audio.currentTime, 'paused');
     });
 
@@ -7764,8 +7761,10 @@
         el.audioStatusPill.textContent = window.t ? window.t('audio.statusEnded') : '已播完';
         el.audioStatusPill.className = 'audio-status-pill';
       }
-      const audioBtn = document.getElementById('docAudioBtn');
-      if (audioBtn) audioBtn.classList.remove('is-playing');
+      if (el.listenQueueBtn) el.listenQueueBtn.classList.remove('is-playing');
+      const sharedBtn = document.getElementById('sharedAudioBtn');
+      if (sharedBtn) sharedBtn.classList.remove('is-playing');
+      renderListenCurrentDocCard();
       if (audioSleepState.mode === 'after-track') {
         clearAudioSleepTimer();
         showPwaToast(window.t ? window.t('audio.sleepTrackEnded') : '🌙 本篇已播完，睡前定时关闭已生效');
@@ -7784,6 +7783,8 @@
         el.audioStatusPill.textContent = window.t ? window.t('audio.statusLoadError') : '加载失败';
         el.audioStatusPill.className = 'audio-status-pill';
       }
+      if (el.listenQueueBtn) el.listenQueueBtn.classList.remove('is-playing');
+      renderListenCurrentDocCard();
     });
 
     // 关闭音频播放器
@@ -7796,8 +7797,10 @@
           el.docAudioBar.style.display = 'none';
         }
         positionListenQueue();
-        const audioBtn = document.getElementById('docAudioBtn');
-        if (audioBtn) audioBtn.classList.remove('is-playing');
+        if (el.listenQueueBtn) el.listenQueueBtn.classList.remove('is-playing');
+        const sharedBtn = document.getElementById('sharedAudioBtn');
+        if (sharedBtn) sharedBtn.classList.remove('is-playing');
+        renderListenCurrentDocCard();
       });
     }
   }
@@ -8064,17 +8067,13 @@
     const relPath = (doc.rel_path || doc.path || '').replace(/^\/+/, '');
     const title = relPath.split('/').pop().replace(/\.md$/i, '');
     const res = await fetch('/api/listen-queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ RepoID: repoId, Path: relPath, Title: title }) });
-    if (!res.ok) { alert(window.t ? window.t('audio.queueAddFail') : '加入稍后听失败'); return; }
-    const data = await res.json();
+    if (!res.ok) { alert(window.t ? window.t('audio.queueAddFail') : '加入稍后听失败'); return false; }
     await loadListenQueue();
-    const btn = document.getElementById('addListenQueueBtn');
-    if (btn) btn.querySelector('.btn-text-full').textContent = data.added
-      ? (window.t ? window.t('audio.queueAdded') : '已加入')
-      : (window.t ? window.t('audio.queueAlreadyIn') : '已在队列');
+    return true;
   }
 
   function addSharedToListenQueue(docData) {
-    if (!state.shareId) return;
+    if (!state.shareId) return false;
     const subpath = docData.is_folder ? (docData.subpath || '') : '';
     const id = `${state.shareId}:${subpath}`;
     const existing = audioState.queue.items.find(item => item.id === id);
@@ -8085,11 +8084,18 @@
         position: 0, status: 'pending'
       });
       saveGuestListenQueue();
+      updateListenQueueUI();
     }
-    const btn = document.getElementById('addSharedListenQueueBtn');
-    if (btn) btn.querySelector('.btn-text-full').textContent = existing
-      ? (window.t ? window.t('audio.queueAlreadyIn') : '已在队列')
-      : (window.t ? window.t('audio.queueAdded') : '已加入');
+    return !existing;
+  }
+
+  function openListenQueue() {
+    if (!el.listenQueueDrawer) return;
+    renderListenCurrentDocCard();
+    el.listenQueueDrawer.style.display = 'flex';
+    if (el.listenQueueBtn) el.listenQueueBtn.setAttribute('aria-expanded', 'true');
+    positionListenQueue();
+    loadListenQueue().catch(() => {});
   }
 
   async function toggleListenQueue() {
@@ -8097,17 +8103,98 @@
       closeListenQueue();
       return;
     }
-    await loadListenQueue();
-    if (el.listenQueueDrawer) {
-      el.listenQueueDrawer.style.display = 'flex';
-      if (el.listenQueueBtn) el.listenQueueBtn.setAttribute('aria-expanded', 'true');
-      positionListenQueue();
-    }
+    openListenQueue();
   }
 
   function closeListenQueue() {
     if (el.listenQueueDrawer) el.listenQueueDrawer.style.display = 'none';
     if (el.listenQueueBtn) el.listenQueueBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function renderListenCurrentDocCard() {
+    if (!el.listenCurrentDocCard) return;
+    const t = window.t || ((k) => k);
+    let docInfo = null;
+
+    if (state.isShareMode && state.currentShareDoc) {
+      const sDoc = state.currentShareDoc;
+      const isMd = (sDoc.doc_type || sDoc.type) === 'markdown';
+      if (isMd && state.shareId) {
+        const subpath = sDoc.is_folder ? (sDoc.subpath || '') : '';
+        const id = `${state.shareId}:${subpath}`;
+        const title = sDoc.doc_title ? cleanDocTitle(sDoc.doc_title) : (sDoc.title || t('audio.sharedDocTitle'));
+        const expectedUrl = new URL(buildSharedAudioUrl(state.shareId, subpath), window.location.href).href;
+        const isCurrentPlaying = !!(audioState.isPlaying && audioState.audio && audioState.audio.src === expectedUrl);
+        const isInQueue = audioState.queue.items.some(item => item.id === id);
+        docInfo = {
+          title,
+          isCurrentPlaying,
+          isInQueue,
+          onPlay: () => {
+            playSharedAudio(sDoc);
+            if (!isCurrentPlaying) closeListenQueue();
+          },
+          onQueue: () => {
+            addSharedToListenQueue(sDoc);
+          }
+        };
+      }
+    } else if (!state.isShareMode && state.currentDoc && state.currentDoc.type === 'markdown' && el.articleHeader && el.articleHeader.style.display !== 'none') {
+      const doc = state.currentDoc;
+      const repoId = doc.repo_id || (state.currentRepo ? state.currentRepo.ID : '');
+      const relPath = (doc.rel_path || doc.path || '').replace(/^\/+/, '');
+      const title = cleanDocTitle(relPath.split('/').pop() || t('audio.defaultTrackTitle'));
+      const curPlayingRepo = audioState.currentDoc ? (audioState.currentDoc.repo_id || '') : '';
+      const curPlayingPath = audioState.currentDoc ? (audioState.currentDoc.rel_path || audioState.currentDoc.path || '').replace(/^\/+/, '') : '';
+      const isCurrentPlaying = !!(audioState.isPlaying && curPlayingRepo === repoId && curPlayingPath === relPath);
+      const isInQueue = audioState.queue.items.some(item => item.repo_id === repoId && item.path === relPath);
+      docInfo = {
+        title,
+        isCurrentPlaying,
+        isInQueue,
+        onPlay: () => {
+          toggleDocAudio(doc);
+          if (!isCurrentPlaying) closeListenQueue();
+        },
+        onQueue: async () => {
+          await addToListenQueue(doc);
+        }
+      };
+    }
+
+    if (!docInfo) {
+      el.listenCurrentDocCard.style.display = 'none';
+      el.listenCurrentDocCard.innerHTML = '';
+      if (el.listenQueueSectionLabel) el.listenQueueSectionLabel.style.display = 'none';
+      return;
+    }
+
+    const statusPill = docInfo.isCurrentPlaying
+      ? `<span class="listen-current-doc-pill is-playing">${escapeHtml(t('audio.statusPlaying'))}</span>`
+      : (docInfo.isInQueue ? `<span class="listen-current-doc-pill">${escapeHtml(t('audio.queueAlreadyIn'))}</span>` : '');
+
+    el.listenCurrentDocCard.style.display = 'block';
+    el.listenCurrentDocCard.innerHTML = `
+      <div class="listen-current-doc-meta">
+        <span>${escapeHtml(t('audio.currentDocLabel'))}</span>
+        ${statusPill}
+      </div>
+      <div class="listen-current-doc-title" title="${escapeHtml(docInfo.title)}">${escapeHtml(docInfo.title)}</div>
+      <div class="listen-current-doc-actions">
+        <button type="button" class="btn btn-sm btn-primary" id="listenNowCurrentBtn">${escapeHtml(docInfo.isCurrentPlaying ? t('audio.pauseCurrentBtn') : t('audio.playCurrentBtn'))}</button>
+        <button type="button" class="btn btn-sm ${docInfo.isInQueue ? 'is-queued' : ''}" id="queueCurrentBtn" ${docInfo.isInQueue ? 'disabled' : ''}>${escapeHtml(docInfo.isInQueue ? t('audio.alreadyInQueueBtn') : t('audio.addToQueueBtn'))}</button>
+      </div>
+    `;
+
+    if (el.listenQueueSectionLabel) {
+      el.listenQueueSectionLabel.style.display = 'block';
+      el.listenQueueSectionLabel.textContent = t('audio.queueListLabel');
+    }
+
+    const playBtn = document.getElementById('listenNowCurrentBtn');
+    if (playBtn) playBtn.addEventListener('click', docInfo.onPlay);
+    const queueBtn = document.getElementById('queueCurrentBtn');
+    if (queueBtn && !docInfo.isInQueue) queueBtn.addEventListener('click', docInfo.onQueue);
   }
 
   async function clearListenQueue() {
@@ -8164,6 +8251,7 @@
   const offlineCachedAudioUrls = new Set();
 
   function renderListenQueue() {
+    renderListenCurrentDocCard();
     if (!el.listenQueueList) return;
     if (el.listenQueueCacheBtn) {
       el.listenQueueCacheBtn.style.display = (!state.isShareMode && audioState.queue.items.length > 0 && 'serviceWorker' in navigator) ? '' : 'none';
@@ -9759,8 +9847,7 @@
     if (el.articleActions) {
       el.articleActions.innerHTML = `
         ${isMarkdown ? `
-        <button class="btn btn-audio" id="sharedAudioBtn" title="${t('article.listenDocTitle')}">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">${t('article.listenDoc')}</span></button>
-        <button class="btn" id="addSharedListenQueueBtn" title="${t('article.addListenQueueTitle')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12V9a8 8 0 0 1 16 0v3"></path><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h-2v-7zM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2v-7z"></path><line x1="12" y1="12" x2="12" y2="20"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg><span class="btn-text-full">${t('article.addListenQueue')}</span></button>
+        <button class="btn btn-audio ${audioState.isPlaying ? 'is-playing' : ''}" id="sharedAudioBtn" title="${t('article.listenDocTitle')}">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">${t('article.listenDoc')}</span></button>
         <button class="btn btn-mindmap" id="docMindmapBtn" title="${t('article.mindmapTitle')}">
           ${SVG_ICONS.mindmap}
           <span class="btn-text-full">${t('article.mindmap')}</span>
@@ -9774,8 +9861,10 @@
       `;
 
       if (isMarkdown) {
-        document.getElementById('sharedAudioBtn')?.addEventListener('click', () => playSharedAudio(docData));
-        document.getElementById('addSharedListenQueueBtn')?.addEventListener('click', () => addSharedToListenQueue(docData));
+        document.getElementById('sharedAudioBtn')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openListenQueue();
+        });
         const mindmapBtn = document.getElementById('docMindmapBtn');
         if (mindmapBtn) {
           mindmapBtn.addEventListener('click', () => {
@@ -9787,6 +9876,7 @@
           });
         }
       }
+      renderListenCurrentDocCard();
 
       const copyBtn = document.getElementById('copyShareLinkBtn');
       if (copyBtn) {
@@ -9939,8 +10029,7 @@
     if (el.articleActions) {
       el.articleActions.innerHTML = `
         ${isMarkdown ? `
-        <button class="btn btn-audio" id="sharedAudioBtn" title="${t('article.listenDocTitle')}">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">${t('article.listenDoc')}</span></button>
-        <button class="btn" id="addSharedListenQueueBtn" title="${t('article.addListenQueueTitle')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12V9a8 8 0 0 1 16 0v3"></path><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h-2v-7zM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2v-7z"></path><line x1="12" y1="12" x2="12" y2="20"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg><span class="btn-text-full">${t('article.addListenQueue')}</span></button>
+        <button class="btn btn-audio ${audioState.isPlaying ? 'is-playing' : ''}" id="sharedAudioBtn" title="${t('article.listenDocTitle')}">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">${t('article.listenDoc')}</span></button>
         <button class="btn btn-mindmap" id="docMindmapBtn" title="${t('article.mindmapTitle')}">
           ${SVG_ICONS.mindmap}
           <span class="btn-text-full">${t('article.mindmap')}</span>
@@ -9954,8 +10043,10 @@
       `;
 
       if (isMarkdown) {
-        document.getElementById('sharedAudioBtn')?.addEventListener('click', () => playSharedAudio(docData));
-        document.getElementById('addSharedListenQueueBtn')?.addEventListener('click', () => addSharedToListenQueue(docData));
+        document.getElementById('sharedAudioBtn')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openListenQueue();
+        });
         const mindmapBtn = document.getElementById('docMindmapBtn');
         if (mindmapBtn) {
           mindmapBtn.addEventListener('click', () => {
@@ -9967,6 +10058,7 @@
           });
         }
       }
+      renderListenCurrentDocCard();
 
       const copyBtn = document.getElementById('copyShareLinkBtn');
       if (copyBtn) {
@@ -10905,9 +10997,10 @@
 
     const sheetQueue = document.getElementById('sheetQueueBtn');
     if (sheetQueue) {
-      sheetQueue.addEventListener('click', () => {
+      sheetQueue.addEventListener('click', (e) => {
+        e.stopPropagation();
         closeAllModals();
-        toggleListenQueue();
+        openListenQueue();
       });
     }
 

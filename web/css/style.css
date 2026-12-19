@@ -6374,15 +6374,24 @@ body.is-resizing-toc .toc-sidebar {
 
 .listen-count-badge { min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#f59e0b;color:#111827;font-size:10px;font-weight:800;align-items:center;justify-content:center; }
 .btn-listen-queue > svg { display:block;flex:0 0 auto; }
-#addListenQueueBtn > svg { display:block;flex:0 0 auto; }
+.btn-listen-queue.is-playing { color:#10b981 !important;background:rgba(16,185,129,0.10) !important; }
 .listen-queue-drawer { position:fixed;z-index:1000;right:18px;top:72px;bottom:96px;width:min(390px,calc(100vw - 24px));flex-direction:column;background:var(--bg-surface-elevated);border:1px solid var(--border-default);border-radius:16px;box-shadow:0 22px 60px rgba(0,0,0,.28);overflow:hidden; }
-.listen-queue-header { display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--border-default); }
-.listen-queue-header strong { display:block;font-size:16px; }
-.listen-queue-header small { display:block;margin-top:3px;color:var(--text-muted);font-size:11px; }
+.listen-queue-header { display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border-default);flex-shrink:0; }
+.listen-queue-header strong { display:block;font-size:15px; }
+.listen-queue-header small { display:block;margin-top:2px;color:var(--text-muted);font-size:11px; }
 .listen-queue-clear-btn { border:0;background:transparent;color:var(--text-muted);font-size:12px;cursor:pointer;padding:6px 8px;border-radius:7px; }
 .listen-queue-clear-btn:hover { color:var(--danger-color,#ef4444);background:rgba(239,68,68,.1); }
-.listen-queue-list { overflow:auto;padding:8px; }
-.listen-queue-empty { padding:36px 20px;text-align:center;color:var(--text-muted);line-height:1.7; }
+.listen-current-doc-card { margin:12px 12px 6px;padding:12px 13px;border-radius:12px;background:var(--bg-subtle);border:1px solid var(--border-default);flex-shrink:0; }
+.listen-current-doc-meta { display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:11px;color:var(--text-muted); }
+.listen-current-doc-pill { display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;background:var(--accent-subtle);color:var(--text-accent); }
+.listen-current-doc-pill.is-playing { background:rgba(16,185,129,0.14);color:#10b981; }
+.listen-current-doc-title { font-size:13.5px;font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:10px; }
+.listen-current-doc-actions { display:flex;align-items:center;gap:8px; }
+.listen-current-doc-actions .btn { flex:1;justify-content:center;height:32px;font-size:12.5px;border-radius:8px; }
+.listen-current-doc-actions .btn.is-queued { color:#10b981;border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.08);cursor:default; }
+.listen-queue-section-label { padding:8px 16px 2px;font-size:11px;font-weight:700;letter-spacing:0.03em;color:var(--text-muted);flex-shrink:0; }
+.listen-queue-list { overflow:auto;padding:8px;flex:1;min-height:0; }
+.listen-queue-empty { padding:28px 20px;text-align:center;color:var(--text-muted);font-size:13px;line-height:1.7; }
 .listen-queue-item { display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;border:1px solid transparent; }
 .listen-queue-item:hover,.listen-queue-item.active { background:var(--bg-surface-hover);border-color:var(--border-default); }
 .listen-item-play,.listen-item-remove { border:0;background:transparent;color:var(--text-secondary);cursor:pointer;width:28px;height:28px;border-radius:50%; }
@@ -6392,7 +6401,7 @@ body.is-resizing-toc .toc-sidebar {
 .listen-item-info strong { font-size:13px;color:var(--text-primary); }
 .listen-item-info small { margin-top:4px;font-size:11px;color:var(--text-muted); }
 @media (max-width:640px) {
-  .listen-queue-drawer { left:10px;right:10px;top:auto;bottom:82px;width:auto;max-height:52vh;min-height:180px;border-radius:16px; }
+  .listen-queue-drawer { left:10px;right:10px;top:auto;bottom:82px;width:auto;max-height:62vh;min-height:200px;border-radius:16px; }
   .btn-listen-queue .btn-text { display:none; }
 }
 

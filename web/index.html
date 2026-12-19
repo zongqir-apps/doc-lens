@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="doclens-version" content="__DOCLENS_VERSION__">
   <meta name="theme-color" content="#ffffff" id="metaThemeColor">
+  <script>(function(){try{var t=localStorage.getItem('doc_lens_theme')||(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);var m=document.getElementById('metaThemeColor');if(m)m.setAttribute('content',t==='dark'?'#141519':'#ffffff');}catch(e){}})();</script>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,8 +17,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/css/style.css?v=20261104_2152">
   <link rel="stylesheet" href="/css/prism.min.css?v=2.1.0">
-  <script src="/js/markdown-it.min.js"></script>
-  <script src="/js/prism.min.js?v=20261025_1930"></script>
+  <script defer src="/js/markdown-it.min.js"></script>
+  <script defer src="/js/prism.min.js?v=20261025_1930"></script>
 </head>
 <body>
 
@@ -132,8 +133,8 @@
         </div>
       </div>
 
-      <button class="btn btn-listen-queue" id="listenQueueBtn" title="打开稍后听队列" data-i18n-title="header.listenQueueBtnTitle">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg><span class="btn-text" data-i18n="header.listenQueueBtn">稍后听</span><span class="listen-count-badge" id="listenQueueCount" style="display:none;">0</span>
+      <button class="btn btn-listen-queue" id="listenQueueBtn" title="打开听文章与播单面板" data-i18n-title="header.listenQueueBtnTitle">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg><span class="btn-text" data-i18n="header.listenQueueBtn">听文章</span><span class="listen-count-badge" id="listenQueueCount" style="display:none;">0</span>
       </button>
 
       <button class="btn btn-shares-hub" id="sharesHubBtn" title="统一管理所有对外公开分享链接" data-i18n-title="header.sharesHubBtnTitle">
@@ -326,14 +327,14 @@
           </div>
         </div>
         <div id="articleBody">
-          <!-- 默认沉浸式仪表盘卡片 -->
-          <div class="welcome-card" id="welcomeDashboard">
-            <div class="welcome-badge">DocLens Central</div>
-            <h1 class="welcome-title" data-i18n="article.welcomeTitle">现代化知识库与代码投影</h1>
-            <p class="welcome-desc" data-i18n="article.welcomeDesc">
-              从左侧目录树选择技术文档、研报或源码文件开启阅读。支持 Mermaid 矢量架构图无缝缩放、GitHub 级排版格式、PWA 离线书架与语音播客听书。
-            </p>
-            <div class="welcome-repo-grid" id="welcomeRepoGrid"></div>
+          <!-- 首屏静默阅读骨架屏（避免鉴权与数据拉取期间闪现空洞宣传卡） -->
+          <div class="article-skeleton boot-skeleton" id="bootSkeleton" aria-hidden="true">
+            <div class="article-skeleton-title"></div>
+            <div class="article-skeleton-line short"></div>
+            <div class="article-skeleton-line"></div>
+            <div class="article-skeleton-line medium"></div>
+            <div class="article-skeleton-line"></div>
+            <div class="article-skeleton-card"></div>
           </div>
         </div>
         <!-- 底部上一篇 / 下一篇翻页导轨 -->
@@ -908,14 +909,16 @@
     <audio id="globalAudioPlayer" preload="auto" playsinline style="display:none;"></audio>
   </div>
 
-  <div class="listen-queue-drawer" id="listenQueueDrawer" style="display:none;" aria-label="稍后听队列" data-i18n-aria="audio.queueAria">
+  <div class="listen-queue-drawer" id="listenQueueDrawer" style="display:none;" aria-label="听文章与播单" data-i18n-aria="audio.queueAria">
     <div class="listen-queue-header">
-      <div><strong data-i18n="audio.queueTitle">🎧 稍后听</strong><small data-i18n="audio.queueSub">按顺序连续播放</small></div>
+      <div><strong data-i18n="audio.queueTitle">🎧 听文章</strong><small data-i18n="audio.queueSub">立即朗读或按顺序连续播放</small></div>
       <div class="listen-queue-header-actions">
-        <button class="listen-queue-cache-btn" id="listenQueueCacheBtn" type="button" title="将队列中的文章与语音缓存到本机，断网/地铁也能播" data-i18n="audio.queueOfflineBtn" data-i18n-title="audio.queueOfflineBtnTitle">离线缓存</button>
-        <button class="listen-queue-clear-btn" id="listenQueueClearBtn" type="button" title="清空稍后听队列" data-i18n="common.clear" data-i18n-title="audio.queueClearBtnTitle">清空</button>
+        <button class="listen-queue-cache-btn" id="listenQueueCacheBtn" type="button" title="将播单中的文章与语音缓存到本机，断网/地铁也能播" data-i18n="audio.queueOfflineBtn" data-i18n-title="audio.queueOfflineBtnTitle">离线缓存</button>
+        <button class="listen-queue-clear-btn" id="listenQueueClearBtn" type="button" title="清空播单队列" data-i18n="common.clear" data-i18n-title="audio.queueClearBtnTitle">清空</button>
       </div>
     </div>
+    <div class="listen-current-doc-card" id="listenCurrentDocCard" style="display:none;"></div>
+    <div class="listen-queue-section-label" id="listenQueueSectionLabel" style="display:none;" data-i18n="audio.queueListLabel">待播队列</div>
     <div class="listen-queue-list" id="listenQueueList"></div>
   </div>
 
@@ -1044,7 +1047,7 @@
     </div>
   </div>
 
-  <script src="/js/i18n.js?v=20261219_1"></script>
-  <script src="/js/app.js?v=20261219_1"></script>
+  <script defer src="/js/i18n.js?v=20261219_2"></script>
+  <script defer src="/js/app.js?v=20261219_2"></script>
 </body>
 </html>
