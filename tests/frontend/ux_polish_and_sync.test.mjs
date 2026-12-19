@@ -166,3 +166,11 @@ test('UI icon consistency: zero stray decorative emojis in HTML, i18n, and first
   }
   assert.deepEqual(violations, [], `found stray decorative emojis:\n${violations.join('\n')}`);
 });
+
+test('SVG_ICONS entries all declare explicit width and height to prevent flexbox blowout', async () => {
+  const { SVG_ICONS } = await import('../../web/js/modules/icons.js');
+  for (const [name, markup] of Object.entries(SVG_ICONS)) {
+    assert.ok(/\bwidth="\d+(\.\d+)?"/.test(markup), `SVG_ICONS.${name} missing explicit width`);
+    assert.ok(/\bheight="\d+(\.\d+)?"/.test(markup), `SVG_ICONS.${name} missing explicit height`);
+  }
+});

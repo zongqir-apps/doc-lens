@@ -231,6 +231,8 @@ body.is-share-mode .session-popover-section {
 }
 
 .article-more-item svg {
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
   color: var(--text-muted);
 }
