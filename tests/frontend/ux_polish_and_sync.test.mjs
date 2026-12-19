@@ -284,7 +284,7 @@ test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide i
     if (src.includes('dl-icon')) strayDlIcons.push(`web/css/${cssFile}`);
   }
 
-  assert.equal(htmlLucideCount, 117, `expected 117 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
+  assert.equal(htmlLucideCount, 119, `expected 119 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
   assert.deepEqual(rawSvgs, [], `found unmigrated raw <svg> tags:\n${rawSvgs.join('\n')}`);
   assert.deepEqual(unknownIcons, [], `found invalid Lucide icon names:\n${unknownIcons.join('\n')}`);
   assert.deepEqual(strayDlIcons, [], `found leftover dl-icon references:\n${strayDlIcons.join('\n')}`);
@@ -335,4 +335,9 @@ test('UI refinement guards: zero native dialogs/glyphs, prism load order, mobile
   }
   assert.deepEqual(nativeDialogs, [], `found native alert/confirm calls in: ${nativeDialogs.join(', ')}`);
   assert.deepEqual(rawGlyphButtons, [], `found raw Unicode glyph controls in: ${rawGlyphButtons.join(', ')}`);
+
+  assert.ok(indexHtml.includes('id="pwaDiagBox"') && indexHtml.includes('data-select-mode="locked"'), 'PWA diagnostics box and anti-popup selection lock must exist in index.html');
+  assert.ok(refineCss.includes('html.reading-select-lock'), '12-ui-refinement.css must style reading-select-lock');
+  const swSrc = fs.readFileSync(path.join(repoRoot, 'web/sw.js'), 'utf8');
+  assert.ok(swSrc.includes('!resp.redirected') || swSrc.includes('resp.redirected'), 'sw.js must refuse caching redirected Cloudflare Access responses');
 });

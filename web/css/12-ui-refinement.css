@@ -363,3 +363,101 @@ textarea:focus-visible,
     break-inside: avoid;
   }
 }
+
+/* 12. 正文防误触纯阅读锁（彻底阻止移动端 HyperOS/Android 弹出「全选/复制/问AI」） */
+.select-mode-opt-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.select-mode-opt-btn:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.select-mode-opt-btn.active {
+  border-color: var(--accent-color);
+  background: var(--accent-subtle);
+  color: var(--accent-color);
+  font-weight: 600;
+}
+
+html.reading-select-lock .markdown-body,
+html.reading-select-lock .markdown-body *,
+html.reading-select-lock .code-block-wrapper pre,
+html.reading-select-lock .code-block-wrapper code,
+html.reading-select-lock .raw-source-pre {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+
+html.reading-select-lock input,
+html.reading-select-lock textarea {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
+html.reading-select-lock #selectionActionPopover {
+  display: none !important;
+}
+
+/* 13. PWA 运行态与安装条件实时诊断卡片 */
+.pwa-diag-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.pwa-diag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pwa-diag-key {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.pwa-diag-val {
+  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pwa-diag-val.is-ok {
+  color: var(--success-color);
+}
+
+.pwa-diag-val.is-warn {
+  color: var(--warning-color);
+}
+
+.pwa-diag-val.is-err {
+  color: var(--danger-color);
+}

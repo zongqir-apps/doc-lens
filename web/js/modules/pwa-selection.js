@@ -24,6 +24,10 @@ export function initSelectionActionPopover() {
   };
 
   const updatePopover = () => {
+    if (document.documentElement.classList.contains('reading-select-lock')) {
+      hidePopover();
+      return;
+    }
     const sel = window.getSelection ? window.getSelection() : null;
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
       hidePopover();

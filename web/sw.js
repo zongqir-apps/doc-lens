@@ -182,11 +182,28 @@ async function buildRangeResponse(cachedResponse, rangeHeader) {
   });
 }
 
+function isCacheableSameOriginResponse(resp, expectedContentTypePart = '') {
+  if (!resp || !resp.ok || resp.status !== 200 || resp.redirected) return false;
+  if (resp.type && resp.type !== 'basic' && resp.type !== 'default') return false;
+  if (resp.url) {
+    try {
+      if (new URL(resp.url).origin !== self.location.origin) return false;
+    } catch (_) {
+      return false;
+    }
+  }
+  if (expectedContentTypePart) {
+    const ct = (resp.headers.get('Content-Type') || '').toLowerCase();
+    if (!ct.includes(expectedContentTypePart)) return false;
+  }
+  return true;
+}
+
 async function handleNavigation(request) {
   const url = new URL(request.url);
   try {
     const networkResp = await fetch(request);
-    if (networkResp && networkResp.ok && !url.pathname.startsWith('/s/') && !url.pathname.startsWith('/share/')) {
+    if (isCacheableSameOriginResponse(networkResp, 'text/html') && !url.pathname.startsWith('/s/') && !url.pathname.startsWith('/share/')) {
       const cache = await caches.open(SHELL_CACHE);
       cache.put('/', networkResp.clone()).catch(() => {});
     }
@@ -212,7 +229,8 @@ async function handleCoreAsset(request) {
   }
   try {
     const networkResp = await fetch(request);
-    if (networkResp && networkResp.ok) {
+    const expectType = url.pathname.endsWith('.webmanifest') ? 'json' : '';
+    if (isCacheableSameOriginResponse(networkResp, expectType)) {
       cache.put(request, networkResp.clone()).catch(() => {});
       if (!url.searchParams.has('v')) {
         cache.put(url.pathname, networkResp.clone()).catch(() => {});
@@ -234,14 +252,14 @@ async function handleImmutableStatic(request) {
     const cached = await cache.match(request);
     if (cached) return cached;
     const networkResp = await fetch(request);
-    if (networkResp && networkResp.ok) {
+    if (isCacheableSameOriginResponse(networkResp)) {
       cache.put(request, networkResp.clone()).catch(() => {});
     }
     return networkResp;
   }
   try {
     const networkResp = await fetch(request);
-    if (networkResp && networkResp.ok) {
+    if (isCacheableSameOriginResponse(networkResp)) {
       cache.put(request, networkResp.clone()).catch(() => {});
     }
     return networkResp;

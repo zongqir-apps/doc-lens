@@ -79,7 +79,12 @@
         sharedHomeBtn: '主知识库',
         sharedHomeBtnTitle: '访问 DocLens 知识库首页',
         systemMenuTitle: '语言、离线书架与会话设置',
-        systemMenuHeading: '系统与账户'
+        systemMenuHeading: '系统与账户',
+        selectionModeLabel: '正文划词与防误触',
+        selectLocked: '防弹窗锁',
+        selectLockedTitle: '禁止长按正文选字，彻底屏蔽手机系统「全选/复制/问AI」弹窗',
+        selectAllowed: '允许划词',
+        selectAllowedTitle: '允许自由划词复制与使用引用/站内搜/给AI浮层'
       },
       sidebar: {
         repoIndex: '知识库目录',
@@ -435,7 +440,20 @@
         aiPromptUrl: '- 链接：{val}',
         aiCopiedQuoteToast: '已复制片段上下文，直接粘贴到 Paseo 即可继续讨论',
         aiCopiedDocToast: '已复制文档上下文，直接粘贴到 Paseo 即可讨论或改稿',
-        copyFailToast: '复制失败，请检查浏览器剪贴板权限'
+        copyFailToast: '复制失败，请检查浏览器剪贴板权限',
+        selectLockedToast: '已开启防弹窗锁（长按不再触发系统菜单）',
+        selectAllowedToast: '已允许自由划词（可使用引用与给 AI 浮层）',
+        diagModeLabel: '运行态',
+        diagModeWco: '独立 PWA (WCO)',
+        diagModeStandalone: '独立 PWA',
+        diagModeBrowser: '浏览器 / 快捷方式',
+        diagSwActive: '已激活',
+        diagSwPending: '初始化中',
+        diagSwNoHttps: '未启用 (需 HTTPS)',
+        diagSwBlocked: '注册受阻 (疑似重定向)',
+        diagManifestOk: '正常 (JSON 200)',
+        diagManifestRedirect: '被登录跳转拦截 (302)',
+        diagManifestError: '无法读取'
       },
       share: {
         modalHeading: '分享此文档',
@@ -624,7 +642,12 @@
         sharedHomeBtn: 'Main Repo',
         sharedHomeBtnTitle: 'Visit DocLens main repository',
         systemMenuTitle: 'Language, offline shelf & session settings',
-        systemMenuHeading: 'System & Account'
+        systemMenuHeading: 'System & Account',
+        selectionModeLabel: 'Text Selection & Anti-Popup',
+        selectLocked: 'Anti-Popup Lock',
+        selectLockedTitle: 'Disable article text selection to prevent OS Select/Copy/Ask AI popups',
+        selectAllowed: 'Allow Select',
+        selectAllowedTitle: 'Allow free text selection with Quote / Search / Ask AI popover'
       },
       sidebar: {
         repoIndex: 'Knowledge Base',
@@ -980,7 +1003,20 @@
         aiPromptUrl: '- URL: {val}',
         aiCopiedQuoteToast: 'Excerpt context copied — paste into Paseo to continue',
         aiCopiedDocToast: 'Document context copied — paste into Paseo to discuss or edit',
-        copyFailToast: 'Copy failed — please check clipboard permission'
+        copyFailToast: 'Copy failed — please check clipboard permission',
+        selectLockedToast: 'Anti-Popup Lock enabled (OS text toolbar suppressed)',
+        selectAllowedToast: 'Text selection enabled',
+        diagModeLabel: 'Mode',
+        diagModeWco: 'Standalone PWA (WCO)',
+        diagModeStandalone: 'Standalone PWA',
+        diagModeBrowser: 'Browser / Shortcut',
+        diagSwActive: 'Active',
+        diagSwPending: 'Registering',
+        diagSwNoHttps: 'Inactive (HTTPS req.)',
+        diagSwBlocked: 'Blocked (Redirected)',
+        diagManifestOk: 'OK (JSON 200)',
+        diagManifestRedirect: 'Blocked by Auth Redirect',
+        diagManifestError: 'Unreachable'
       },
       share: {
         modalHeading: 'Share This Document',

@@ -147,6 +147,18 @@
             <span class="stepper-val" id="fontSizeLabel">15.5px</span>
             <button type="button" class="stepper-btn" id="fontBiggerBtn" title="放大字号" data-i18n-title="header.fontSizeBigger">A+</button>
           </div>
+
+          <div class="popover-label" data-i18n="header.selectionModeLabel">正文划词与防误触</div>
+          <div class="theme-option-grid">
+            <button type="button" class="select-mode-opt-btn" data-select-mode="locked" title="禁止长按正文选字，彻底屏蔽手机系统「全选/复制/问AI」弹窗" data-i18n-title="header.selectLockedTitle">
+              <i data-lucide="shield-check" width="13.5" height="13.5"></i>
+              <span data-i18n="header.selectLocked">防弹窗锁</span>
+            </button>
+            <button type="button" class="select-mode-opt-btn" data-select-mode="selectable" title="允许自由划词复制与使用引用/站内搜/给AI浮层" data-i18n-title="header.selectAllowedTitle">
+              <i data-lucide="text-select" width="13.5" height="13.5"></i>
+              <span data-i18n="header.selectAllowed">允许划词</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -197,6 +209,20 @@
                 <i data-lucide="refresh-cw" width="13.5" height="13.5"></i>
                 <span data-i18n="header.pwaCheckUpdateBtn">检查服务端更新</span>
               </button>
+            </div>
+            <div class="pwa-diag-box" id="pwaDiagBox">
+              <div class="pwa-diag-row">
+                <span class="pwa-diag-key" data-i18n="pwa.diagModeLabel">运行态</span>
+                <span class="pwa-diag-val" id="pwaDiagMode">...</span>
+              </div>
+              <div class="pwa-diag-row">
+                <span class="pwa-diag-key">Service Worker</span>
+                <span class="pwa-diag-val" id="pwaDiagSw">...</span>
+              </div>
+              <div class="pwa-diag-row">
+                <span class="pwa-diag-key">Manifest</span>
+                <span class="pwa-diag-val" id="pwaDiagManifest">...</span>
+              </div>
             </div>
             <div class="pwa-popover-meta" id="pwaVersionHint"></div>
           </div>

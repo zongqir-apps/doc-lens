@@ -198,29 +198,115 @@ function attachInstallingWorker(worker) {
   });
 }
 
-function initNativeBrowserMenuGuard() {
-  // 屏蔽 App 界面壳上的原生浏览器长按/右键菜单（导航、侧边栏、按钮、弹窗、播放条、图表、图片），
-  // 同时保留正文 (.markdown-body)、代码块和输入框中的文字选择与复制能力。
-  const isEditableOrSelectableText = (target) => {
-    if (!target || target.nodeType !== 1) return false;
-    if (target.closest('input, textarea, [contenteditable="true"]')) return true;
-    const inArticle = target.closest('.markdown-body, .code-block-wrapper pre');
-    if (!inArticle) return false;
-    // 正文中的按钮、工具栏、图片、矢量图、链接在长按时不弹浏览器原生菜单
-    if (target.closest('button, .btn, a, img, svg, .mermaid-wrapper, .code-header, .properties-card')) {
-      const sel = window.getSelection ? window.getSelection().toString().trim() : '';
-      return sel.length > 0;
+const SELECT_LOCK_KEY = 'doc_lens_select_lock';
+
+function resolveDefaultSelectMode() {
+  try {
+    const saved = localStorage.getItem(SELECT_LOCK_KEY);
+    if (saved === 'locked' || saved === 'selectable') return saved;
+  } catch (_) {}
+  if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+    return 'locked';
+  }
+  return 'selectable';
+}
+
+export function applyReadingSelectLock(mode, notify = false) {
+  const normalized = mode === 'locked' ? 'locked' : 'selectable';
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.toggle('reading-select-lock', normalized === 'locked');
+    document.querySelectorAll('.select-mode-opt-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-select-mode') === normalized);
+    });
+    if (normalized === 'locked') {
+      try {
+        if (window.getSelection) window.getSelection().removeAllRanges();
+      } catch (_) {}
+      const selPop = document.getElementById('selectionActionPopover');
+      if (selPop) selPop.style.display = 'none';
     }
-    return true;
+  }
+  try {
+    localStorage.setItem(SELECT_LOCK_KEY, normalized);
+  } catch (_) {}
+  if (notify) {
+    const t = window.t || ((k) => k);
+    showPwaToast(normalized === 'locked' ? t('pwa.selectLockedToast') : t('pwa.selectAllowedToast'), 2600);
+  }
+}
+
+function initReadingSelectLock() {
+  applyReadingSelectLock(resolveDefaultSelectMode(), false);
+  document.querySelectorAll('.select-mode-opt-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-select-mode');
+      if (mode) applyReadingSelectLock(mode, true);
+    });
+  });
+}
+
+function setDiagText(id, text, stateCls) {
+  const node = document.getElementById(id);
+  if (!node) return;
+  node.textContent = text;
+  node.classList.remove('is-ok', 'is-warn', 'is-err');
+  if (stateCls) node.classList.add(stateCls);
+}
+
+export async function refreshPwaDiagnostics(probeManifest = false) {
+  if (typeof document === 'undefined') return;
+  const t = window.t || ((k) => k);
+  const isWco = document.documentElement.classList.contains('is-wco');
+  if (isWco) {
+    setDiagText('pwaDiagMode', t('pwa.diagModeWco'), 'is-ok');
+  } else if (pwaState.isStandalone) {
+    setDiagText('pwaDiagMode', t('pwa.diagModeStandalone'), 'is-ok');
+  } else {
+    setDiagText('pwaDiagMode', t('pwa.diagModeBrowser'), 'is-warn');
+  }
+
+  const isSecure = typeof window !== 'undefined' && (window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+  if (!('serviceWorker' in navigator) || !isSecure) {
+    setDiagText('pwaDiagSw', t('pwa.diagSwNoHttps'), 'is-err');
+  } else if (pwaState.swError) {
+    setDiagText('pwaDiagSw', t('pwa.diagSwBlocked'), 'is-err');
+  } else if (navigator.serviceWorker.controller || (pwaState.registration && pwaState.registration.active)) {
+    setDiagText('pwaDiagSw', t('pwa.diagSwActive'), 'is-ok');
+  } else {
+    setDiagText('pwaDiagSw', t('pwa.diagSwPending'), 'is-warn');
+  }
+
+  if (!probeManifest) return;
+  try {
+    const res = await fetch('/manifest.webmanifest', { credentials: 'same-origin', cache: 'no-store' });
+    const ct = (res.headers.get('Content-Type') || '').toLowerCase();
+    if (res.ok && !res.redirected && ct.includes('json')) {
+      setDiagText('pwaDiagManifest', t('pwa.diagManifestOk'), 'is-ok');
+    } else if (res.redirected || ct.includes('text/html')) {
+      setDiagText('pwaDiagManifest', t('pwa.diagManifestRedirect'), 'is-err');
+    } else {
+      setDiagText('pwaDiagManifest', `HTTP ${res.status}`, 'is-err');
+    }
+  } catch (_) {
+    setDiagText('pwaDiagManifest', t('pwa.diagManifestError'), 'is-err');
+  }
+}
+
+function initNativeBrowserMenuGuard() {
+  // 除输入框外全站拦截原生右键/长按浏览器菜单（避免浏览器「问AI/Copilot/审查」打扰阅读）；
+  // 移动端开启「防弹窗锁」后，正文同时禁用原生选字以根除 HyperOS/Android ActionMode 系统条。
+  const isEditableInput = (target) => {
+    if (!target || target.nodeType !== 1) return false;
+    return !!target.closest('input, textarea, [contenteditable="true"]');
   };
 
   document.addEventListener('contextmenu', (e) => {
-    if (!isEditableOrSelectableText(e.target)) {
+    if (!isEditableInput(e.target)) {
       e.preventDefault();
     }
   });
 
-  // 阻止导航链接、按钮、图标和侧边栏项被拖拽弹出浏览器幽灵预览
+  // 阻止导航链接、按钮、图标、正文图片与侧边栏项被拖拽弹出浏览器幽灵预览
   document.addEventListener('dragstart', (e) => {
     const t = e.target;
     if (t && t.nodeType === 1 && t.closest('header, aside, nav, button, .fab-container, .doc-audio-bar, .listen-queue-drawer, .modal-header, a, img')) {
@@ -318,8 +404,18 @@ export function initPwaExperience() {
   detectStandaloneMode();
   initWindowControlsOverlay();
   updateOnlineBadge();
+  initReadingSelectLock();
   initNativeBrowserMenuGuard();
   initPwaV2Features();
+  refreshPwaDiagnostics(false);
+
+  const appMenuBtn = document.getElementById('appMenuBtn');
+  if (appMenuBtn) {
+    appMenuBtn.addEventListener('click', () => {
+      refreshPwaDiagnostics(true);
+    });
+  }
+  window.addEventListener('i18n-changed', () => refreshPwaDiagnostics(false));
 
   if (window.matchMedia) {
     const mq = window.matchMedia('(display-mode: standalone)');
@@ -415,6 +511,7 @@ export function initPwaExperience() {
   if ('serviceWorker' in navigator && (window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then((reg) => {
+        pwaState.swError = '';
         pwaState.registration = reg;
         if (reg.waiting) {
           pwaState.waitingWorker = reg.waiting;
@@ -426,8 +523,12 @@ export function initPwaExperience() {
         reg.addEventListener('updatefound', () => {
           attachInstallingWorker(reg.installing);
         });
+        refreshPwaDiagnostics(false);
       })
-      .catch(() => {});
+      .catch((err) => {
+        pwaState.swError = (err && err.message) ? err.message : 'register_failed';
+        refreshPwaDiagnostics(false);
+      });
 
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (pwaState.reloading) return;
