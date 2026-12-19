@@ -71,6 +71,7 @@ type MetricsRegistry struct {
 	mu           sync.RWMutex
 	httpRequests map[string]uint64
 	ttsEvents    map[string]uint64
+	watchEvents  map[string]uint64
 
 	httpDurationNanos atomic.Int64
 	httpTotalCount    atomic.Uint64
@@ -81,12 +82,14 @@ func NewMetricsRegistry() *MetricsRegistry {
 		startedAt:    time.Now(),
 		httpRequests: make(map[string]uint64),
 		ttsEvents:    make(map[string]uint64),
+		watchEvents:  make(map[string]uint64),
 	}
 }
 
 const (
-	maxHTTPMetricSeries = 512
-	maxTTSMetricSeries  = 128
+	maxHTTPMetricSeries  = 512
+	maxTTSMetricSeries   = 128
+	maxWatchMetricSeries = 128
 )
 
 var knownAPIRouteLabels = map[string]struct{}{
@@ -198,6 +201,26 @@ func (m *MetricsRegistry) RecordTTS(provider, result string) {
 	m.mu.Unlock()
 }
 
+func (m *MetricsRegistry) RecordWatchEvent(repoID, reason string) {
+	if m == nil {
+		return
+	}
+	if repoID == "" {
+		repoID = "unknown"
+	}
+	if reason == "" {
+		reason = "change"
+	}
+	key := repoID + "|" + reason
+	m.mu.Lock()
+	if _, exists := m.watchEvents[key]; exists || len(m.watchEvents) < maxWatchMetricSeries {
+		m.watchEvents[key]++
+	} else {
+		m.watchEvents["other|overflow"]++
+	}
+	m.mu.Unlock()
+}
+
 func escapePromLabel(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `"`, `\"`)
@@ -243,6 +266,15 @@ func (m *MetricsRegistry) RenderPrometheus(w io.Writer, app *App) {
 	for _, k := range ttsKeys {
 		ttsSnap[k] = m.ttsEvents[k]
 	}
+	watchKeys := make([]string, 0, len(m.watchEvents))
+	for k := range m.watchEvents {
+		watchKeys = append(watchKeys, k)
+	}
+	sort.Strings(watchKeys)
+	watchSnap := make(map[string]uint64, len(watchKeys))
+	for _, k := range watchKeys {
+		watchSnap[k] = m.watchEvents[k]
+	}
 	m.mu.RUnlock()
 
 	fmt.Fprintf(w, "# HELP doclens_http_request_duration_seconds_sum Total HTTP request duration in seconds.\n")
@@ -263,6 +295,24 @@ func (m *MetricsRegistry) RenderPrometheus(w io.Writer, app *App) {
 		fmt.Fprintf(w, "# HELP doclens_tree_cache_repos Number of repositories currently cached in tree cache.\n")
 		fmt.Fprintf(w, "# TYPE doclens_tree_cache_repos gauge\n")
 		fmt.Fprintf(w, "doclens_tree_cache_repos %d\n", treeRepos)
+
+		activeWatches, modes := app.rm.WatcherStats()
+		fmt.Fprintf(w, "# HELP doclens_watcher_watches_active Active fsnotify directory watch descriptors held by DocLens.\n")
+		fmt.Fprintf(w, "# TYPE doclens_watcher_watches_active gauge\n")
+		fmt.Fprintf(w, "doclens_watcher_watches_active %d\n", activeWatches)
+		if len(modes) > 0 {
+			fmt.Fprintf(w, "# HELP doclens_repo_sync_mode Active synchronization mode per repository (fsnotify or swr).\n")
+			fmt.Fprintf(w, "# TYPE doclens_repo_sync_mode gauge\n")
+			repoIDs := make([]string, 0, len(modes))
+			for id := range modes {
+				repoIDs = append(repoIDs, id)
+			}
+			sort.Strings(repoIDs)
+			for _, id := range repoIDs {
+				fmt.Fprintf(w, "doclens_repo_sync_mode{repo=\"%s\",mode=\"%s\"} 1\n",
+					escapePromLabel(id), escapePromLabel(modes[id]))
+			}
+		}
 	}
 
 	if app != nil && app.sm != nil {
@@ -282,6 +332,18 @@ func (m *MetricsRegistry) RenderPrometheus(w io.Writer, app *App) {
 			if len(parts) == 2 {
 				fmt.Fprintf(w, "doclens_tts_syntheses_total{provider=\"%s\",result=\"%s\"} %d\n",
 					escapePromLabel(parts[0]), escapePromLabel(parts[1]), ttsSnap[k])
+			}
+		}
+	}
+
+	if len(watchKeys) > 0 {
+		fmt.Fprintf(w, "# HELP doclens_watcher_events_total Total debounced filesystem events scheduled per repository.\n")
+		fmt.Fprintf(w, "# TYPE doclens_watcher_events_total counter\n")
+		for _, k := range watchKeys {
+			parts := strings.SplitN(k, "|", 2)
+			if len(parts) == 2 {
+				fmt.Fprintf(w, "doclens_watcher_events_total{repo=\"%s\",reason=\"%s\"} %d\n",
+					escapePromLabel(parts[0]), escapePromLabel(parts[1]), watchSnap[k])
 			}
 		}
 	}
@@ -355,11 +417,17 @@ func (a *App) handleReadyz(w http.ResponseWriter, r *http.Request) {
 		statusCode = http.StatusServiceUnavailable
 		overall = "not_ready"
 	}
-	writeJSON(w, statusCode, map[string]any{
+	resp := map[string]any{
 		"status":    overall,
 		"state_dir": stateStatus,
 		"repos":     repoChecks,
-	})
+	}
+	if a.rm != nil {
+		activeWatches, modes := a.rm.WatcherStats()
+		resp["active_watches"] = activeWatches
+		resp["sync_modes"] = modes
+	}
+	writeJSON(w, statusCode, resp)
 }
 
 func (a *App) handleMetrics(w http.ResponseWriter, r *http.Request) {

@@ -21,6 +21,20 @@ type TTSConfig struct {
 	VoiceMap map[string]string `yaml:"voice_map,omitempty"` // optional DocLens voice ID -> provider voice name
 }
 
+type WatchConfig struct {
+	Enabled    *bool `yaml:"enabled,omitempty"`     // 默认 true；设为 false 则全局走按需 SWR
+	MaxDirs    int   `yaml:"max_dirs,omitempty"`    // 单实例全局 inotify 目录监听硬上限（默认 2048，防止打爆 8192 默认宿主机额度）
+	DebounceMS int   `yaml:"debounce_ms,omitempty"` // 事件防抖合并窗口（毫秒，默认 1500）
+	SWRSeconds int   `yaml:"swr_seconds,omitempty"` // 降级仓/网络盘按需 SWR 保鲜期（秒，默认 60）
+}
+
+func (w WatchConfig) IsEnabled() bool {
+	if w.Enabled == nil {
+		return true
+	}
+	return *w.Enabled
+}
+
 type Config struct {
 	Port            int                  `yaml:"port"`
 	Host            string               `yaml:"host"`
@@ -31,6 +45,7 @@ type Config struct {
 	ShareChannels   []ShareChannelConfig `yaml:"share_channels,omitempty"`
 	AudioCacheMaxMB int                  `yaml:"audio_cache_max_mb,omitempty"`
 	TTS             TTSConfig            `yaml:"tts,omitempty"`
+	Watch           WatchConfig          `yaml:"watch,omitempty"`
 	LogFormat       string               `yaml:"log_format,omitempty"`     // text | json
 	LogLevel        string               `yaml:"log_level,omitempty"`      // debug | info | warn | error
 	MetricsPublic   bool                 `yaml:"metrics_public,omitempty"` // allow unauthenticated /api/metrics for internal Prometheus
@@ -218,6 +233,20 @@ func applyRuntimeEnvOverrides(cfg *Config) {
 	}
 	if v := strings.TrimSpace(os.Getenv("DOCLENS_METRICS_PUBLIC")); v != "" {
 		cfg.MetricsPublic = strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_WATCH_ENABLED")); v != "" {
+		enabled := strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
+		cfg.Watch.Enabled = &enabled
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_WATCH_MAX_DIRS")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			cfg.Watch.MaxDirs = n
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_TREE_SWR_SECONDS")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			cfg.Watch.SWRSeconds = n
+		}
 	}
 }
 

@@ -67,6 +67,13 @@ audio_cache_max_mb: 200
 # log_level: "info"       # debug | info | warn | error
 # metrics_public: false   # 设为 true 可允许内网 Prometheus 免鉴权抓取 /api/metrics
 
+# 可选：目录树实时监听（预算制 fsnotify）与按需 SWR 降级策略
+# watch:
+#   enabled: true         # 默认开启；对中小仓库秒级感知新建/删改，超大仓自动降级按需 SWR
+#   max_dirs: 2048        # 全局最大 inotify 目录监听预算，防止打爆宿主机默认 8192 上限
+#   debounce_ms: 1500     # 事件防抖合并窗口（毫秒）
+#   swr_seconds: 60       # 降级仓/网络盘（NFS/SMB）按需后台刷新周期（秒，空载 0 轮询）
+
 # 分享记录、音频缓存与持久化状态存储目录
 # 默认存储在用户目录: ~/.local/state/doc-lens
 state_dir: ""

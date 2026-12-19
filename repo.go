@@ -223,6 +223,7 @@ type CachedDoc struct {
 }
 
 type RepoManager struct {
+	ctx           context.Context
 	repos         []RepoConfig
 	sortedRepos   []RepoConfig
 	treeCache     map[string]*CachedTree
@@ -231,6 +232,9 @@ type RepoManager struct {
 	docCacheBytes int64
 	docCacheMu    sync.Mutex
 	cacheMu       sync.RWMutex
+	watcher       *RepoWatcher
+	swrTTL        time.Duration
+	watchedTTL    time.Duration
 }
 
 func NewRepoManager(repos []RepoConfig) *RepoManager {
@@ -248,9 +252,12 @@ func NewRepoManagerWithContext(ctx context.Context, repos []RepoConfig) *RepoMan
 	})
 
 	rm := &RepoManager{
+		ctx:         ctx,
 		repos:       repos,
 		sortedRepos: sorted,
 		treeCache:   make(map[string]*CachedTree),
+		swrTTL:      time.Duration(defaultTreeSWRSeconds) * time.Second,
+		watchedTTL:  defaultWatchedTreeTTL,
 	}
 	lruCache, _ := simplelru.NewLRU[string, *CachedDoc](maxDocCacheEntries, func(_ string, doc *CachedDoc) {
 		if doc != nil {
@@ -280,6 +287,66 @@ func NewRepoManagerWithContext(ctx context.Context, repos []RepoConfig) *RepoMan
 	}()
 
 	return rm
+}
+
+// StartWatcher 启用预算制 fsnotify 实时目录监听与按需 SWR 双轨保鲜策略
+func (rm *RepoManager) StartWatcher(cfg WatchConfig, onEvent func(repoID, reason string)) {
+	if rm == nil {
+		return
+	}
+	if cfg.SWRSeconds > 0 {
+		rm.cacheMu.Lock()
+		rm.swrTTL = time.Duration(cfg.SWRSeconds) * time.Second
+		rm.cacheMu.Unlock()
+	}
+	w := NewRepoWatcher(rm.ctx, rm, cfg, onEvent)
+	rm.cacheMu.Lock()
+	old := rm.watcher
+	rm.watcher = w
+	rm.cacheMu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+}
+
+func (rm *RepoManager) Close() {
+	if rm == nil {
+		return
+	}
+	rm.cacheMu.Lock()
+	w := rm.watcher
+	rm.watcher = nil
+	rm.cacheMu.Unlock()
+	if w != nil {
+		w.Close()
+	}
+}
+
+func (rm *RepoManager) IsRepoWatched(repoID string) bool {
+	if rm == nil {
+		return false
+	}
+	rm.cacheMu.RLock()
+	w := rm.watcher
+	rm.cacheMu.RUnlock()
+	return w != nil && w.IsRepoWatched(repoID)
+}
+
+func (rm *RepoManager) WatcherStats() (activeWatches int, modes map[string]string) {
+	if rm == nil {
+		return 0, map[string]string{}
+	}
+	rm.cacheMu.RLock()
+	w := rm.watcher
+	rm.cacheMu.RUnlock()
+	if w != nil {
+		return w.Stats()
+	}
+	modes = make(map[string]string, len(rm.repos))
+	for _, r := range rm.repos {
+		modes[r.ID] = "swr"
+	}
+	return 0, modes
 }
 
 func (rm *RepoManager) CacheStats() (docEntries int, docBytes int64, treeRepos int) {
@@ -430,37 +497,76 @@ func (rm *RepoManager) GetCachedTree(repoID string, forceRefresh bool) (*CachedT
 
 	rm.cacheMu.RLock()
 	cached, ok := rm.treeCache[repoID]
+	swrTTL := rm.swrTTL
+	watchedTTL := rm.watchedTTL
 	rm.cacheMu.RUnlock()
 
-	// 内存缓存持久有效（2 小时超长保鲜）；强制刷新时增加 5 秒防抖，防止高频刷新击穿磁盘 I/O
-	if ok && !forceRefresh && time.Since(cached.ModTime) < 2*time.Hour {
-		return cached, nil
+	if swrTTL <= 0 {
+		swrTTL = time.Duration(defaultTreeSWRSeconds) * time.Second
+	}
+	if watchedTTL <= 0 {
+		watchedTTL = defaultWatchedTreeTTL
+	}
+
+	if ok && !forceRefresh {
+		age := time.Since(cached.ModTime)
+		if rm.IsRepoWatched(repoID) {
+			// fsnotify 已纳管仓库：日常靠事件 1.5s 秒级驱动刷新，30 分钟长保鲜作安全兜底
+			if age < watchedTTL {
+				return cached, nil
+			}
+		} else {
+			// 降级仓 / 网络盘：按需 SWR —— 60s 内直接命中；超 60s 0ms 返回旧树并后台单飞静默重建（空载 0 轮询）
+			if age < swrTTL {
+				return cached, nil
+			}
+			if age < 2*time.Hour {
+				go func() {
+					if rm.ctx != nil && rm.ctx.Err() != nil {
+						return
+					}
+					_, _ = rm.RefreshTreeNow(repoID)
+				}()
+				return cached, nil
+			}
+		}
 	}
 	if ok && forceRefresh && time.Since(cached.ModTime) < 5*time.Second {
 		return cached, nil
 	}
 
+	return rm.scanAndStoreTree(repo, forceRefresh, swrTTL, watchedTTL, false)
+}
+
+// RefreshTreeNow 立即绕过 5 秒人工点击防抖重建目录树（仍受 singleflight 合并保护），供 fsnotify 与后台 SWR 调用
+func (rm *RepoManager) RefreshTreeNow(repoID string) (*CachedTree, error) {
+	repo, err := rm.GetRepoByID(repoID)
+	if err != nil {
+		return nil, err
+	}
+	return rm.scanAndStoreTree(repo, true, 0, 0, true)
+}
+
+func (rm *RepoManager) scanAndStoreTree(repo *RepoConfig, forceRefresh bool, swrTTL, watchedTTL time.Duration, bypassDebounce bool) (*CachedTree, error) {
 	// 官方 singleflight 单飞合并：同一仓库并发触发全树扫描时复用同一轮扫描结果，防 I/O 惊群与 panic 死锁
-	v, scanErr, _ := rm.treeGroup.Do(repoID, func() (any, error) {
+	v, scanErr, _ := rm.treeGroup.Do(repo.ID, func() (any, error) {
 		rm.cacheMu.RLock()
-		c, exists := rm.treeCache[repoID]
+		c, exists := rm.treeCache[repo.ID]
 		rm.cacheMu.RUnlock()
-		if exists {
-			if (!forceRefresh && time.Since(c.ModTime) < 2*time.Hour) || (forceRefresh && time.Since(c.ModTime) < 5*time.Second) {
+		if exists && !bypassDebounce {
+			age := time.Since(c.ModTime)
+			if !forceRefresh {
+				if (rm.IsRepoWatched(repo.ID) && age < watchedTTL) || (!rm.IsRepoWatched(repo.ID) && age < swrTTL) {
+					return c, nil
+				}
+			} else if age < 5*time.Second {
 				return c, nil
 			}
 		}
 
-		ignoreMap := make(map[string]bool)
-		for _, ign := range repo.IgnoreDirs {
-			clean := filepath.ToSlash(filepath.Clean(ign))
-			clean = strings.Trim(clean, "/")
-			if clean != "" {
-				ignoreMap[clean] = true
-			}
-		}
+		ignoreMap := buildIgnoreMap(repo.IgnoreDirs)
 
-		rootNode, sErr := rm.scanDirectory(repo.Path, "", 0, 10, ignoreMap)
+		rootNode, sErr := rm.scanDirectory(repo.Path, "", 0, maxTreeScanDepth, ignoreMap)
 		if sErr != nil {
 			if exists {
 				return c, nil
@@ -489,7 +595,7 @@ func (rm *RepoManager) GetCachedTree(repoID string, forceRefresh bool) (*CachedT
 		}
 
 		rm.cacheMu.Lock()
-		rm.treeCache[repoID] = newCached
+		rm.treeCache[repo.ID] = newCached
 		rm.cacheMu.Unlock()
 
 		return newCached, nil

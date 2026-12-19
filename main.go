@@ -99,6 +99,7 @@ func main() {
 	metrics := NewMetricsRegistry()
 	sessions := NewSessionEpochStore(cfg.StateDir)
 	rm := NewRepoManagerWithContext(sigCtx, cfg.Repositories)
+	rm.StartWatcher(cfg.Watch, metrics.RecordWatchEvent)
 	tts := NewTTSManagerWithContext(sigCtx, cfg.StateDir, cfg.AudioCacheMaxMB, cfg.TTS)
 	tts.onMetric = metrics.RecordTTS
 	lq := NewListenQueueManagerWithContext(sigCtx, cfg.StateDir, rm, tts)
@@ -124,10 +125,12 @@ func main() {
 		IdleTimeout:       180 * time.Second,
 	}
 
+	activeWatches, _ := rm.WatcherStats()
 	slog.Info("doc-lens starting",
 		"listen", fmt.Sprintf("http://%s:%d", cfg.Host, cfg.Port),
 		"version", buildVersion,
 		"repos", len(cfg.Repositories),
+		"active_watches", activeWatches,
 		"state_dir", cfg.StateDir,
 		"tts_provider", tts.ProviderName(),
 		"tts_enabled", tts.IsAvailable(),
@@ -145,6 +148,7 @@ func main() {
 	}()
 
 	stopBackground := func() {
+		rm.Close()
 		tts.Close()
 		lq.Close()
 		sm.Close()

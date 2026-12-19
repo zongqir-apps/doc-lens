@@ -34,7 +34,8 @@ func (a *App) handleTree(w http.ResponseWriter, r *http.Request) {
 	if refresh {
 		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	} else {
-		w.Header().Set("Cache-Control", "private, max-age=120, stale-while-revalidate=600")
+		// 使用 private, no-cache 配合强 ETag 304 协商：目录未变零字节 304，fsnotify/SWR 刷新后客户端立即感知
+		w.Header().Set("Cache-Control", "private, no-cache")
 	}
 
 	// 304 条件协商快速返回，0 毫秒零字节穿透
