@@ -243,7 +243,7 @@ export function renderWelcomeDashboard() {
   if (chapters.length > 0) {
     chapters.forEach((ch, idx) => {
       const decodedLastPath = lastRead ? safeDecodeURIComponent(lastRead.path) : '';
-      const isCurrentChapter = lastRead && ch.path && (decodedLastPath.includes(ch.path) || ch.docs.some(d => safeDecodeURIComponent(d.fullRoute) === decodedLastPath));
+      const isCurrentChapter = lastRead && ch.path && (decodedLastPath.includes(ch.path) || (Array.isArray(ch.docs) && ch.docs.some(d => safeDecodeURIComponent(d.fullRoute) === decodedLastPath)));
       let docListHtml = '';
       ch.docs.slice(0, 6).forEach(doc => {
         const isDocActive = lastRead && (safeDecodeURIComponent(doc.fullRoute) === decodedLastPath);

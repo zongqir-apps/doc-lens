@@ -8,11 +8,12 @@ import { cleanDocTitle, escapeHtml, formatStorageBytes } from './utils.js';
 let offlineQueryInFlight = false;
 
 export async function refreshListenQueueOfflineStatus() {
-  if (offlineQueryInFlight || state.isShareMode || !audioState.queue.items.length) return;
+  const items = Array.isArray(audioState.queue?.items) ? audioState.queue.items : [];
+  if (offlineQueryInFlight || state.isShareMode || !items.length) return;
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
   offlineQueryInFlight = true;
   try {
-    const urls = audioState.queue.items
+    const urls = items
       .filter(item => !item.share_id && item.repo_id && item.path)
       .map(item => buildAudioUrl(item.repo_id, item.path, audioState.voice));
     if (!urls.length) return;
@@ -27,8 +28,9 @@ export async function refreshListenQueueOfflineStatus() {
       nextSet.forEach(u => offlineCachedAudioUrls.add(u));
       if (changed && el.listenQueueList) {
         // 局部刷新徽标，避免重复递归
+        const currentItems = Array.isArray(audioState.queue?.items) ? audioState.queue.items : [];
         el.listenQueueList.querySelectorAll('.listen-queue-item').forEach(row => {
-          const item = audioState.queue.items.find(v => v.id === row.dataset.id);
+          const item = currentItems.find(v => v.id === row.dataset.id);
           if (!item || item.share_id) return;
           const audioUrl = buildAudioUrl(item.repo_id, item.path, audioState.voice);
           const strong = row.querySelector('.listen-item-info strong');
@@ -53,7 +55,8 @@ export async function refreshListenQueueOfflineStatus() {
 }
 
 export async function cacheListenQueueOffline() {
-  if (!el.listenQueueCacheBtn || state.isShareMode || !audioState.queue.items.length) return;
+  const items = Array.isArray(audioState.queue?.items) ? audioState.queue.items : [];
+  if (!el.listenQueueCacheBtn || state.isShareMode || !items.length) return;
   const t = window.t || ((k) => k);
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
     alert(t('pwa.swNeedHttps'));
@@ -66,7 +69,7 @@ export async function cacheListenQueueOffline() {
 
   try {
     const urls = [];
-    for (const item of audioState.queue.items) {
+    for (const item of items) {
       if (item.share_id || !item.repo_id || !item.path) continue;
       urls.push(buildAudioUrl(item.repo_id, item.path, audioState.voice));
       if (item.route) {

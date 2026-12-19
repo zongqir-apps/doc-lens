@@ -342,7 +342,8 @@ export async function playDocAudio(doc, forceRegenerate) {
   const repoId = doc.repo_id || (state.currentRepo ? state.currentRepo.ID : '');
   const relPath = (doc.rel_path || doc.path || '').replace(/^\/+/, '');
   const docTitle = relPath.split('/').pop().replace(/\.md$/i, '') || (window.t ? window.t('audio.defaultTrackTitle') : '文档音频');
-  audioState.queueItem = audioState.queue.items.find(item => item.repo_id === repoId && item.path === relPath) || null;
+  const queueItems = Array.isArray(audioState.queue?.items) ? audioState.queue.items : [];
+  audioState.queueItem = queueItems.find(item => item.repo_id === repoId && item.path === relPath) || null;
 
   if (el.docAudioBar) {
     el.docAudioBar.style.display = 'block';

@@ -18,6 +18,9 @@ import {
   extractNodeTitle
 } from '../../web/js/modules/mindmap.js';
 
+import { normalizeListenQueue } from '../../web/js/modules/listen-queue.js';
+import { getFavorites } from '../../web/js/modules/favorites.js';
+
 import {
   DOMPURIFY_CONFIG,
   configureDomPurifyInstance,
@@ -219,4 +222,19 @@ test('versionedAssetUrl appends content hash once and preserves existing query s
   assert.equal(versionedAssetUrl('/css/katex.min.css', hashes), '/css/katex.min.css?v=deadbeef');
   assert.equal(versionedAssetUrl('/js/mermaid.min.js?v=manual', hashes), '/js/mermaid.min.js?v=manual');
   assert.equal(versionedAssetUrl('/js/unknown.js', hashes), '/js/unknown.js');
+});
+
+test('normalizeListenQueue and getFavorites guard against null JSON payloads', () => {
+  assert.deepEqual(normalizeListenQueue(null), { current_id: '', items: [] });
+  assert.deepEqual(normalizeListenQueue({ current_id: '', items: null }), { current_id: '', items: [] });
+  assert.deepEqual(normalizeListenQueue({ current_id: 'abc', items: [{ id: 'abc' }] }), { current_id: 'abc', items: [{ id: 'abc' }] });
+
+  const prevLS = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => 'null' };
+  try {
+    assert.deepEqual(getFavorites(), []);
+  } finally {
+    if (prevLS === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevLS;
+  }
 });

@@ -71,7 +71,7 @@ func (rm *RepoManager) SearchContext(ctx context.Context, repoID string, query s
 
 // searchTitlesAndPaths 从内存缓存树中毫秒级检索标题与路径（精确/前缀/包含优先 + sahilm/fuzzy 模糊回退）
 func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, limit int) ([]SearchResultItem, error) {
-	var results []SearchResultItem
+	results := make([]SearchResultItem, 0)
 	lowerQ := strings.ToLower(query)
 	seenRealPaths := make(map[string]struct{})
 
@@ -256,10 +256,10 @@ func (rm *RepoManager) searchContent(parentCtx context.Context, repos []*RepoCon
 	const numWorkers = 4
 	jobs := make(chan contentSearchCandidate, 64)
 	var (
-		resMu   sync.Mutex
-		results []SearchResultItem
-		wg      sync.WaitGroup
+		resMu sync.Mutex
+		wg    sync.WaitGroup
 	)
+	results := make([]SearchResultItem, 0)
 
 	worker := func() {
 		defer wg.Done()

@@ -96,7 +96,8 @@ func (lm *ListenQueueManager) snapshot() ListenQueue {
 	lm.mu.Lock()
 	defer lm.mu.Unlock()
 	q := lm.queue
-	q.Items = append([]ListenItem(nil), lm.queue.Items...)
+	q.Items = make([]ListenItem, len(lm.queue.Items))
+	copy(q.Items, lm.queue.Items)
 	return q
 }
 

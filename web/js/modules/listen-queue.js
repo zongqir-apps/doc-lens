@@ -35,6 +35,20 @@ export function saveGuestListenQueue() {
   updateListenQueueUI();
 }
 
+export function normalizeListenQueue(queue) {
+  return {
+    current_id: queue && typeof queue.current_id === 'string' ? queue.current_id : '',
+    items: queue && Array.isArray(queue.items) ? queue.items : []
+  };
+}
+
+function getQueueItems() {
+  if (!audioState.queue || !Array.isArray(audioState.queue.items)) {
+    audioState.queue = normalizeListenQueue(audioState.queue);
+  }
+  return audioState.queue.items;
+}
+
 export async function loadListenQueue() {
   const loadVersion = ++audioState.queueLoadVersion;
   if (state.isShareMode) {
@@ -48,12 +62,12 @@ export async function loadListenQueue() {
   const queue = await res.json();
   if (loadVersion !== audioState.queueLoadVersion || state.isShareMode) return;
   if (audioState.queueItem && audioState.queueItem.share_id) audioState.queueItem = null;
-  audioState.queue = queue;
+  audioState.queue = normalizeListenQueue(queue);
   updateListenQueueUI();
 }
 
 function updateListenQueueUI() {
-  const count = audioState.queue.items.length;
+  const count = getQueueItems().length;
   const badge = document.getElementById('listenQueueCount');
   if (badge) {
     badge.textContent = count;
@@ -82,9 +96,10 @@ function addSharedToListenQueue(docData) {
   if (!state.shareId) return false;
   const subpath = docData.is_folder ? (docData.subpath || '') : '';
   const id = `${state.shareId}:${subpath}`;
-  const existing = audioState.queue.items.find(item => item.id === id);
+  const items = getQueueItems();
+  const existing = items.find(item => item.id === id);
   if (!existing) {
-    audioState.queue.items.push({
+    items.push({
       id, share_id: state.shareId, subpath,
       title: docData.doc_title ? cleanDocTitle(docData.doc_title) : (docData.title || (window.t ? window.t('audio.sharedDocTitle') : '分享文章')),
       position: 0, status: 'pending'
@@ -131,7 +146,7 @@ export function renderListenCurrentDocCard() {
       const title = sDoc.doc_title ? cleanDocTitle(sDoc.doc_title) : (sDoc.title || t('audio.sharedDocTitle'));
       const expectedUrl = new URL(buildSharedAudioUrl(state.shareId, subpath), window.location.href).href;
       const isCurrentPlaying = !!(audioState.isPlaying && audioState.audio && audioState.audio.src === expectedUrl);
-      const isInQueue = audioState.queue.items.some(item => item.id === id);
+      const isInQueue = getQueueItems().some(item => item.id === id);
       docInfo = {
         title,
         isCurrentPlaying,
@@ -153,7 +168,7 @@ export function renderListenCurrentDocCard() {
     const curPlayingRepo = audioState.currentDoc ? (audioState.currentDoc.repo_id || '') : '';
     const curPlayingPath = audioState.currentDoc ? (audioState.currentDoc.rel_path || audioState.currentDoc.path || '').replace(/^\/+/, '') : '';
     const isCurrentPlaying = !!(audioState.isPlaying && curPlayingRepo === repoId && curPlayingPath === relPath);
-    const isInQueue = audioState.queue.items.some(item => item.repo_id === repoId && item.path === relPath);
+    const isInQueue = getQueueItems().some(item => item.repo_id === repoId && item.path === relPath);
     docInfo = {
       title,
       isCurrentPlaying,
@@ -209,7 +224,7 @@ export function renderListenCurrentDocCard() {
 
 function syncListenQueueSectionHeader() {
   const t = window.t || ((k) => k);
-  const count = audioState.queue.items.length;
+  const count = getQueueItems().length;
   const hasCurrentCard = !!(el.listenCurrentDocCard && el.listenCurrentDocCard.style.display !== 'none');
   if (el.listenQueueSectionBar) {
     el.listenQueueSectionBar.style.display = (hasCurrentCard || count > 0) ? 'flex' : 'none';
@@ -230,7 +245,7 @@ function syncListenQueueSectionHeader() {
 }
 
 export async function clearListenQueue() {
-  if (!audioState.queue.items.length) return;
+  if (!getQueueItems().length) return;
   if (!confirm(window.t ? window.t('audio.queueClearConfirm') : '确定清空全部稍后听内容吗？')) return;
   audioState.queueLoadVersion++;
   audioState.queue = { current_id: '', items: [] };
@@ -255,7 +270,7 @@ export async function clearListenQueue() {
 async function removeListenQueueItem(item) {
   if (!item) return;
   audioState.queueLoadVersion++;
-  audioState.queue.items = audioState.queue.items.filter(v => v.id !== item.id);
+  audioState.queue.items = getQueueItems().filter(v => v.id !== item.id);
   if (audioState.queue.current_id === item.id) {
     audioState.queue.current_id = audioState.queue.items.length ? audioState.queue.items[0].id : '';
   }
@@ -289,11 +304,12 @@ export function renderListenQueue() {
   renderListenCurrentDocCard();
   syncListenQueueSectionHeader();
   if (!el.listenQueueList) return;
-  if (!audioState.queue.items.length) {
+  const items = getQueueItems();
+  if (!items.length) {
     el.listenQueueList.innerHTML = `<div class="listen-queue-empty">${window.t ? window.t('audio.queueEmpty') : '暂无待播内容，可在文章顶部点击「稍后听」添加'}</div>`;
     return;
   }
-  el.listenQueueList.innerHTML = audioState.queue.items.map((item, index) => {
+  el.listenQueueList.innerHTML = items.map((item, index) => {
     const t = window.t || ((k) => k);
     const audioUrl = item.share_id ? '' : buildAudioUrl(item.repo_id, item.path, audioState.voice);
     const isCached = audioUrl && offlineCachedAudioUrls.has(audioUrl);
@@ -302,7 +318,7 @@ export function renderListenQueue() {
     return `<div class="listen-queue-item ${item.id === audioState.queue.current_id ? 'active' : ''}" data-id="${escapeHtml(item.id)}"><button class="listen-item-play">${item.status === 'completed' ? '✓' : '▶'}</button><div class="listen-item-info"><strong>${escapeHtml(item.title)}${offlineBadge}</strong><small>${index + 1} · ${escapeHtml(posText)}</small></div><button class="listen-item-remove">✕</button></div>`;
   }).join('');
   el.listenQueueList.querySelectorAll('.listen-queue-item').forEach(row => {
-    const item = audioState.queue.items.find(v => v.id === row.dataset.id);
+    const item = getQueueItems().find(v => v.id === row.dataset.id);
     row.querySelector('.listen-item-play').addEventListener('click', () => playListenItem(item));
     row.querySelector('.listen-item-info').addEventListener('click', () => playListenItem(item));
     row.querySelector('.listen-item-remove').addEventListener('click', () => removeListenQueueItem(item));
@@ -342,11 +358,12 @@ export function playListenItem(item, immediate) {
 }
 
 export function advanceListenQueueAfterEnd(finishedItem) {
-  const finishedIndex = audioState.queue.items.findIndex(item => item.id === finishedItem.id);
-  const nextItem = finishedIndex >= 0 ? audioState.queue.items[finishedIndex + 1] : null;
+  const items = getQueueItems();
+  const finishedIndex = items.findIndex(item => item.id === finishedItem.id);
+  const nextItem = finishedIndex >= 0 ? items[finishedIndex + 1] : null;
 
   // 锁屏时必须在 ended 事件的同步调用链里立即更换音频，避免等待网络请求后丢失播放权限。
-  audioState.queue.items = audioState.queue.items.filter(item => item.id !== finishedItem.id);
+  audioState.queue.items = items.filter(item => item.id !== finishedItem.id);
   audioState.queueItem = null;
   if (nextItem) {
     playListenItem(nextItem, true);
@@ -373,7 +390,7 @@ export function advanceListenQueueAfterEnd(finishedItem) {
 }
 
 export function playAdjacentQueueItem(direction) {
-  const items = audioState.queue.items || [];
+  const items = getQueueItems();
   if (!items.length) return;
   let index = items.findIndex(item => item.id === (audioState.queueItem && audioState.queueItem.id));
   if (index < 0) index = items.findIndex(item => item.id === audioState.queue.current_id);
@@ -383,7 +400,7 @@ export function playAdjacentQueueItem(direction) {
 
 export function saveListenProgress(id, position, status) {
   if (!id) return;
-  const item = audioState.queue.items.find(v => v.id === id);
+  const item = getQueueItems().find(v => v.id === id);
   if (item) { item.position = position; item.status = status; audioState.queue.current_id = id; }
   if (item && item.share_id) {
     saveGuestListenQueue();

@@ -340,7 +340,7 @@ func (sm *ShareManager) ListShares(repoID, relPath string) []*ShareItem {
 	cleanRel := filepath.ToSlash(filepath.Clean(relPath))
 	cleanRel = strings.TrimPrefix(cleanRel, "/")
 
-	var result []*ShareItem
+	result := make([]*ShareItem, 0)
 	now := time.Now().Unix()
 
 	for _, item := range sm.shares {

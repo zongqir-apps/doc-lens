@@ -550,6 +550,34 @@ func TestListenQueue_CRUDAndGracefulCancel(t *testing.T) {
 	h := app.routes()
 	cookie := loginAndGetCookie(t, h, pass)
 
+	// 0 条记录时 /api/listen-queue、/api/shares、/api/search 必须返回空数组 [] 而非 JSON null，防止前端 .some()/.length 崩溃
+	reqInitQ := httptest.NewRequest(http.MethodGet, "/api/listen-queue", nil)
+	reqInitQ.RemoteAddr = "127.0.0.1:44001"
+	reqInitQ.AddCookie(cookie)
+	wInitQ := httptest.NewRecorder()
+	h.ServeHTTP(wInitQ, reqInitQ)
+	if wInitQ.Code != http.StatusOK || !strings.Contains(wInitQ.Body.String(), `"items":[]`) {
+		t.Fatalf("empty listen queue must serialize items as [], got %d %s", wInitQ.Code, wInitQ.Body.String())
+	}
+
+	reqEmptyShares := httptest.NewRequest(http.MethodGet, "/api/shares", nil)
+	reqEmptyShares.RemoteAddr = "127.0.0.1:44001"
+	reqEmptyShares.AddCookie(cookie)
+	wEmptyShares := httptest.NewRecorder()
+	h.ServeHTTP(wEmptyShares, reqEmptyShares)
+	if wEmptyShares.Code != http.StatusOK || strings.TrimSpace(wEmptyShares.Body.String()) != "[]" {
+		t.Fatalf("empty /api/shares must serialize as [], got %d %s", wEmptyShares.Code, wEmptyShares.Body.String())
+	}
+
+	reqEmptySearch := httptest.NewRequest(http.MethodGet, "/api/search?q=no_such_hit_zz999&mode=title", nil)
+	reqEmptySearch.RemoteAddr = "127.0.0.1:44001"
+	reqEmptySearch.AddCookie(cookie)
+	wEmptySearch := httptest.NewRecorder()
+	h.ServeHTTP(wEmptySearch, reqEmptySearch)
+	if wEmptySearch.Code != http.StatusOK || strings.TrimSpace(wEmptySearch.Body.String()) != "[]" {
+		t.Fatalf("empty /api/search must serialize as [], got %d %s", wEmptySearch.Code, wEmptySearch.Body.String())
+	}
+
 	// POST 添加队列并触发后台 prepare
 	reqAdd := httptest.NewRequest(http.MethodPost, "/api/listen-queue", strings.NewReader(`{"repoID":"docs","path":"guide/intro.md","title":"Intro"}`))
 	reqAdd.RemoteAddr = "127.0.0.1:44001"

@@ -10,7 +10,8 @@ import { escapeHtml, formatTimeAgo } from './utils.js';
 // =========================================================================
 export function getFavorites() {
   try {
-    return JSON.parse(localStorage.getItem('doc_lens_favorites') || '[]');
+    const parsed = JSON.parse(localStorage.getItem('doc_lens_favorites') || '[]');
+    return Array.isArray(parsed) ? parsed : [];
   } catch (e) {
     return [];
   }
