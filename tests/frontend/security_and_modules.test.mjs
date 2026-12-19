@@ -33,14 +33,14 @@ import {
 } from '../../web/js/modules/sanitize.js';
 
 import MarkdownItGitHubAlerts from '../../web/js/modules/markdown-it-github-alerts.js';
-import { renderIconSvg, SVG_ICONS } from '../../web/js/modules/icons.js';
+import { icon, SVG_ICONS } from '../../web/js/modules/icons.js';
 import { state, el, audioState } from '../../web/js/modules/state.js';
 
 const require = createRequire(import.meta.url);
 
 test('core leaf modules load cleanly in Node without DOM/localStorage crashes', () => {
-  assert.ok(SVG_ICONS.folder.includes('<dl-icon'));
-  assert.ok(renderIconSvg('folder').includes('<svg'));
+  assert.ok(SVG_ICONS.folder.includes('data-lucide="folder"'));
+  assert.ok(icon('folder', { size: 16 }).includes('width="16"'));
   assert.equal(state.authenticated, false);
   assert.equal(typeof el, 'object');
   assert.equal(audioState.voice, 'zh-CN-YunyangNeural');

@@ -251,7 +251,7 @@ export function formatAudioTime(secs) {
 
 function updateAudioPlayButtonUI(isPlaying) {
   if (el.audioPlayIcon) {
-    el.audioPlayIcon.innerHTML = icon(isPlaying ? 'pause-solid' : 'play-solid', { size: 15 });
+    el.audioPlayIcon.innerHTML = icon(isPlaying ? 'pause' : 'play', { size: 15, solid: true });
   }
   syncPodcastSheetUI();
   const listenTab = document.querySelector('.mobile-tab-item[data-mob-tab="listen"]');

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 import { splitSearchTerms } from '../../web/js/modules/search.js';
@@ -167,56 +168,124 @@ test('UI icon consistency: zero stray decorative emojis in HTML, i18n, and first
   assert.deepEqual(violations, [], `found stray decorative emojis:\n${violations.join('\n')}`);
 });
 
-test('dl-icon registry: all ICON_DEFS render sized SVGs, sanitize inputs, and zero stray raw <svg> tags exist', async () => {
-  const { ICON_DEFS, SVG_ICONS, icon, renderIconSvg, resolveIconDef } = await import('../../web/js/modules/icons.js');
+test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide icons, zero raw <svg> or <dl-icon>', async () => {
+  const require = createRequire(import.meta.url);
+  const lucide = require('../../web/js/lucide.min.js');
+  const lucideSrc = fs.readFileSync(path.join(repoRoot, 'web/js/lucide.min.js'), 'utf8');
+  assert.equal(/\beval\s*\(/.test(lucideSrc), false, 'lucide.min.js must not call eval()');
+  assert.equal(/\bnew\s+Function\s*\(/.test(lucideSrc), false, 'lucide.min.js must not call new Function()');
+  assert.ok(Object.keys(lucide.icons).length > 1000, 'vendored lucide bundle should expose full icons registry');
 
-  for (const name of Object.keys(ICON_DEFS)) {
-    const svg = renderIconSvg(name);
-    assert.ok(svg.startsWith('<svg '), `ICON_DEFS['${name}'] must render <svg>`);
-    assert.ok(/\bwidth="\d+(\.\d+)?"/.test(svg), `ICON_DEFS['${name}'] missing explicit width`);
-    assert.ok(/\bheight="\d+(\.\d+)?"/.test(svg), `ICON_DEFS['${name}'] missing explicit height`);
+  const { ICON_PRESETS, SVG_ICONS, icon, toLucidePascalName } = await import('../../web/js/modules/icons.js');
+
+  for (const [key, [lucideName]] of Object.entries(ICON_PRESETS)) {
+    const pascal = toLucidePascalName(lucideName);
+    assert.ok(lucide.icons[pascal], `ICON_PRESETS.${key} -> '${lucideName}' (${pascal}) not found in lucide.icons`);
+    const markup = SVG_ICONS[key];
+    assert.ok(markup.includes(`data-lucide="${lucideName}"`), `SVG_ICONS.${key} missing data-lucide="${lucideName}"`);
+    assert.ok(/\bwidth="\d+(\.\d+)?"/.test(markup), `SVG_ICONS.${key} missing explicit width`);
+    assert.ok(/\bheight="\d+(\.\d+)?"/.test(markup), `SVG_ICONS.${key} missing explicit height`);
   }
 
-  assert.equal(renderIconSvg('nonexistent-icon-xyz'), '');
-  const safeColored = renderIconSvg('check', { color: '"><script>alert(1)</script>' });
+  // XSS sanitization check in fallback and browser paths
+  const safeColored = icon('check', { color: '"><script>alert(1)</script>' });
   assert.equal(safeColored.includes('<script>'), false);
-  assert.ok(icon('folder-open', { size: 16 }).includes('<dl-icon name="folder-open" size="16"></dl-icon>'));
 
-  for (const [key, markup] of Object.entries(SVG_ICONS)) {
-    const m = markup.match(/^<dl-icon\b[^>]*\bname="([^"]+)"/);
-    assert.ok(m, `SVG_ICONS.${key} must output <dl-icon>`);
-    assert.ok(resolveIconDef(m[1]), `SVG_ICONS.${key} references unknown icon '${m[1]}'`);
+  // Exercise real lucide.createElement() with a lightweight SVG DOM shim
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  try {
+    const makeEl = (tag) => {
+      const attrs = new Map();
+      const children = [];
+      return {
+        tagName: tag,
+        setAttribute: (k, v) => attrs.set(k, String(v)),
+        appendChild: (c) => children.push(c),
+        get outerHTML() {
+          const a = [...attrs.entries()].map(([k, v]) => `${k}="${v}"`).join(' ');
+          const inner = children.map((c) => c.outerHTML).join('');
+          return `<${tag}${a ? ' ' + a : ''}>${inner}</${tag}>`;
+        }
+      };
+    };
+    globalThis.window = { lucide };
+    globalThis.document = { createElementNS: (_, tag) => makeEl(tag) };
+
+    const rendered = icon('folder-open', { size: 16, strokeWidth: 2.2 });
+    assert.ok(rendered.startsWith('<svg '), 'browser icon() must render official <svg> via lucide.createElement');
+    assert.ok(rendered.includes('class="lucide lucide-folder-open"'), 'rendered SVG must carry lucide classes');
+    assert.ok(rendered.includes('width="16"') && rendered.includes('height="16"'), 'rendered SVG must keep explicit width/height');
+    assert.ok(rendered.includes('<path '), 'rendered SVG must include official Lucide path nodes');
+
+    const solidPlay = icon('play', { size: 15, solid: true });
+    assert.ok(solidPlay.includes('fill="currentColor"') && solidPlay.includes('stroke="none"'), 'solid option must set fill without stroke');
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
   }
 
-  const targets = [
+  const indexHtml = fs.readFileSync(path.join(repoRoot, 'web/index.html'), 'utf8');
+  const lucidePos = indexHtml.indexOf('<script defer src="/js/lucide.min.js"></script>');
+  const appPos = indexHtml.indexOf('<script type="module" src="/js/app.js"></script>');
+  assert.ok(lucidePos > 0 && lucidePos < appPos, 'index.html must defer-load /js/lucide.min.js before app.js');
+
+  const firstPartyTargets = [
     path.join(repoRoot, 'web/index.html'),
     path.join(repoRoot, 'web/js/app.js'),
     ...fs.readdirSync(path.join(repoRoot, 'web/js/modules'))
-      .filter((f) => f.endsWith('.js') && !['icons.js', 'floating-ui.js', 'markdown-it-github-alerts.js'].includes(f))
+      .filter((f) => f.endsWith('.js') && !['floating-ui.js', 'markdown-it-github-alerts.js'].includes(f))
       .map((f) => path.join(repoRoot, 'web/js/modules', f))
   ];
   const rawSvgs = [];
   const unknownIcons = [];
-  for (const file of targets) {
+  const strayDlIcons = [];
+  let htmlLucideCount = 0;
+
+  for (const file of firstPartyTargets) {
     const src = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(repoRoot, file);
+    if (src.includes('dl-icon')) strayDlIcons.push(rel);
     for (const m of src.matchAll(/<svg\b[^>]*>/g)) {
       if (m[0].includes('id="mindmapSvg"')) continue;
-      rawSvgs.push(`${path.relative(repoRoot, file)}: ${m[0].slice(0, 70)}`);
+      rawSvgs.push(`${rel}: ${m[0].slice(0, 70)}`);
     }
-    for (const m of src.matchAll(/<dl-icon\b([^>]*)>/g)) {
-      const attrs = m[1];
-      const nameM = attrs.match(/\bname="([^"]+)"/);
-      if (nameM && !resolveIconDef(nameM[1])) unknownIcons.push(`${path.relative(repoRoot, file)}: ${nameM[1]}`);
-      const sizeM = attrs.match(/\bsize="([^"]+)"/);
-      if (sizeM) {
-        const num = parseFloat(sizeM[1]);
-        assert.ok(num >= 10 && num <= 64, `${path.relative(repoRoot, file)} has suspect <dl-icon> size="${sizeM[1]}"`);
+    if (file.endsWith('index.html')) {
+      for (const m of src.matchAll(/<i\b([^>]*\bdata-lucide="([^"]+)"[^>]*)>/g)) {
+        htmlLucideCount++;
+        const attrs = m[1];
+        const name = m[2];
+        const pascal = toLucidePascalName(name);
+        if (!lucide.icons[pascal]) unknownIcons.push(`${rel}: data-lucide="${name}"`);
+        const wM = attrs.match(/\bwidth="([^"]+)"/);
+        const hM = attrs.match(/\bheight="([^"]+)"/);
+        assert.ok(wM && hM, `${rel} <i data-lucide="${name}"> must have explicit width & height`);
+        const w = parseFloat(wM[1]);
+        const h = parseFloat(hM[1]);
+        assert.ok(w >= 10 && w <= 64 && h >= 10 && h <= 64, `${rel} <i data-lucide="${name}"> has suspect size ${w}x${h}`);
+      }
+    } else if (!file.endsWith('icons.js')) {
+      for (const m of src.matchAll(/\bicon\(\s*([^,\n)]+)/g)) {
+        const firstArg = m[1];
+        for (const lit of firstArg.matchAll(/['"]([a-zA-Z0-9-]+)['"]/g)) {
+          const name = lit[1];
+          if (!lucide.icons[toLucidePascalName(name)]) {
+            unknownIcons.push(`${rel}: icon('${name}')`);
+          }
+        }
       }
     }
-    for (const m of src.matchAll(/\bicon\(\s*'([a-zA-Z0-9-]+)'/g)) {
-      if (!resolveIconDef(m[1])) unknownIcons.push(`${path.relative(repoRoot, file)}: ${m[1]}`);
-    }
   }
+
+  for (const cssFile of fs.readdirSync(path.join(repoRoot, 'web/css')).filter((f) => f.endsWith('.css'))) {
+    const src = fs.readFileSync(path.join(repoRoot, 'web/css', cssFile), 'utf8');
+    if (src.includes('dl-icon')) strayDlIcons.push(`web/css/${cssFile}`);
+  }
+
+  assert.equal(htmlLucideCount, 97, `expected 97 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
   assert.deepEqual(rawSvgs, [], `found unmigrated raw <svg> tags:\n${rawSvgs.join('\n')}`);
-  assert.deepEqual(unknownIcons, [], `found invalid <dl-icon> names:\n${unknownIcons.join('\n')}`);
+  assert.deepEqual(unknownIcons, [], `found invalid Lucide icon names:\n${unknownIcons.join('\n')}`);
+  assert.deepEqual(strayDlIcons, [], `found leftover dl-icon references:\n${strayDlIcons.join('\n')}`);
 });

@@ -269,7 +269,7 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
       const canToggleDirection = flowInfo !== null;
       const isVisuallyVert = isFlowchartVisuallyVertical(rawCode, targetDir);
       const chartTitle = wrapper.getAttribute('data-chart-title');
-      const titleHtml = chartTitle ? `<div class="diagram-custom-title">${icon('layout-panel', { size: 15, style: 'color:var(--text-accent, #3b82f6);flex-shrink:0;' })}<span>${escapeHtml(chartTitle)}</span></div>` : '';
+      const titleHtml = chartTitle ? `<div class="diagram-custom-title">${icon('layout-panel-left', { size: 15, style: 'color:var(--text-accent, #3b82f6);flex-shrink:0;' })}<span>${escapeHtml(chartTitle)}</span></div>` : '';
 
       wrapper.innerHTML = `
         ${titleHtml}
@@ -279,14 +279,14 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
             <button type="button" class="mermaid-tool-btn mermaid-dir-toggle-btn" 
               title="排版方向：${isVisuallyVert ? '当前为纵向排布，点击切换为横排' : '当前为横排，点击切换为纵向排布'}" 
               aria-label="切换流程图排版方向">
-              ${icon(isVisuallyVert ? 'direction-horizontal' : 'direction-vertical', { size: 14, strokeWidth: 2.2 })}
+              ${icon(isVisuallyVert ? 'arrow-left-right' : 'arrow-up-down', { size: 14, strokeWidth: 2.2 })}
             </button>
           ` : ''}
           <button type="button" class="mermaid-tool-btn mermaid-copy-svg-btn" title="复制矢量 SVG (可直接无损粘贴进 Word/PPT 转换为形状)" aria-label="复制矢量 SVG">
             ${icon('copy', { size: 14 })}
           </button>
           <button type="button" class="mermaid-tool-btn mermaid-fullscreen-btn" title="全屏高清查看 (点击图表亦可放大)" aria-label="全屏高清查看">
-            ${icon('maximize', { size: 14, strokeWidth: 2.2 })}
+            ${icon('maximize-2', { size: 14, strokeWidth: 2.2 })}
           </button>
         </div>
         <div class="mermaid-viewport">

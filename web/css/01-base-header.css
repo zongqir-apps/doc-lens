@@ -121,22 +121,15 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 统一矢量图标组件 (<dl-icon>) 基础盒模型与首屏未升级防抖动占位 */
-dl-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  line-height: 1;
-  vertical-align: middle;
-}
-
-dl-icon:not(:defined) {
+/* Lucide 官方矢量图标基础盒模型与未替换前防抖动占位 */
+i[data-lucide] {
+  display: inline-block;
   width: 14px;
   height: 14px;
+  flex-shrink: 0;
 }
 
-dl-icon > svg {
+svg.lucide {
   display: block;
   flex-shrink: 0;
 }

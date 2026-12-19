@@ -1,4 +1,4 @@
-import './modules/icons.js';
+import { initLucideIcons } from './modules/icons.js';
 import { initAudioPlayer } from './modules/audio.js';
 import { renderWelcomeDashboard } from './modules/dashboard.js';
 import { clearRecentReads, loadRecentCreated, renderFavorites, renderRecentReads } from './modules/favorites.js';
@@ -35,6 +35,7 @@ async function initApp() {
   }
 
   bindDOMElements();
+  initLucideIcons();
   if (window.i18n && window.i18n.apply) window.i18n.apply();
   initI18nListener();
   applyTheme(state.themeMode);

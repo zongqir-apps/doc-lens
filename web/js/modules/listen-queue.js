@@ -195,7 +195,7 @@ export function renderListenCurrentDocCard() {
     ? `<span class="listen-current-doc-pill is-playing">${escapeHtml(t('audio.statusPlaying'))}</span>`
     : (docInfo.isInQueue ? `<span class="listen-current-doc-pill">${escapeHtml(t('audio.queueAlreadyIn'))}</span>` : '');
 
-  const playIcon = icon(docInfo.isCurrentPlaying ? 'pause-solid' : 'play-solid', { size: 13 });
+  const playIcon = icon(docInfo.isCurrentPlaying ? 'pause' : 'play', { size: 13, solid: true });
   const queueIcon = icon(docInfo.isInQueue ? 'check' : 'plus', { size: 13, strokeWidth: docInfo.isInQueue ? 2.4 : 2.2 });
 
   el.listenCurrentDocCard.style.display = 'block';
@@ -521,7 +521,7 @@ export function syncPodcastSheetUI() {
     if (curEl) curEl.textContent = formatAudioTime(cur);
     if (durEl) durEl.textContent = Number.isFinite(dur) && dur > 0 ? formatAudioTime(dur) : '--:--';
   }
-  if (playBtn) playBtn.innerHTML = audioState.isPlaying ? SVG_ICONS.pauseSolid : SVG_ICONS.playSolid;
+  if (playBtn) playBtn.innerHTML = icon(audioState.isPlaying ? 'pause' : 'play', { size: 22, solid: true });
   if (coverWrap) coverWrap.classList.toggle('is-playing', !!audioState.isPlaying);
   if (speedBtn) speedBtn.textContent = `${audioState.speed}x`;
   updateSleepTimerUI();

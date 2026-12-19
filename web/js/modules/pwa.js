@@ -206,7 +206,7 @@ function initNativeBrowserMenuGuard() {
     const inArticle = target.closest('.markdown-body, .code-block-wrapper pre');
     if (!inArticle) return false;
     // 正文中的按钮、工具栏、图片、矢量图、链接在长按时不弹浏览器原生菜单
-    if (target.closest('button, .btn, a, img, svg, dl-icon, .mermaid-wrapper, .code-header, .properties-card')) {
+    if (target.closest('button, .btn, a, img, svg, .mermaid-wrapper, .code-header, .properties-card')) {
       const sel = window.getSelection ? window.getSelection().toString().trim() : '';
       return sel.length > 0;
     }
