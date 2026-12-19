@@ -357,7 +357,7 @@ func (a *App) routes() http.Handler {
 	})
 
 	setStaticCacheHeaders := func(w http.ResponseWriter, r *http.Request, path string) {
-		if strings.HasSuffix(path, ".woff2") || strings.HasSuffix(path, ".woff") || strings.Contains(path, "mermaid.min.js") || strings.Contains(path, "markdown-it.min.js") || strings.Contains(path, "prism.min.") || strings.Contains(path, "markmap.min.js") {
+		if strings.HasSuffix(path, ".woff2") || strings.HasSuffix(path, ".woff") || strings.Contains(path, "mermaid.min.js") || strings.Contains(path, "markdown-it.min.js") || strings.Contains(path, "prism.min.") || strings.Contains(path, "markmap.min.js") || strings.Contains(path, "katex.min.") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else if strings.HasSuffix(path, "/app.js") || strings.HasSuffix(path, "/style.css") || strings.HasSuffix(path, "/i18n.js") || strings.HasSuffix(path, ".webmanifest") {
 			w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")

@@ -68,6 +68,8 @@
   };
 
   const mermaidStore = new Map();
+  const mathStore = new Map();
+  let katexLoadingPromise = null;
   const el = {};
   let mermaidObserver = null;
   let scrollSpyObserver = null;
@@ -5035,14 +5037,242 @@
     }
   }
 
+  function ensureKatexLoaded() {
+    if (window.katex && typeof window.katex.render === 'function') {
+      return Promise.resolve(window.katex);
+    }
+    if (katexLoadingPromise) return katexLoadingPromise;
+    katexLoadingPromise = new Promise((resolve, reject) => {
+      if (!document.getElementById('doclensKatexCss')) {
+        const link = document.createElement('link');
+        link.id = 'doclensKatexCss';
+        link.rel = 'stylesheet';
+        link.href = '/css/katex.min.css';
+        document.head.appendChild(link);
+      }
+      const script = document.createElement('script');
+      script.src = '/js/katex.min.js';
+      script.async = true;
+      script.onload = () => {
+        if (window.katex) resolve(window.katex);
+        else {
+          katexLoadingPromise = null;
+          reject(new Error('KaTeX loaded without global katex'));
+        }
+      };
+      script.onerror = (err) => {
+        katexLoadingPromise = null;
+        reject(err);
+      };
+      document.head.appendChild(script);
+    });
+    return katexLoadingPromise;
+  }
+
+  function extractMathPlaceholders(markdown, store) {
+    if (!markdown || !markdown.includes('$')) return markdown;
+    let counter = 0;
+    const addMath = (tex, display) => {
+      const id = counter++;
+      store.set(String(id), { tex, display });
+      return display ? `DOCLENSMATHBLOCK${id}END` : `DOCLENSMATHINLINE${id}END`;
+    };
+
+    const protectLineMath = (line) => {
+      if (!line.includes('$')) return line;
+      // 跳过行内代码 `...`
+      const parts = [];
+      let i = 0;
+      const n = line.length;
+      while (i < n) {
+        if (line[i] === '`') {
+          let ticks = 0;
+          while (i + ticks < n && line[i + ticks] === '`') ticks++;
+          const closeIdx = line.indexOf('`'.repeat(ticks), i + ticks);
+          if (closeIdx !== -1) {
+            parts.push({ code: true, text: line.slice(i, closeIdx + ticks) });
+            i = closeIdx + ticks;
+            continue;
+          }
+        }
+        const nextTick = line.indexOf('`', i);
+        if (nextTick === -1) {
+          parts.push({ code: false, text: line.slice(i) });
+          break;
+        }
+        parts.push({ code: false, text: line.slice(i, nextTick) });
+        i = nextTick;
+      }
+
+      return parts.map(part => {
+        if (part.code || !part.text.includes('$')) return part.text;
+        const s = part.text;
+        let out = '';
+        let p = 0;
+        const len = s.length;
+        while (p < len) {
+          if (s[p] === '\\' && p + 1 < len && s[p + 1] === '$') {
+            out += '\\$';
+            p += 2;
+            continue;
+          }
+          // 单行块级公式 $$...$$
+          if (s[p] === '$' && p + 1 < len && s[p + 1] === '$') {
+            let q = p + 2;
+            let found = -1;
+            while (q + 1 < len) {
+              if (s[q] === '\\') { q += 2; continue; }
+              if (s[q] === '$' && s[q + 1] === '$') { found = q; break; }
+              q++;
+            }
+            if (found !== -1) {
+              const tex = s.slice(p + 2, found).trim();
+              if (tex) {
+                out += addMath(tex, true);
+                p = found + 2;
+                continue;
+              }
+            }
+            out += '$$';
+            p += 2;
+            continue;
+          }
+          // 行内公式 $...$（遵循 Pandoc/GFM 严格边界，杜绝 $100 或 $10 ~ $20 误匹配）
+          if (s[p] === '$') {
+            const prev = p > 0 ? s[p - 1] : '';
+            const next = p + 1 < len ? s[p + 1] : '';
+            if (next && !/\s/.test(next) && next !== '$' && !/\d/.test(prev)) {
+              let q = p + 1;
+              let found = -1;
+              while (q < len) {
+                if (s[q] === '\\') { q += 2; continue; }
+                if (s[q] === '$') {
+                  if (q + 1 < len && s[q + 1] === '$') break;
+                  found = q;
+                  break;
+                }
+                q++;
+              }
+              if (found !== -1 && found > p + 1) {
+                const inner = s.slice(p + 1, found);
+                const afterClose = found + 1 < len ? s[found + 1] : '';
+                if (!/\s/.test(inner[inner.length - 1]) && !/\d/.test(afterClose) && !/^\d[\d,.\s]*$/.test(inner)) {
+                  out += addMath(inner, false);
+                  p = found + 1;
+                  continue;
+                }
+              }
+            }
+          }
+          out += s[p++];
+        }
+        return out;
+      }).join('');
+    };
+
+    const lines = markdown.split('\n');
+    const result = [];
+    let inFence = false;
+    let fenceChar = '';
+    let fenceLen = 0;
+
+    for (let idx = 0; idx < lines.length; idx++) {
+      const line = lines[idx];
+      const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (fenceMatch) {
+        const marker = fenceMatch[1];
+        if (!inFence) {
+          inFence = true;
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+          result.push(line);
+          continue;
+        } else if (marker[0] === fenceChar && marker.length >= fenceLen && /^\s*$/.test(line.slice(fenceMatch[0].length))) {
+          inFence = false;
+          result.push(line);
+          continue;
+        }
+      }
+      if (inFence) {
+        result.push(line);
+        continue;
+      }
+
+      // 多行块级公式：独立 $$ 起止行（兼容引用块 > $$）
+      const openBlockMatch = line.match(/^((?:\s*>\s*)*)\s*\$\$\s*$/);
+      if (openBlockMatch) {
+        const bqPrefix = openBlockMatch[1] || '';
+        const buf = [];
+        let endIdx = -1;
+        for (let j = idx + 1; j < lines.length; j++) {
+          const stripped = bqPrefix ? lines[j].replace(/^(?:\s*>\s*)+/, '') : lines[j];
+          if (/^\s*\$\$\s*$/.test(stripped)) {
+            endIdx = j;
+            break;
+          }
+          buf.push(stripped);
+        }
+        if (endIdx !== -1 && buf.join('\n').trim()) {
+          result.push(bqPrefix + addMath(buf.join('\n').trim(), true));
+          idx = endIdx;
+          continue;
+        }
+      }
+
+      result.push(protectLineMath(line));
+    }
+
+    return result.join('\n');
+  }
+
+  async function renderMathFormulasAsync() {
+    if (!el.articleBody || mathStore.size === 0) return;
+    const nodes = el.articleBody.querySelectorAll('.doclens-math-block[data-math-key], .doclens-math-inline[data-math-key]');
+    if (!nodes.length) return;
+    try {
+      const katex = await ensureKatexLoaded();
+      nodes.forEach((node) => {
+        const key = node.getAttribute('data-math-key');
+        const entry = mathStore.get(key);
+        if (!entry) return;
+        try {
+          katex.render(entry.tex, node, {
+            displayMode: !!entry.display,
+            throwOnError: false,
+            strict: false,
+            trust: false
+          });
+        } catch (_) {}
+      });
+    } catch (err) {
+      console.warn('[KaTeX] Failed to load math renderer:', err);
+    }
+  }
+
   function renderMarkdownDoc(rawMarkdown) {
     mermaidStore.clear();
+    mathStore.clear();
 
     const { frontmatter, rawYaml, body } = parseYamlFrontmatter(rawMarkdown);
     const propertiesHtml = buildPropertiesCardHtml(frontmatter, rawYaml);
 
-    const preprocessed = fixBrokenEmphasis(preprocessGithubAlertsFast(body));
+    const mathProtected = extractMathPlaceholders(body, mathStore);
+    const preprocessed = fixBrokenEmphasis(preprocessGithubAlertsFast(mathProtected));
     let html = mdParser ? sanitizeRenderedHtml(mdParser.render(preprocessed)) : '<pre>' + escapeHtml(body) + '</pre>';
+
+    if (mathStore.size > 0) {
+      const renderBlockTag = (id) => {
+        const entry = mathStore.get(id);
+        return entry ? `<div class="doclens-math-block" data-math-key="${id}">${escapeHtml(entry.tex)}</div>` : '';
+      };
+      const renderInlineTag = (id) => {
+        const entry = mathStore.get(id);
+        return entry ? `<span class="doclens-math-inline" data-math-key="${id}">${escapeHtml(entry.tex)}</span>` : '';
+      };
+      html = html.replace(/<p>\s*DOCLENSMATHBLOCK(\d+)END\s*<\/p>/g, (_, id) => renderBlockTag(id));
+      html = html.replace(/DOCLENSMATHBLOCK(\d+)END/g, (_, id) => renderBlockTag(id));
+      html = html.replace(/DOCLENSMATHINLINE(\d+)END/g, (_, id) => renderInlineTag(id));
+    }
 
     let mermaidCounter = 0;
     html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/gi, (match, code) => {
@@ -5067,6 +5297,7 @@
     resolveMarkdownImages();
     interceptMarkdownLinks();
     enhanceCodeBlocksAsync();
+    renderMathFormulasAsync();
     setupLazyMermaidObserver();
 
     requestAnimationFrame(() => {
@@ -7611,8 +7842,11 @@
     el.audioNextBtn = document.getElementById('audioNextBtn');
     el.listenQueueBtn = document.getElementById('listenQueueBtn');
     el.listenQueueDrawer = document.getElementById('listenQueueDrawer');
+    el.listenQueueCloseBtn = document.getElementById('listenQueueCloseBtn');
     el.listenCurrentDocCard = document.getElementById('listenCurrentDocCard');
+    el.listenQueueSectionBar = document.getElementById('listenQueueSectionBar');
     el.listenQueueSectionLabel = document.getElementById('listenQueueSectionLabel');
+    el.listenQueueSectionCount = document.getElementById('listenQueueSectionCount');
     el.listenQueueList = document.getElementById('listenQueueList');
     el.listenQueueClearBtn = document.getElementById('listenQueueClearBtn');
     el.listenQueueCacheBtn = document.getElementById('listenQueueCacheBtn');
@@ -7624,13 +7858,24 @@
       e.stopPropagation();
       toggleListenQueue();
     });
-    if (el.listenQueueClearBtn) el.listenQueueClearBtn.addEventListener('click', clearListenQueue);
-    if (el.listenQueueCacheBtn) el.listenQueueCacheBtn.addEventListener('click', cacheListenQueueOffline);
+    if (el.listenQueueCloseBtn) el.listenQueueCloseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeListenQueue();
+    });
+    if (el.listenQueueClearBtn) el.listenQueueClearBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearListenQueue();
+    });
+    if (el.listenQueueCacheBtn) el.listenQueueCacheBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cacheListenQueueOffline();
+    });
     window.addEventListener('resize', positionListenQueue);
     document.addEventListener('click', (event) => {
       if (!el.listenQueueDrawer || el.listenQueueDrawer.style.display === 'none') return;
       const tEl = event.target;
-      if (el.listenQueueDrawer.contains(tEl)) return;
+      const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+      if (el.listenQueueDrawer.contains(tEl) || path.includes(el.listenQueueDrawer)) return;
       if (tEl && tEl.closest && tEl.closest('#listenQueueBtn, #sharedAudioBtn, #sheetQueueBtn, .mobile-tab-item[data-mob-tab="listen"]')) return;
       closeListenQueue();
     });
@@ -8165,13 +8410,20 @@
     if (!docInfo) {
       el.listenCurrentDocCard.style.display = 'none';
       el.listenCurrentDocCard.innerHTML = '';
-      if (el.listenQueueSectionLabel) el.listenQueueSectionLabel.style.display = 'none';
+      syncListenQueueSectionHeader();
       return;
     }
 
     const statusPill = docInfo.isCurrentPlaying
       ? `<span class="listen-current-doc-pill is-playing">${escapeHtml(t('audio.statusPlaying'))}</span>`
       : (docInfo.isInQueue ? `<span class="listen-current-doc-pill">${escapeHtml(t('audio.queueAlreadyIn'))}</span>` : '');
+
+    const playIcon = docInfo.isCurrentPlaying
+      ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>'
+      : '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>';
+    const queueIcon = docInfo.isInQueue
+      ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>'
+      : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
 
     el.listenCurrentDocCard.style.display = 'block';
     el.listenCurrentDocCard.innerHTML = `
@@ -8181,20 +8433,39 @@
       </div>
       <div class="listen-current-doc-title" title="${escapeHtml(docInfo.title)}">${escapeHtml(docInfo.title)}</div>
       <div class="listen-current-doc-actions">
-        <button type="button" class="btn btn-sm btn-primary" id="listenNowCurrentBtn">${escapeHtml(docInfo.isCurrentPlaying ? t('audio.pauseCurrentBtn') : t('audio.playCurrentBtn'))}</button>
-        <button type="button" class="btn btn-sm ${docInfo.isInQueue ? 'is-queued' : ''}" id="queueCurrentBtn" ${docInfo.isInQueue ? 'disabled' : ''}>${escapeHtml(docInfo.isInQueue ? t('audio.alreadyInQueueBtn') : t('audio.addToQueueBtn'))}</button>
+        <button type="button" class="btn btn-sm btn-primary" id="listenNowCurrentBtn">${playIcon}<span>${escapeHtml(docInfo.isCurrentPlaying ? t('audio.pauseCurrentBtn') : t('audio.playCurrentBtn'))}</span></button>
+        <button type="button" class="btn btn-sm ${docInfo.isInQueue ? 'is-queued' : ''}" id="queueCurrentBtn" ${docInfo.isInQueue ? 'disabled' : ''}>${queueIcon}<span>${escapeHtml(docInfo.isInQueue ? t('audio.alreadyInQueueBtn') : t('audio.addToQueueBtn'))}</span></button>
       </div>
     `;
 
-    if (el.listenQueueSectionLabel) {
-      el.listenQueueSectionLabel.style.display = 'block';
-      el.listenQueueSectionLabel.textContent = t('audio.queueListLabel');
-    }
+    syncListenQueueSectionHeader();
 
     const playBtn = document.getElementById('listenNowCurrentBtn');
     if (playBtn) playBtn.addEventListener('click', docInfo.onPlay);
     const queueBtn = document.getElementById('queueCurrentBtn');
     if (queueBtn && !docInfo.isInQueue) queueBtn.addEventListener('click', docInfo.onQueue);
+  }
+
+  function syncListenQueueSectionHeader() {
+    const t = window.t || ((k) => k);
+    const count = audioState.queue.items.length;
+    const hasCurrentCard = !!(el.listenCurrentDocCard && el.listenCurrentDocCard.style.display !== 'none');
+    if (el.listenQueueSectionBar) {
+      el.listenQueueSectionBar.style.display = (hasCurrentCard || count > 0) ? 'flex' : 'none';
+    }
+    if (el.listenQueueSectionLabel) {
+      el.listenQueueSectionLabel.textContent = t('audio.queueListLabel');
+    }
+    if (el.listenQueueSectionCount) {
+      el.listenQueueSectionCount.textContent = String(count);
+      el.listenQueueSectionCount.style.display = count > 0 ? 'inline-flex' : 'none';
+    }
+    if (el.listenQueueCacheBtn) {
+      el.listenQueueCacheBtn.style.display = (!state.isShareMode && count > 0 && 'serviceWorker' in navigator) ? '' : 'none';
+    }
+    if (el.listenQueueClearBtn) {
+      el.listenQueueClearBtn.style.display = count > 0 ? '' : 'none';
+    }
   }
 
   async function clearListenQueue() {
@@ -8206,6 +8477,7 @@
     updateListenQueueUI();
     if (state.isShareMode) {
       saveGuestListenQueue();
+      showPwaToast(window.t ? window.t('audio.queueClearedToast') : '🗑️ 已清空待播队列');
       return;
     }
     const res = await fetch('/api/listen-queue', { method: 'DELETE' });
@@ -8214,6 +8486,9 @@
       await loadListenQueue();
       return;
     }
+    // 顺手刷新 SW 离线缓存中的 /api/listen-queue，避免断网时复活旧队列
+    fetch('/api/listen-queue', { cache: 'no-store' }).catch(() => {});
+    showPwaToast(window.t ? window.t('audio.queueClearedToast') : '🗑️ 已清空待播队列');
   }
 
   async function removeListenQueueItem(item) {
@@ -8235,6 +8510,7 @@
       await loadListenQueue();
       return;
     }
+    fetch('/api/listen-queue', { cache: 'no-store' }).catch(() => {});
   }
 
   function positionListenQueue() {
@@ -8252,10 +8528,8 @@
 
   function renderListenQueue() {
     renderListenCurrentDocCard();
+    syncListenQueueSectionHeader();
     if (!el.listenQueueList) return;
-    if (el.listenQueueCacheBtn) {
-      el.listenQueueCacheBtn.style.display = (!state.isShareMode && audioState.queue.items.length > 0 && 'serviceWorker' in navigator) ? '' : 'none';
-    }
     if (!audioState.queue.items.length) {
       el.listenQueueList.innerHTML = `<div class="listen-queue-empty">${window.t ? window.t('audio.queueEmpty') : '暂无待播内容，可在文章顶部点击「稍后听」添加'}</div>`;
       return;

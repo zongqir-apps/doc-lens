@@ -911,14 +911,28 @@
 
   <div class="listen-queue-drawer" id="listenQueueDrawer" style="display:none;" aria-label="听文章与播单" data-i18n-aria="audio.queueAria">
     <div class="listen-queue-header">
-      <div><strong data-i18n="audio.queueTitle">🎧 听文章</strong><small data-i18n="audio.queueSub">立即朗读或按顺序连续播放</small></div>
-      <div class="listen-queue-header-actions">
-        <button class="listen-queue-cache-btn" id="listenQueueCacheBtn" type="button" title="将播单中的文章与语音缓存到本机，断网/地铁也能播" data-i18n="audio.queueOfflineBtn" data-i18n-title="audio.queueOfflineBtnTitle">离线缓存</button>
-        <button class="listen-queue-clear-btn" id="listenQueueClearBtn" type="button" title="清空播单队列" data-i18n="common.clear" data-i18n-title="audio.queueClearBtnTitle">清空</button>
+      <div>
+        <strong class="listen-queue-title-row">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg>
+          <span data-i18n="audio.queueTitle">听文章</span>
+        </strong>
+        <small data-i18n="audio.queueSub">立即朗读或按顺序连续播放</small>
       </div>
+      <button class="listen-drawer-close-btn" id="listenQueueCloseBtn" type="button" aria-label="关闭听文章面板" data-i18n-aria="audio.drawerCloseAria">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
     </div>
     <div class="listen-current-doc-card" id="listenCurrentDocCard" style="display:none;"></div>
-    <div class="listen-queue-section-label" id="listenQueueSectionLabel" style="display:none;" data-i18n="audio.queueListLabel">待播队列</div>
+    <div class="listen-queue-section-bar" id="listenQueueSectionBar" style="display:none;">
+      <div class="listen-queue-section-heading">
+        <span class="listen-queue-section-label" id="listenQueueSectionLabel" data-i18n="audio.queueListLabel">待播队列</span>
+        <span class="listen-queue-section-count" id="listenQueueSectionCount" style="display:none;">0</span>
+      </div>
+      <div class="listen-queue-header-actions">
+        <button class="listen-queue-cache-btn" id="listenQueueCacheBtn" type="button" style="display:none;" title="将播单中的文章与语音缓存到本机，断网/地铁也能播" data-i18n="audio.queueOfflineBtn" data-i18n-title="audio.queueOfflineBtnTitle">离线缓存</button>
+        <button class="listen-queue-clear-btn" id="listenQueueClearBtn" type="button" style="display:none;" title="清空播单队列" data-i18n="common.clear" data-i18n-title="audio.queueClearBtnTitle">清空</button>
+      </div>
+    </div>
     <div class="listen-queue-list" id="listenQueueList"></div>
   </div>
 
@@ -938,9 +952,18 @@
 
   <!-- 正文划词轻量动作浮层（复制引用 / 站内搜 / 复制给 Paseo AI） -->
   <div class="selection-action-popover" id="selectionActionPopover" style="display:none;" role="toolbar" aria-label="划词快捷操作" data-i18n-aria="pwa.selToolbarAria">
-    <button type="button" class="sel-act-btn" id="selCopyQuoteBtn" title="复制带来源引用" data-i18n="pwa.selCopyQuote" data-i18n-title="pwa.selCopyQuoteTitle">📋 引用</button>
-    <button type="button" class="sel-act-btn" id="selSearchBtn" title="全文搜索选中词" data-i18n="pwa.selSearch" data-i18n-title="pwa.selSearchTitle">🔍 站内搜</button>
-    <button type="button" class="sel-act-btn sel-act-ai" id="selCopyPromptBtn" title="复制含文档路径的提示词，粘贴到 Paseo 对话即可继续讨论或改稿" data-i18n="pwa.selCopyForAi" data-i18n-title="pwa.selCopyForAiTitle">✨ 给 AI</button>
+    <button type="button" class="sel-act-btn" id="selCopyQuoteBtn" title="复制带来源引用" data-i18n-title="pwa.selCopyQuoteTitle">
+      <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"></path><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"></path></svg>
+      <span data-i18n="pwa.selCopyQuote">引用</span>
+    </button>
+    <button type="button" class="sel-act-btn" id="selSearchBtn" title="全文搜索选中词" data-i18n-title="pwa.selSearchTitle">
+      <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <span data-i18n="pwa.selSearch">站内搜</span>
+    </button>
+    <button type="button" class="sel-act-btn sel-act-ai" id="selCopyPromptBtn" title="复制含文档路径的提示词，粘贴到 Paseo 对话即可继续讨论或改稿" data-i18n-title="pwa.selCopyForAiTitle">
+      <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path></svg>
+      <span data-i18n="pwa.selCopyForAi">给 AI</span>
+    </button>
   </div>
 
   <!-- 移动端底部原生导航栏 (PWA Native Tab Bar) -->
