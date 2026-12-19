@@ -44,7 +44,6 @@ type RepoConfig struct {
 	Path        string   `yaml:"path"`
 	RoutePrefix string   `yaml:"route_prefix"`
 	Description string   `yaml:"description"`
-	Writable    bool     `yaml:"writable,omitempty"`
 	IgnoreDirs  []string `yaml:"ignore_dirs,omitempty"`
 }
 
@@ -142,7 +141,6 @@ func LoadConfig(configPath string) (*Config, error) {
 				Path:        envDocs,
 				RoutePrefix: "/docs",
 				Description: "默认技术文档与 Markdown 知识库",
-				Writable:    true,
 			})
 		} else {
 			cfg.Repositories[0].Path = envDocs

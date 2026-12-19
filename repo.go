@@ -192,7 +192,6 @@ type FileContentResponse struct {
 	Lines       int    `json:"lines"`
 	ModTime     int64  `json:"mod_time"`
 	RoutePrefix string `json:"route_prefix"`
-	Writable    bool   `json:"writable"`
 }
 
 type CachedTree struct {
@@ -775,7 +774,6 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 		Lines:       lines,
 		ModTime:     modTime,
 		RoutePrefix: repo.RoutePrefix,
-		Writable:    repo.Writable,
 	}
 
 	jsonBytes, err := json.Marshal(resp)

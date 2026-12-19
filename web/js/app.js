@@ -262,7 +262,6 @@
   }
 
   function bindDOMElements() {
-    el.themeBtn = document.getElementById('themeBtn');
     el.menuBtn = document.getElementById('menuBtn');
     el.sidebar = document.getElementById('sidebar');
     el.sidebarOverlay = document.getElementById('sidebarOverlay');
@@ -488,7 +487,6 @@
       el.sharePasscodeForm.addEventListener('submit', handleGuestPasscodeSubmit);
     }
 
-    if (el.themeBtn) el.themeBtn.addEventListener('click', toggleTheme);
     if (el.menuBtn) {
       el.menuBtn.addEventListener('click', () => {
         if (window.innerWidth <= 900) {
@@ -1023,9 +1021,6 @@
     if (themeIcon) {
       themeIcon.innerHTML = theme === 'dark' ? SVG_ICONS.moon : SVG_ICONS.sun;
     }
-    if (el.themeBtn) {
-      el.themeBtn.innerHTML = theme === 'dark' ? SVG_ICONS.sun : SVG_ICONS.moon;
-    }
 
     document.querySelectorAll('.theme-opt-btn').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('data-theme') === theme);
@@ -1160,11 +1155,23 @@
         renderDocument(state.currentDoc);
       }
 
-      // 刷新收藏、最近阅读
+      // 刷新收藏、最近阅读与动态 PWA / 播客 / 离线书架文案
       renderFavorites();
       renderRecentReads();
       if (state.currentRepo) {
         loadRecentCreated(state.currentRepo.ID);
+      }
+      const versionHint = document.getElementById('pwaVersionHint');
+      if (versionHint) {
+        const ver = pwaState.version ? pwaState.version.slice(0, 8) : 'dev';
+        versionHint.textContent = window.t ? window.t('pwa.versionLabel', { ver }) : `当前版本: ${ver}`;
+      }
+      if (typeof updateSleepTimerUI === 'function') updateSleepTimerUI();
+      if (typeof syncPodcastSheetUI === 'function') syncPodcastSheetUI();
+      if (typeof renderListenQueue === 'function') renderListenQueue();
+      const shelfModal = document.getElementById('offlineShelfModal');
+      if (shelfModal && shelfModal.classList.contains('open') && typeof renderOfflineShelfData === 'function') {
+        renderOfflineShelfData();
       }
     });
   }
@@ -1738,13 +1745,13 @@
         <span class="tree-item-label" title="${escapeHtml(node.name)}">${renderHighlightedText(node.name, highlightQuery)}</span>
         ${!node.is_repo ? `
         <div class="tree-dir-actions">
-          <button type="button" class="tree-dir-action-btn tree-dir-offline-btn" title="离线缓存此目录下全部文档" data-path="${escapeHtml(node.path)}" aria-label="离线缓存目录">
+          <button type="button" class="tree-dir-action-btn tree-dir-offline-btn" title="${window.t ? window.t('sidebar.cacheDirOfflineTitle') : '离线缓存此目录下全部文档'}" data-path="${escapeHtml(node.path)}" aria-label="${window.t ? window.t('sidebar.cacheDirOfflineAria') : '离线缓存目录'}">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           </button>
-          <button type="button" class="tree-dir-action-btn tree-dir-share-btn" title="分享此专栏/目录" data-path="${escapeHtml(node.path)}" aria-label="分享目录">
+          <button type="button" class="tree-dir-action-btn tree-dir-share-btn" title="${window.t ? window.t('sidebar.shareDirTitle') : '分享此专栏/目录'}" data-path="${escapeHtml(node.path)}" aria-label="${window.t ? window.t('sidebar.shareDirAria') : '分享目录'}">
             ${SVG_ICONS.share}
           </button>
-          <button type="button" class="tree-dir-action-btn tree-dir-star-btn ${isDirFav ? 'active' : ''}" title="${isDirFav ? '取消目录书签' : '设为目录书签'}" data-path="${escapeHtml(node.path)}" aria-label="收藏目录">
+          <button type="button" class="tree-dir-action-btn tree-dir-star-btn ${isDirFav ? 'active' : ''}" title="${isDirFav ? (window.t ? window.t('sidebar.unstarDirTitle') : '取消目录书签') : (window.t ? window.t('sidebar.starDirTitle') : '设为目录书签')}" data-path="${escapeHtml(node.path)}" aria-label="${window.t ? window.t('sidebar.starDirAria') : '收藏目录'}">
             ${isDirFav ? SVG_ICONS.starFilled : SVG_ICONS.star}
           </button>
         </div>
@@ -7543,29 +7550,29 @@
   }
 
   async function copyContextForAgent(doc, selectedQuote = '', triggerBtn = null) {
+    const t = window.t || ((k) => k);
     const repoName = (doc && doc.repo_name) || (state.currentRepo && state.currentRepo.Name) || '';
     const relPath = (doc && (doc.rel_path || doc.path)) || state.currentPath || '';
     const docUrl = window.location.href;
     const lines = [];
 
     if (selectedQuote && selectedQuote.trim()) {
-      lines.push('关于这篇文档的以下片段，请帮我分析或修订：');
-      if (repoName) lines.push(`- 知识库：${repoName}`);
-      if (relPath) lines.push(`- 路径：${relPath}`);
-      lines.push(`- 链接：${docUrl}`);
+      lines.push(t('pwa.aiPromptQuoteHeader'));
+      if (repoName) lines.push(t('pwa.aiPromptRepo', { val: repoName }));
+      if (relPath) lines.push(t('pwa.aiPromptPath', { val: relPath }));
+      lines.push(t('pwa.aiPromptUrl', { val: docUrl }));
       lines.push('');
       lines.push(`> ${selectedQuote.trim().replace(/\n/g, '\n> ')}`);
     } else {
-      lines.push('请读取并分析这篇文档：');
-      if (repoName) lines.push(`- 知识库：${repoName}`);
-      if (relPath) lines.push(`- 路径：${relPath}`);
-      lines.push(`- 链接：${docUrl}`);
+      lines.push(t('pwa.aiPromptDocHeader'));
+      if (repoName) lines.push(t('pwa.aiPromptRepo', { val: repoName }));
+      if (relPath) lines.push(t('pwa.aiPromptPath', { val: relPath }));
+      lines.push(t('pwa.aiPromptUrl', { val: docUrl }));
     }
 
     const ok = await copyTextToClipboard(lines.join('\n'));
     if (ok) {
       if (triggerBtn) {
-        const t = window.t || ((k) => k);
         const copiedText = t('article.codeCopied');
         triggerBtn.classList.add('copy-success');
         triggerBtn.innerHTML = `${SVG_ICONS.check} <span class="btn-text-full" style="color:#10b981;">${copiedText}</span><span class="btn-text-short" style="color:#10b981;">${copiedText}</span>`;
@@ -7575,10 +7582,10 @@
         }, 2000);
       }
       if (typeof showPwaToast === 'function') {
-        showPwaToast(selectedQuote ? '✨ 已复制片段上下文，直接粘贴到 Paseo 即可继续讨论' : '✨ 已复制文档上下文，直接粘贴到 Paseo 即可讨论或改稿', 2800);
+        showPwaToast(selectedQuote ? t('pwa.aiCopiedQuoteToast') : t('pwa.aiCopiedDocToast'), 2800);
       }
     } else if (typeof showPwaToast === 'function') {
-      showPwaToast('复制失败，请检查浏览器剪贴板权限');
+      showPwaToast(t('pwa.copyFailToast'));
     }
     return ok;
   }
@@ -7761,7 +7768,7 @@
       if (audioBtn) audioBtn.classList.remove('is-playing');
       if (audioSleepState.mode === 'after-track') {
         clearAudioSleepTimer();
-        showPwaToast('🌙 本篇已播完，睡前定时关闭已生效');
+        showPwaToast(window.t ? window.t('audio.sleepTrackEnded') : '🌙 本篇已播完，睡前定时关闭已生效');
         if (audioState.queueItem) {
           saveListenProgress(audioState.queueItem.id, 0, 'completed');
         }
@@ -7844,7 +7851,7 @@
       navigator.mediaSession.metadata = new MediaMetadata({
         title,
         artist: 'DocLens',
-        album: '稍后听',
+        album: window.t ? window.t('audio.queueTitle') : '稍后听',
         artwork: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }
@@ -7895,7 +7902,7 @@
     audioState.currentDoc = doc;
     const repoId = doc.repo_id || (state.currentRepo ? state.currentRepo.ID : '');
     const relPath = (doc.rel_path || doc.path || '').replace(/^\/+/, '');
-    const docTitle = relPath.split('/').pop().replace(/\.md$/i, '') || '文档音频';
+    const docTitle = relPath.split('/').pop().replace(/\.md$/i, '') || (window.t ? window.t('audio.defaultTrackTitle') : '文档音频');
     audioState.queueItem = audioState.queue.items.find(item => item.repo_id === repoId && item.path === relPath) || null;
 
     if (el.docAudioBar) {
@@ -7946,7 +7953,7 @@
 
       if (!genRes.ok) {
         const errJson = await genRes.json().catch(() => ({}));
-        throw new Error(errJson.error || '合成音频失败');
+        throw new Error(errJson.error || (window.t ? window.t('audio.statusSynthError') : '合成音频失败'));
       }
 
       const genData = await genRes.json();
@@ -7975,7 +7982,7 @@
       console.warn('[Audio] Autoplay blocked or deferred:', e);
       setMediaSessionPlaybackState('paused');
       if (el.audioStatusPill) {
-        el.audioStatusPill.textContent = '点击播放以继续';
+        el.audioStatusPill.textContent = window.t ? window.t('audio.statusTapPlay') : '点击播放以继续';
         el.audioStatusPill.className = 'audio-status-pill';
       }
     });
@@ -8057,11 +8064,13 @@
     const relPath = (doc.rel_path || doc.path || '').replace(/^\/+/, '');
     const title = relPath.split('/').pop().replace(/\.md$/i, '');
     const res = await fetch('/api/listen-queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ RepoID: repoId, Path: relPath, Title: title }) });
-    if (!res.ok) { alert('加入稍后听失败'); return; }
+    if (!res.ok) { alert(window.t ? window.t('audio.queueAddFail') : '加入稍后听失败'); return; }
     const data = await res.json();
     await loadListenQueue();
     const btn = document.getElementById('addListenQueueBtn');
-    if (btn) btn.querySelector('.btn-text-full').textContent = data.added ? '已加入' : '已在队列';
+    if (btn) btn.querySelector('.btn-text-full').textContent = data.added
+      ? (window.t ? window.t('audio.queueAdded') : '已加入')
+      : (window.t ? window.t('audio.queueAlreadyIn') : '已在队列');
   }
 
   function addSharedToListenQueue(docData) {
@@ -8072,13 +8081,15 @@
     if (!existing) {
       audioState.queue.items.push({
         id, share_id: state.shareId, subpath,
-        title: docData.doc_title ? cleanDocTitle(docData.doc_title) : (docData.title || '分享文章'),
+        title: docData.doc_title ? cleanDocTitle(docData.doc_title) : (docData.title || (window.t ? window.t('audio.sharedDocTitle') : '分享文章')),
         position: 0, status: 'pending'
       });
       saveGuestListenQueue();
     }
     const btn = document.getElementById('addSharedListenQueueBtn');
-    if (btn) btn.querySelector('.btn-text-full').textContent = existing ? '已在队列' : '已加入';
+    if (btn) btn.querySelector('.btn-text-full').textContent = existing
+      ? (window.t ? window.t('audio.queueAlreadyIn') : '已在队列')
+      : (window.t ? window.t('audio.queueAdded') : '已加入');
   }
 
   async function toggleListenQueue() {
@@ -8101,7 +8112,7 @@
 
   async function clearListenQueue() {
     if (!audioState.queue.items.length) return;
-    if (!confirm('确定清空全部稍后听内容吗？')) return;
+    if (!confirm(window.t ? window.t('audio.queueClearConfirm') : '确定清空全部稍后听内容吗？')) return;
     audioState.queueLoadVersion++;
     audioState.queue = { current_id: '', items: [] };
     audioState.queueItem = null;
@@ -8112,7 +8123,7 @@
     }
     const res = await fetch('/api/listen-queue', { method: 'DELETE' });
     if (!res.ok) {
-      alert('清空稍后听失败，请稍后重试');
+      alert(window.t ? window.t('audio.queueClearFail') : '清空稍后听失败，请稍后重试');
       await loadListenQueue();
       return;
     }
@@ -8162,10 +8173,12 @@
       return;
     }
     el.listenQueueList.innerHTML = audioState.queue.items.map((item, index) => {
+      const t = window.t || ((k) => k);
       const audioUrl = item.share_id ? '' : buildAudioUrl(item.repo_id, item.path, audioState.voice);
       const isCached = audioUrl && offlineCachedAudioUrls.has(audioUrl);
-      const offlineBadge = isCached ? '<span class="listen-offline-tag">已离线</span>' : '';
-      return `<div class="listen-queue-item ${item.id === audioState.queue.current_id ? 'active' : ''}" data-id="${escapeHtml(item.id)}"><button class="listen-item-play">${item.status === 'completed' ? '✓' : '▶'}</button><div class="listen-item-info"><strong>${escapeHtml(item.title)}${offlineBadge}</strong><small>${index + 1} · ${item.position ? '已听 ' + formatAudioTime(item.position) : '未播放'}</small></div><button class="listen-item-remove">✕</button></div>`;
+      const offlineBadge = isCached ? `<span class="listen-offline-tag">${escapeHtml(t('audio.offlineTag'))}</span>` : '';
+      const posText = item.position ? t('audio.listenedAt', { time: formatAudioTime(item.position) }) : t('audio.unplayed');
+      return `<div class="listen-queue-item ${item.id === audioState.queue.current_id ? 'active' : ''}" data-id="${escapeHtml(item.id)}"><button class="listen-item-play">${item.status === 'completed' ? '✓' : '▶'}</button><div class="listen-item-info"><strong>${escapeHtml(item.title)}${offlineBadge}</strong><small>${index + 1} · ${escapeHtml(posText)}</small></div><button class="listen-item-remove">✕</button></div>`;
     }).join('');
     el.listenQueueList.querySelectorAll('.listen-queue-item').forEach(row => {
       const item = audioState.queue.items.find(v => v.id === row.dataset.id);
@@ -10185,7 +10198,7 @@
         if (pwaState.registration) {
           try { await pwaState.registration.update(); } catch (_) {}
         }
-        showPwaUpdateBanner(`服务端已更新 (${serverVer.slice(0, 6)})`);
+        showPwaUpdateBanner(window.t ? window.t('pwa.updateFoundVer', { ver: serverVer.slice(0, 6) }) : `服务端已更新 (${serverVer.slice(0, 6)})`);
         return { updated: true, serverVersion: serverVer };
       }
       return { updated: false, serverVersion: serverVer };
@@ -10200,7 +10213,7 @@
       if (worker.state === 'installed' && navigator.serviceWorker.controller) {
         pwaState.waitingWorker = worker;
         pwaState.updateDismissed = false;
-        showPwaUpdateBanner('发现新版本，点击立即刷新');
+        showPwaUpdateBanner(window.t ? window.t('pwa.updateFoundRefresh') : '发现新版本，点击立即刷新');
       }
     });
   }
@@ -10268,7 +10281,7 @@
               if (!existing) {
                 const tag = document.createElement('span');
                 tag.className = 'listen-offline-tag';
-                tag.textContent = '已离线';
+                tag.textContent = window.t ? window.t('audio.offlineTag') : '已离线';
                 strong.appendChild(tag);
               }
             } else if (existing) {
@@ -10284,14 +10297,15 @@
 
   async function cacheListenQueueOffline() {
     if (!el.listenQueueCacheBtn || state.isShareMode || !audioState.queue.items.length) return;
+    const t = window.t || ((k) => k);
     if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
-      alert('离线缓存需要在 HTTPS 安全上下文（或 localhost）下激活 Service Worker 后使用');
+      alert(t('pwa.swNeedHttps'));
       return;
     }
     const btn = el.listenQueueCacheBtn;
-    const origText = btn.textContent;
+    const origText = t('audio.queueOfflineBtn');
     btn.disabled = true;
-    btn.textContent = '缓存中...';
+    btn.textContent = t('audio.caching');
 
     try {
       const urls = [];
@@ -10308,11 +10322,11 @@
           if (u.startsWith('/api/audio.mp3')) offlineCachedAudioUrls.add(u);
         });
         const audioCount = resp.cachedUrls.filter(u => u.startsWith('/api/audio.mp3')).length;
-        btn.textContent = `✓ 已离线 ${audioCount} 篇`;
+        btn.textContent = t('audio.cachedCount', { count: audioCount });
         refreshListenQueueOfflineStatus();
         setTimeout(() => { btn.textContent = origText; }, 2500);
       } else {
-        btn.textContent = '缓存失败';
+        btn.textContent = t('audio.cacheFailed');
         setTimeout(() => { btn.textContent = origText; }, 2000);
       }
     } finally {
@@ -10339,16 +10353,17 @@
       } else if (action === 'offline') {
         setTimeout(() => openOfflineShelfModal(), 120);
       } else if (action === 'share-target') {
+        const t = window.t || ((k) => k);
         const parts = [];
-        if (sharedTitle) parts.push(`标题：${sharedTitle}`);
-        if (sharedUrl) parts.push(`链接：${sharedUrl}`);
-        if (sharedText) parts.push(`摘录：\n${sharedText}`);
+        if (sharedTitle) parts.push(t('pwa.shareTargetTitle', { val: sharedTitle }));
+        if (sharedUrl) parts.push(t('pwa.shareTargetUrl', { val: sharedUrl }));
+        if (sharedText) parts.push(t('pwa.shareTargetText', { val: sharedText }));
         const combined = parts.join('\n');
         if (combined) {
           setTimeout(async () => {
             const copied = await copyTextToClipboard(combined);
             if (copied) {
-              showPwaToast('📋 已复制分享内容，可直接粘贴到 Paseo 对话', 3200);
+              showPwaToast(t('pwa.shareTargetCopiedToast'), 3200);
             } else {
               openQuickSearchModal(sharedTitle || sharedText.slice(0, 40));
             }
@@ -10496,7 +10511,9 @@
         return;
       }
       if (hint) {
-        const label = dx > 0 ? `‹ 上一篇：${cleanDocTitle(targetDoc.name)}` : `下一篇：${cleanDocTitle(targetDoc.name)} ›`;
+        const t = window.t || ((k) => k);
+        const title = cleanDocTitle(targetDoc.name);
+        const label = dx > 0 ? t('pwa.swipePrev', { title }) : t('pwa.swipeNext', { title });
         hint.textContent = label;
         hint.style.display = 'inline-flex';
         hint.classList.toggle('is-left', dx > 0);
@@ -10558,42 +10575,44 @@
 
   async function cacheDirectoryOffline(dirNode, routePrefix) {
     if (state.isShareMode) return;
+    const t = window.t || ((k) => k);
     if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
-      showPwaToast('离线缓存需在 HTTPS（或 localhost）下启用 Service Worker');
+      showPwaToast(t('pwa.swNeedHttps'));
       return;
     }
     const routes = collectMarkdownRoutesFromNode(dirNode, routePrefix, []);
     if (!routes.length) {
-      showPwaToast('该目录下暂无可缓存的 Markdown 文档');
+      showPwaToast(t('pwa.dirNoMarkdown'));
       return;
     }
-    showPwaToast(`📥 正在离线缓存「${dirNode.name}」共 ${routes.length} 篇...`, 8000);
+    showPwaToast(t('pwa.dirCachingToast', { name: dirNode.name, count: routes.length }), 8000);
     const urls = routes.map((r) => `/api/content?path=${encodeURIComponent(r)}`);
     const resp = await postMessageToSW({ type: 'CACHE_OFFLINE_URLS', urls }, 120000);
     if (resp && typeof resp.cached === 'number') {
-      showPwaToast(`✅ 已离线缓存「${dirNode.name}」${resp.cached} / ${routes.length} 篇文档`, 3200);
+      showPwaToast(t('pwa.dirCachedToast', { name: dirNode.name, cached: resp.cached, total: routes.length }), 3200);
     } else {
-      showPwaToast('离线缓存失败，请检查网络连接');
+      showPwaToast(t('pwa.dirCacheFail'));
     }
   }
 
   async function cacheCurrentDocOffline() {
+    const t = window.t || ((k) => k);
     if (!state.currentDoc || !state.currentPath) {
-      showPwaToast('请先打开一篇文档再进行离线缓存');
+      showPwaToast(t('pwa.docNeedOpen'));
       return;
     }
     if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
-      showPwaToast('离线缓存需在 HTTPS（或 localhost）下启用 Service Worker');
+      showPwaToast(t('pwa.swNeedHttps'));
       return;
     }
     const urls = [`/api/content?path=${encodeURIComponent(state.currentPath)}`];
-    showPwaToast('📥 正在缓存当前文档...', 4000);
+    showPwaToast(t('pwa.docCachingToast'), 4000);
     const resp = await postMessageToSW({ type: 'CACHE_OFFLINE_URLS', urls }, 30000);
     if (resp && resp.cached > 0) {
-      showPwaToast('✅ 当前文档已加入离线书架');
+      showPwaToast(t('pwa.docCachedToast'));
       renderOfflineShelfData();
     } else {
-      showPwaToast('缓存失败，请稍后重试');
+      showPwaToast(t('pwa.docCacheFail'));
     }
   }
 
@@ -10612,9 +10631,10 @@
     const docCountEl = document.getElementById('offlineDocCount');
     const audioCountEl = document.getElementById('offlineAudioCount');
 
+    const t = window.t || ((k) => k);
     if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
-      if (summaryEl) summaryEl.textContent = 'Service Worker 未激活（需通过 HTTPS 或 localhost 访问）';
-      if (listEl) listEl.innerHTML = '<div class="section-empty-hint">离线书架仅在 HTTPS 安全上下文中可用</div>';
+      if (summaryEl) summaryEl.textContent = t('pwa.shelfSwInactive');
+      if (listEl) listEl.innerHTML = `<div class="section-empty-hint">${escapeHtml(t('pwa.shelfHttpsOnly'))}</div>`;
       return;
     }
 
@@ -10630,7 +10650,7 @@
     offlineShelfState.audios.forEach((a) => { totalKnownBytes += (a.size || 0); });
 
     if (summaryEl) {
-      summaryEl.textContent = `已缓存 ${offlineShelfState.docs.length} 篇文档 · ${offlineShelfState.audios.length} 段音频`;
+      summaryEl.textContent = t('pwa.shelfSummary', { docs: offlineShelfState.docs.length, audios: offlineShelfState.audios.length });
     }
 
     if (navigator.storage && navigator.storage.estimate) {
@@ -10656,10 +10676,11 @@
   function renderOfflineShelfList() {
     const listEl = document.getElementById('offlineShelfList');
     if (!listEl) return;
+    const t = window.t || ((k) => k);
     const isDocs = offlineShelfState.activeTab === 'docs';
     const items = isDocs ? offlineShelfState.docs : offlineShelfState.audios;
     if (!items.length) {
-      listEl.innerHTML = `<div class="section-empty-hint">${isDocs ? '暂无离线文档，阅读过的文章会自动缓存，或在目录树点击目录右侧 📥 整专栏缓存' : '暂无离线音频，可在「稍后听」或全屏播客中点击离线缓存'}</div>`;
+      listEl.innerHTML = `<div class="section-empty-hint">${escapeHtml(isDocs ? t('pwa.shelfEmptyDocs') : t('pwa.shelfEmptyAudios'))}</div>`;
       return;
     }
 
@@ -10673,7 +10694,7 @@
             <div class="offline-shelf-item-title">${isDocs ? '📄' : '🎧'} ${escapeHtml(cleanDocTitle(item.title || item.path))}</div>
             <div class="offline-shelf-item-sub">${escapeHtml(subtitle)}</div>
           </div>
-          <button type="button" class="offline-shelf-del-btn" title="移除此离线缓存" aria-label="移除">✕</button>
+          <button type="button" class="offline-shelf-del-btn" title="${escapeHtml(t('pwa.shelfRemoveTitle'))}" aria-label="${escapeHtml(t('pwa.shelfRemoveAria'))}">✕</button>
         </div>
       `;
     }).join('');
@@ -10724,16 +10745,17 @@
   }
 
   function updateSleepTimerUI() {
+    const t = window.t || ((k) => k);
     const miniBtn = document.getElementById('audioSleepBtn');
     const sheetBtn = document.getElementById('sheetSleepBtn');
-    let miniLabel = '🌙';
-    let sheetLabel = '🌙 定时关闭';
+    let miniLabel = t('audio.sleepOffShort');
+    let sheetLabel = t('audio.sleepOffBtn');
     let active = false;
 
     if (audioSleepState.mode === 'after-track') {
       active = true;
-      miniLabel = '🌙 本篇';
-      sheetLabel = '🌙 播完本篇停';
+      miniLabel = t('audio.sleepAfterTrackShort');
+      sheetLabel = t('audio.sleepAfterTrackBtn');
     } else if (audioSleepState.mode === 'minutes' && audioSleepState.endAt > Date.now()) {
       active = true;
       const remSec = Math.max(0, Math.ceil((audioSleepState.endAt - Date.now()) / 1000));
@@ -10741,7 +10763,7 @@
       const s = remSec % 60;
       const mmss = `${m}:${String(s).padStart(2, '0')}`;
       miniLabel = `🌙 ${mmss}`;
-      sheetLabel = `🌙 ${mmss} 后停`;
+      sheetLabel = t('audio.sleepRemainingBtn', { time: mmss });
     }
 
     if (miniBtn) {
@@ -10755,13 +10777,14 @@
   }
 
   function cycleAudioSleepTimer() {
+    const t = window.t || ((k) => k);
     const steps = [
-      { mode: 'after-track', minutes: 0, label: '播完本篇自动停止' },
-      { mode: 'minutes', minutes: 15, label: '15 分钟后自动停止' },
-      { mode: 'minutes', minutes: 30, label: '30 分钟后自动停止' },
-      { mode: 'minutes', minutes: 45, label: '45 分钟后自动停止' },
-      { mode: 'minutes', minutes: 60, label: '60 分钟后自动停止' },
-      { mode: 'off', minutes: 0, label: '已关闭睡前定时' }
+      { mode: 'after-track', minutes: 0, label: t('audio.sleepStepAfterTrack') },
+      { mode: 'minutes', minutes: 15, label: t('audio.sleepStepMinutes', { min: 15 }) },
+      { mode: 'minutes', minutes: 30, label: t('audio.sleepStepMinutes', { min: 30 }) },
+      { mode: 'minutes', minutes: 45, label: t('audio.sleepStepMinutes', { min: 45 }) },
+      { mode: 'minutes', minutes: 60, label: t('audio.sleepStepMinutes', { min: 60 }) },
+      { mode: 'off', minutes: 0, label: t('audio.sleepStepOff') }
     ];
 
     let nextIdx = 0;
@@ -10788,7 +10811,7 @@
             audioState.audio.pause();
           }
           clearAudioSleepTimer();
-          showPwaToast('🌙 睡前定时已到，已自动暂停播放');
+          showPwaToast(t('audio.sleepTriggered'));
           return;
         }
         updateSleepTimerUI();
@@ -10801,6 +10824,7 @@
   function syncPodcastSheetUI() {
     const sheet = document.getElementById('audioPlayerSheet');
     if (!sheet || !sheet.classList.contains('open')) return;
+    const t = window.t || ((k) => k);
     const titleEl = document.getElementById('sheetTrackTitle');
     const subEl = document.getElementById('sheetTrackSub');
     const statusEl = document.getElementById('sheetStatusText');
@@ -10811,9 +10835,9 @@
     const speedBtn = document.getElementById('sheetSpeedBtn');
     const coverWrap = document.getElementById('podcastCoverWrap');
 
-    if (titleEl && el.audioTrackTitle) titleEl.textContent = el.audioTrackTitle.textContent || '未加载音频';
-    if (subEl) subEl.textContent = (state.currentRepo && state.currentRepo.Name) ? `${state.currentRepo.Name} · DocLens 播客` : 'DocLens 语音播客';
-    if (statusEl && el.audioStatusPill) statusEl.textContent = el.audioStatusPill.textContent || '正在收听';
+    if (titleEl && el.audioTrackTitle) titleEl.textContent = el.audioTrackTitle.textContent || t('audio.noTrack');
+    if (subEl) subEl.textContent = (state.currentRepo && state.currentRepo.Name) ? t('podcast.subtitleRepo', { repo: state.currentRepo.Name }) : t('podcast.subtitleDefault');
+    if (statusEl && el.audioStatusPill) statusEl.textContent = el.audioStatusPill.textContent || t('podcast.listening');
     if (audioState.audio) {
       const dur = audioState.audio.duration;
       const cur = audioState.audio.currentTime || 0;
@@ -10899,21 +10923,22 @@
     const sheetOffline = document.getElementById('sheetOfflineBtn');
     if (sheetOffline) {
       sheetOffline.addEventListener('click', async () => {
+        const t = window.t || ((k) => k);
         if (state.isShareMode || !('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
-          showPwaToast('离线音频缓存需在 HTTPS 登录态下使用');
+          showPwaToast(t('podcast.offlineNeedHttps'));
           return;
         }
         const doc = audioState.currentDoc || (audioState.queueItem ? { repo_id: audioState.queueItem.repo_id, rel_path: audioState.queueItem.path } : null);
         if (!doc || !doc.repo_id || !doc.rel_path) return;
         const audioUrl = buildAudioUrl(doc.repo_id, doc.rel_path, audioState.voice);
-        showPwaToast('📥 正在离线缓存当前播客音频...', 6000);
+        showPwaToast(t('podcast.cachingAudio'), 6000);
         const resp = await postMessageToSW({ type: 'CACHE_OFFLINE_URLS', urls: [audioUrl] }, 60000);
         if (resp && resp.cached > 0) {
           offlineCachedAudioUrls.add(audioUrl);
-          showPwaToast('✅ 当前音频已缓存，断网可无缝播放');
+          showPwaToast(t('podcast.cachedAudioOk'));
           refreshListenQueueOfflineStatus();
         } else {
-          showPwaToast('音频缓存失败，请稍后重试');
+          showPwaToast(t('podcast.cachedAudioFail'));
         }
       });
     }
@@ -10990,12 +11015,13 @@
     if (copyBtn) {
       copyBtn.addEventListener('click', async () => {
         if (!currentSelectedText) return;
+        const t = window.t || ((k) => k);
         const docTitle = state.currentDoc ? cleanDocTitle((state.currentDoc.rel_path || state.currentDoc.path || '').split('/').pop()) : document.title;
-        const quoted = `> ${currentSelectedText.replace(/\n/g, '\n> ')}\n\n—— 摘自《${docTitle}》 ${window.location.href}`;
+        const quoted = `> ${currentSelectedText.replace(/\n/g, '\n> ')}\n\n${t('pwa.selQuoteSource', { title: docTitle, url: window.location.href })}`;
         await copyTextToClipboard(quoted);
         hidePopover();
         if (window.getSelection) window.getSelection().removeAllRanges();
-        showPwaToast('📋 已复制带来源引用');
+        showPwaToast(t('pwa.selQuoteCopiedToast'));
       });
     }
 
@@ -11038,10 +11064,11 @@
     const clearAllBtn = document.getElementById('offlineClearAllBtn');
     if (clearAllBtn) {
       clearAllBtn.addEventListener('click', async () => {
-        if (!confirm('确认清空本机所有离线文档与音频缓存？不会影响服务端原始文件。')) return;
+        const t = window.t || ((k) => k);
+        if (!confirm(t('pwa.shelfClearConfirm'))) return;
         await postMessageToSW({ type: 'CLEAR_OFFLINE_CACHE' }, 5000);
         offlineCachedAudioUrls.clear();
-        showPwaToast('🗑️ 已清空本机离线缓存');
+        showPwaToast(t('pwa.shelfClearedToast'));
         renderOfflineShelfData();
       });
     }
@@ -11073,7 +11100,8 @@
 
     const versionHint = document.getElementById('pwaVersionHint');
     if (versionHint) {
-      versionHint.textContent = pwaState.version ? `当前版本: ${pwaState.version.slice(0, 8)}` : '当前版本: dev';
+      const ver = pwaState.version ? pwaState.version.slice(0, 8) : 'dev';
+      versionHint.textContent = window.t ? window.t('pwa.versionLabel', { ver }) : `当前版本: ${ver}`;
     }
 
     detectStandaloneMode();
@@ -11110,20 +11138,20 @@
     const checkBtn = document.getElementById('pwaCheckUpdateBtn');
     if (checkBtn) {
       checkBtn.addEventListener('click', async () => {
-        const orig = checkBtn.textContent;
+        const t = window.t || ((k) => k);
         checkBtn.disabled = true;
-        checkBtn.textContent = '检查中...';
+        checkBtn.textContent = t('pwa.checking');
         const res = await checkServerVersion(true);
         if (res && res.updated) {
-          checkBtn.textContent = '✨ 发现新版本';
+          checkBtn.textContent = t('pwa.updateBadgeNew');
         } else if (res && res.offline) {
-          checkBtn.textContent = '当前离线';
+          checkBtn.textContent = t('pwa.updateBadgeOffline');
         } else {
-          checkBtn.textContent = '✓ 已是最新';
+          checkBtn.textContent = t('pwa.updateBadgeLatest');
         }
         setTimeout(() => {
           checkBtn.disabled = false;
-          checkBtn.textContent = orig;
+          checkBtn.textContent = t('header.pwaCheckUpdateBtn');
         }, 2000);
       });
     }
@@ -11151,7 +11179,8 @@
           pwaState.deferredInstallPrompt = null;
           installBtn.style.display = 'none';
         } else {
-          alert('iOS Safari 请点击底部「分享」按钮，选择「添加到主屏幕」即可作为独立 App 安装。');
+          const t = window.t || ((k) => k);
+          alert(t('pwa.iosInstallAlert'));
         }
       });
 
@@ -11159,7 +11188,8 @@
       const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent);
       if (isIOS && !pwaState.isStandalone && !state.isShareMode) {
         installBtn.style.display = 'inline-flex';
-        installBtn.textContent = '📲 添加到主屏幕 (iOS)';
+        installBtn.setAttribute('data-i18n', 'header.pwaInstallIosBtn');
+        installBtn.textContent = window.t ? window.t('header.pwaInstallIosBtn') : '📲 添加到主屏幕 (iOS)';
       }
     }
 
@@ -11170,7 +11200,7 @@
           pwaState.registration = reg;
           if (reg.waiting) {
             pwaState.waitingWorker = reg.waiting;
-            showPwaUpdateBanner('发现新版本，点击立即刷新');
+            showPwaUpdateBanner(window.t ? window.t('pwa.updateFoundRefresh') : '发现新版本，点击立即刷新');
           }
           if (reg.installing) {
             attachInstallingWorker(reg.installing);
