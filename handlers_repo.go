@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -132,8 +134,11 @@ func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	results, err := a.rm.Search(repoID, q, mode, limit)
+	results, err := a.rm.SearchContext(r.Context(), repoID, q, mode, limit)
 	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return
+		}
 		writeJSONError(w, http.StatusInternalServerError, "search failed")
 		return
 	}

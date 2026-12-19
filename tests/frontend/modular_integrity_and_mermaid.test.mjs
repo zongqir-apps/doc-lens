@@ -159,3 +159,116 @@ test('mermaid-engine topology analyzer, orientation selector, and soft-wrap work
   const wrapped = autoWrapLongMermaidLabels(longNode);
   assert.ok(wrapped.includes('<br/>'), 'should soft-wrap long node label');
 });
+
+test('tree loadTree and search triggerModalSearch abort stale requests and prevent out-of-order overwrites', async () => {
+  const { el, state } = await import('../../web/js/modules/state.js');
+  const { loadTree } = await import('../../web/js/modules/tree.js');
+  const { triggerModalSearch } = await import('../../web/js/modules/search.js');
+
+  const origFetch = globalThis.fetch;
+  const origDoc = globalThis.document;
+  const origWindow = globalThis.window;
+
+  try {
+    globalThis.window = { t: (k) => k };
+    globalThis.document = {
+      createDocumentFragment: () => ({ appendChild: () => {} }),
+      createElement: () => ({ style: {}, classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } }, setAttribute() {}, appendChild() {}, addEventListener() {} }),
+      querySelectorAll: () => [],
+      getElementById: () => null
+    };
+
+    // 1. 测试 triggerModalSearch 乱序响应防覆写与 AbortController 中止旧请求
+    const searchCalls = [];
+    const resolvers = [];
+    globalThis.fetch = (url, opts = {}) => new Promise((resolve, reject) => {
+      const rec = { url, signal: opts.signal, aborted: false };
+      if (opts.signal) {
+        opts.signal.addEventListener('abort', () => {
+          rec.aborted = true;
+          const err = new Error('Aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      }
+      searchCalls.push(rec);
+      resolvers.push(resolve);
+    });
+
+    el.modalSearchInput = { value: 'slow-query' };
+    el.modalSearchScope = { value: 'all' };
+    el.modalSearchResults = { innerHTML: '', querySelectorAll: () => [] };
+    el.modalSearchCount = { style: {}, textContent: '' };
+    state.searchModalMode = 'content';
+    state.currentRepo = { ID: 'r1', Name: 'R1' };
+
+    const p1 = triggerModalSearch(true);
+    el.modalSearchInput.value = 'fast-query';
+    const p2 = triggerModalSearch(true);
+
+    assert.equal(searchCalls.length, 2);
+    assert.equal(searchCalls[0].aborted, true, 'first slow search request must be aborted when newer query fires');
+
+    resolvers[1]({
+      ok: true,
+      json: async () => ([{ title: 'FastMatch', path: 'fast.md', full_route: '/r1/fast.md', ext: '.md' }])
+    });
+    await Promise.allSettled([p1, p2]);
+    assert.equal(state.searchModalResults.length, 1);
+    assert.equal(state.searchModalResults[0].title, 'FastMatch');
+
+    // 2. 测试 loadTree 跨仓快切中止旧仓库请求并防止旧响应覆写 state.treeData
+    const treeCalls = [];
+    const treeResolvers = [];
+    globalThis.fetch = (url, opts = {}) => new Promise((resolve, reject) => {
+      const rec = { url, aborted: false };
+      if (opts.signal) {
+        opts.signal.addEventListener('abort', () => {
+          rec.aborted = true;
+          const err = new Error('Aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      }
+      treeCalls.push(rec);
+      treeResolvers.push(resolve);
+    });
+
+    el.fileTree = { innerHTML: '', appendChild: () => {} };
+    el.searchInput = { value: '' };
+    state.repoTreeCache = new Map();
+    state.inFlightTrees = new Map();
+    state.currentDoc = { path: '/r2/doc.md' };
+    state.treeData = null;
+
+    state.currentRepo = { ID: 'repoA', Name: 'Repo A', RoutePrefix: '/a' };
+    const t1 = loadTree('repoA');
+    state.currentRepo = { ID: 'repoB', Name: 'Repo B', RoutePrefix: '/b' };
+    const t2 = loadTree('repoB');
+
+    assert.equal(treeCalls.length, 2);
+    assert.equal(treeCalls[0].aborted, true, 'switching repo must abort previous repo tree fetch');
+
+    treeResolvers[1]({
+      ok: true,
+      status: 200,
+      json: async () => ({ name: 'Repo B', path: '', is_dir: true, children: [] })
+    });
+    await Promise.allSettled([t1, t2]);
+    assert.equal(state.treeData?.name, 'Repo B', 'state.treeData must reflect latest active repo');
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origDoc === undefined) delete globalThis.document;
+    else globalThis.document = origDoc;
+    if (origWindow === undefined) delete globalThis.window;
+    else globalThis.window = origWindow;
+  }
+});
+
+test('reader.js revalidates memory docCache with If-None-Match and removes dead size>50 block', () => {
+  const readerSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/reader.js'), 'utf8');
+  assert.equal(readerSrc.includes('state.docCache.size > 50'), false, 'dead docCache.size > 50 block must be removed');
+  assert.ok(readerSrc.includes('If-None-Match'), 'reader.js should revalidate cached docs conditionally with If-None-Match');
+  assert.ok(readerSrc.includes("cache = 'no-cache'") || readerSrc.includes("cache: 'no-cache'"), 'reader.js SWR revalidation should bypass browser max-age with cache: no-cache');
+  assert.ok(readerSrc.includes('preserveScroll'), 'SWR update should preserve scroll position on background refresh');
+});

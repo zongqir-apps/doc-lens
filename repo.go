@@ -768,6 +768,11 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 		}
 	}
 
+	ext := strings.ToLower(filepath.Ext(info.Name()))
+	if !isAllowedDocFile(info.Name(), ext) {
+		return nil, errors.New("file type not allowed for preview")
+	}
+
 	if info.Size() > 10*1024*1024 {
 		return nil, errors.New("file is too large to preview (>10MB)")
 	}
@@ -790,10 +795,6 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 		return nil, fmt.Errorf("failed to read file: %w", err)
 	}
 
-	ext := strings.ToLower(filepath.Ext(info.Name()))
-	if !isAllowedDocFile(info.Name(), ext) {
-		return nil, errors.New("file type not allowed for preview")
-	}
 	fileType := detectFileType(ext)
 	contentStr := string(data)
 	lines := strings.Count(contentStr, "\n") + 1

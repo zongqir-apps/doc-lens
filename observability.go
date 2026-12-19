@@ -84,26 +84,61 @@ func NewMetricsRegistry() *MetricsRegistry {
 	}
 }
 
-// NormalizeRouteLabel 将动态路径收敛为低基数监控标签，避免高基数 URL 撑爆时序库内存
+const (
+	maxHTTPMetricSeries = 512
+	maxTTSMetricSeries  = 128
+)
+
+var knownAPIRouteLabels = map[string]struct{}{
+	"/api/version":         {},
+	"/api/metrics":         {},
+	"/api/auth/login":      {},
+	"/api/auth/logout":     {},
+	"/api/auth/revoke-all": {},
+	"/api/auth/me":         {},
+	"/api/repos":           {},
+	"/api/tree":            {},
+	"/api/recent":          {},
+	"/api/content":         {},
+	"/api/search":          {},
+	"/api/audio/voices":    {},
+	"/api/audio/generate":  {},
+	"/api/audio":           {},
+	"/api/audio.mp3":       {},
+	"/api/listen-queue":    {},
+	"/api/listen-progress": {},
+	"/api/shares":          {},
+	"/api/share/content":   {},
+	"/api/share/audio.mp3": {},
+	"/api/share/raw":       {},
+}
+
+func normalizeMethodLabel(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch, http.MethodOptions:
+		return method
+	default:
+		return "OTHER"
+	}
+}
+
+// NormalizeRouteLabel 将动态与未知路径严格收敛为有限枚举的低基数监控标签，彻底杜绝高基数 URL 撑爆内存
 func NormalizeRouteLabel(path string) string {
 	switch {
-	case path == "/healthz" || path == "/readyz" || path == "/sw.js" || path == "/api/version" || path == "/api/metrics":
+	case path == "/healthz" || path == "/readyz" || path == "/sw.js":
 		return path
-	case strings.HasPrefix(path, "/api/auth/"):
-		return path
-	case path == "/api/shares":
-		return "/api/shares"
 	case strings.HasPrefix(path, "/api/shares/"):
 		return "/api/shares/:id"
-	case strings.HasPrefix(path, "/api/share/"):
-		return path
 	case strings.HasPrefix(path, "/api/"):
-		return path
+		if _, ok := knownAPIRouteLabels[path]; ok {
+			return path
+		}
+		return "/api/unknown"
 	case strings.HasPrefix(path, "/raw/"):
 		return "/raw/*"
 	case strings.HasPrefix(path, "/s/") || strings.HasPrefix(path, "/share/"):
 		return "/s/:id"
-	case strings.HasPrefix(path, "/js/") || strings.HasPrefix(path, "/css/") || strings.HasPrefix(path, "/fonts/") || strings.HasPrefix(path, "/icons/"):
+	case strings.HasPrefix(path, "/js/") || strings.HasPrefix(path, "/css/") || strings.HasPrefix(path, "/fonts/") || strings.HasPrefix(path, "/icons/") || strings.HasPrefix(path, "/assets/"):
 		return "/static"
 	default:
 		return "/spa"
@@ -129,10 +164,15 @@ func (m *MetricsRegistry) RecordHTTP(method, path string, status int, dur time.D
 	if m == nil {
 		return
 	}
+	normMethod := normalizeMethodLabel(method)
 	route := NormalizeRouteLabel(path)
-	key := method + "|" + route + "|" + statusClass(status)
+	key := normMethod + "|" + route + "|" + statusClass(status)
 	m.mu.Lock()
-	m.httpRequests[key]++
+	if _, exists := m.httpRequests[key]; exists || len(m.httpRequests) < maxHTTPMetricSeries {
+		m.httpRequests[key]++
+	} else {
+		m.httpRequests["OTHER|/api/overflow|other"]++
+	}
 	m.mu.Unlock()
 	m.httpTotalCount.Add(1)
 	m.httpDurationNanos.Add(dur.Nanoseconds())
@@ -150,7 +190,11 @@ func (m *MetricsRegistry) RecordTTS(provider, result string) {
 	}
 	key := provider + "|" + result
 	m.mu.Lock()
-	m.ttsEvents[key]++
+	if _, exists := m.ttsEvents[key]; exists || len(m.ttsEvents) < maxTTSMetricSeries {
+		m.ttsEvents[key]++
+	} else {
+		m.ttsEvents["other|overflow"]++
+	}
 	m.mu.Unlock()
 }
 

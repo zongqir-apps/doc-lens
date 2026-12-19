@@ -13,6 +13,8 @@ import { expandPathToNode, findRepoForRoute, getExpandedDirs, loadTree, renderRe
 import { copyTextToClipboard, escapeHtml, safeDecodeURIComponent } from './utils.js';
 
 const DOC_STORAGE_PREFIX = 'doc_lens_doc_v2_';
+const DOC_REVALIDATE_MS = 20 * 1000;
+const docCacheMeta = new Map();
 
 function getStoredDoc(path) {
   try {
@@ -26,12 +28,14 @@ function getStoredDoc(path) {
   return null;
 }
 
-function saveStoredDoc(path, doc) {
+function saveStoredDoc(path, doc, etag = '') {
+  const payload = JSON.stringify({
+    ts: Date.now(),
+    etag: etag || docCacheMeta.get(path)?.etag || '',
+    data: doc
+  });
   try {
-    sessionStorage.setItem(DOC_STORAGE_PREFIX + path, JSON.stringify({
-      ts: Date.now(),
-      data: doc
-    }));
+    sessionStorage.setItem(DOC_STORAGE_PREFIX + path, payload);
   } catch (e) {
     try {
       for (let i = sessionStorage.length - 1; i >= 0; i--) {
@@ -41,58 +45,78 @@ function saveStoredDoc(path, doc) {
           break;
         }
       }
-      sessionStorage.setItem(DOC_STORAGE_PREFIX + path, JSON.stringify({
-        ts: Date.now(),
-        data: doc
-      }));
+      sessionStorage.setItem(DOC_STORAGE_PREFIX + path, payload);
     } catch (err) {}
   }
 }
 
 function invalidateDocCache(path) {
   if (state.docCache) state.docCache.delete(path);
+  docCacheMeta.delete(path);
   if (state.inFlightDocs) state.inFlightDocs.delete(path);
   try {
     sessionStorage.removeItem(DOC_STORAGE_PREFIX + path);
   } catch (e) {}
 }
 
-function fetchDocument(fullRoute, signal = null) {
+function fetchDocument(fullRoute, options = {}) {
+  const opts = options && typeof options === 'object' && !('aborted' in options)
+    ? options
+    : { signal: options || null };
+  const { signal = null, revalidate = false, etag = '' } = opts;
+
   if (!state.inFlightDocs) state.inFlightDocs = new Map();
-  if (!signal && state.inFlightDocs.has(fullRoute)) {
+  if (!signal && !revalidate && state.inFlightDocs.has(fullRoute)) {
     return state.inFlightDocs.get(fullRoute);
   }
-  const fetchOpts = signal ? { signal } : {};
+
+  const fetchOpts = {};
+  if (signal) fetchOpts.signal = signal;
+  if (revalidate) {
+    fetchOpts.cache = 'no-cache';
+    if (etag) {
+      fetchOpts.headers = { 'If-None-Match': etag };
+    }
+  }
+
   const p = fetch(`/api/content?path=${encodeURIComponent(fullRoute)}`, fetchOpts)
     .then(async res => {
+      const respEtag = res.headers?.get('ETag') || etag || '';
       if (res.status === 304) {
-        return null;
+        return { notModified: true, doc: null, etag: respEtag };
       }
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || '文件不存在或读取失败');
       }
-      return res.json();
+      const doc = await res.json();
+      return { notModified: false, doc, etag: respEtag };
     })
     .finally(() => {
       if (state.inFlightDocs.get(fullRoute) === p) {
         state.inFlightDocs.delete(fullRoute);
       }
     });
-  if (!signal) {
+  if (!signal && !revalidate) {
     state.inFlightDocs.set(fullRoute, p);
   }
   return p;
 }
 
 const MAX_MEMORY_DOC_CACHE = 30;
-function putDocCache(route, doc) {
+function putDocCache(route, doc, etag = '', checkedAt = Date.now()) {
   if (!state.docCache) state.docCache = new Map();
   if (state.docCache.has(route)) state.docCache.delete(route);
   state.docCache.set(route, doc);
+  const prevMeta = docCacheMeta.get(route);
+  docCacheMeta.set(route, {
+    ts: checkedAt,
+    etag: etag || prevMeta?.etag || ''
+  });
   while (state.docCache.size > MAX_MEMORY_DOC_CACHE) {
     const oldestKey = state.docCache.keys().next().value;
     state.docCache.delete(oldestKey);
+    docCacheMeta.delete(oldestKey);
   }
 }
 
@@ -104,10 +128,10 @@ export function prefetchDocument(fullRoute) {
   if (state.inFlightDocs && state.inFlightDocs.has(fullRoute)) return;
 
   fetchDocument(fullRoute)
-    .then(doc => {
-      if (doc) {
-        putDocCache(fullRoute, doc);
-        saveStoredDoc(fullRoute, doc);
+    .then(res => {
+      if (res && res.doc) {
+        putDocCache(fullRoute, res.doc, res.etag);
+        saveStoredDoc(fullRoute, res.doc, res.etag);
       }
     })
     .catch(() => {});
@@ -243,57 +267,80 @@ export async function routeTo(urlPath, pushState = true) {
 
   if (!state.docCache) state.docCache = new Map();
 
-  const applyDocData = (doc) => {
+  const applyDocData = (doc, { etag = '', checkedAt = Date.now(), preserveScroll = false } = {}) => {
+    const prevScrollTop = preserveScroll && el.contentArea ? el.contentArea.scrollTop : 0;
     state.currentDoc = doc;
-    putDocCache(decodedPath, doc);
-    if (state.docCache.size > 50) {
-      const firstKey = state.docCache.keys().next().value;
-      state.docCache.delete(firstKey);
-    }
+    putDocCache(decodedPath, doc, etag, checkedAt);
     renderDocument(doc);
     recordRecentRead(doc);
-    resetDocScroll();
+    if (preserveScroll) {
+      if (el.contentArea) el.contentArea.scrollTop = prevScrollTop;
+    } else {
+      resetDocScroll();
+    }
   };
 
-  // 1. 内存层命中：0ms 秒开
-  if (state.docCache.has(decodedPath)) {
-    applyDocData(state.docCache.get(decodedPath));
-    return;
-  }
-
-  // 2. 本地 SessionStorage 命中：0ms 瞬间秒出
+  // 1. 内存层 / SessionStorage 命中：0ms 秒开；超过 20 秒未校验则后台条件刷新（If-None-Match 304 零重绘）
   let hasLocalDoc = false;
-  let localDocTs = 0;
-  const local = getStoredDoc(decodedPath);
-  if (local && local.data) {
-    applyDocData(local.data);
+  let prevDoc = null;
+  let localEtag = '';
+  if (state.docCache.has(decodedPath)) {
+    const memDoc = state.docCache.get(decodedPath);
+    const meta = docCacheMeta.get(decodedPath);
+    prevDoc = memDoc;
+    localEtag = meta?.etag || '';
     hasLocalDoc = true;
-    localDocTs = local.ts;
-    // 5 分钟内读过的文章，无需重复发起网络请求
-    if (Date.now() - localDocTs < 5 * 60 * 1000) {
+    applyDocData(memDoc, { etag: localEtag, checkedAt: meta?.ts || 0 });
+    if (meta && (Date.now() - meta.ts) < DOC_REVALIDATE_MS) {
       return;
+    }
+  } else {
+    const local = getStoredDoc(decodedPath);
+    if (local && local.data) {
+      prevDoc = local.data;
+      localEtag = local.etag || '';
+      hasLocalDoc = true;
+      applyDocData(local.data, { etag: localEtag, checkedAt: local.ts });
+      if (Date.now() - local.ts < DOC_REVALIDATE_MS) {
+        return;
+      }
     }
   }
 
-  // 3. 若无本地缓存，立刻渲染轻量骨架屏，杜绝界面冻结停滞卡顿感
+  // 2. 若无本地缓存，立刻渲染轻量骨架屏，杜绝界面冻结停滞卡顿感
   if (!hasLocalDoc) {
     renderDocumentSkeleton(decodedPath, targetRepo);
     resetDocScroll();
   }
 
-  // 4. 网络拉取（携带 AbortController + 序号防并发切换竞态旧覆新）
+  // 3. 网络拉取或后台 SWR 校验（携带 AbortController + 序号防并发切换竞态旧覆新）
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   state.docAbortController = controller;
   try {
-    const doc = await fetchDocument(decodedPath, controller ? controller.signal : null);
+    const res = await fetchDocument(decodedPath, {
+      signal: controller ? controller.signal : null,
+      revalidate: hasLocalDoc,
+      etag: localEtag
+    });
     if (loadSeq !== state.routeLoadSeq || state.currentPath !== decodedPath) {
       return;
     }
-    if (doc) {
-      saveStoredDoc(decodedPath, doc);
-      applyDocData(doc);
-    } else if (hasLocalDoc) {
-      saveStoredDoc(decodedPath, state.currentDoc);
+    if (res && res.notModified && hasLocalDoc && prevDoc) {
+      const nextEtag = res.etag || localEtag;
+      putDocCache(decodedPath, prevDoc, nextEtag, Date.now());
+      saveStoredDoc(decodedPath, prevDoc, nextEtag);
+    } else if (res && res.doc) {
+      const nextEtag = res.etag || '';
+      saveStoredDoc(decodedPath, res.doc, nextEtag);
+      const isUnchanged = hasLocalDoc && prevDoc &&
+        prevDoc.mod_time === res.doc.mod_time &&
+        prevDoc.size === res.doc.size &&
+        prevDoc.content === res.doc.content;
+      if (isUnchanged) {
+        putDocCache(decodedPath, res.doc, nextEtag, Date.now());
+      } else {
+        applyDocData(res.doc, { etag: nextEtag, checkedAt: Date.now(), preserveScroll: hasLocalDoc });
+      }
     }
   } catch (err) {
     if (err && err.name === 'AbortError') {

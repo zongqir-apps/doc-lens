@@ -31,6 +31,17 @@ type SearchResultItem struct {
 
 // Search 执行标题/路径快速匹配或正文全文检索
 func (rm *RepoManager) Search(repoID string, query string, mode string, limit int) ([]SearchResultItem, error) {
+	return rm.SearchContext(context.Background(), repoID, query, mode, limit)
+}
+
+// SearchContext 支持透传请求上下文，前端 AbortController 取消或连接断开时立即终止磁盘扫描工作池
+func (rm *RepoManager) SearchContext(ctx context.Context, repoID string, query string, mode string, limit int) ([]SearchResultItem, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	q := strings.TrimSpace(query)
 	if q == "" {
 		return []SearchResultItem{}, nil
@@ -53,7 +64,7 @@ func (rm *RepoManager) Search(repoID string, query string, mode string, limit in
 	}
 
 	if mode == "content" {
-		return rm.searchContent(targetRepos, q, limit)
+		return rm.searchContent(ctx, targetRepos, q, limit)
 	}
 	return rm.searchTitlesAndPaths(targetRepos, q, limit)
 }
@@ -187,8 +198,11 @@ type contentSearchCandidate struct {
 }
 
 // searchContent 按最新修改时间优先 + 并发工作池在白名单文档中扫描正文并评分排序
-func (rm *RepoManager) searchContent(repos []*RepoConfig, query string, limit int) ([]SearchResultItem, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+func (rm *RepoManager) searchContent(parentCtx context.Context, repos []*RepoConfig, query string, limit int) ([]SearchResultItem, error) {
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parentCtx, 4*time.Second)
 	defer cancel()
 
 	lowerQ := strings.ToLower(query)
@@ -288,6 +302,10 @@ FeedLoop:
 	}
 	close(jobs)
 	wg.Wait()
+
+	if parentCtx.Err() != nil {
+		return nil, parentCtx.Err()
+	}
 
 	// 优先按匹配相关度（标题/章节 > 正文），其次按最后修改时间排序
 	sort.Slice(results, func(i, j int) bool {

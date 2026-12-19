@@ -6,6 +6,16 @@ import { extractRecentDocsFromTree } from './tree.js';
 import { escapeHtml, formatTimeAgo } from './utils.js';
 
 let modalSearchDebounceTimer = null;
+let modalSearchSeq = 0;
+let modalSearchAbortController = null;
+
+function cancelPendingModalSearch() {
+  modalSearchSeq += 1;
+  if (modalSearchAbortController) {
+    try { modalSearchAbortController.abort(); } catch (_) {}
+    modalSearchAbortController = null;
+  }
+}
 
 // =========================================================================
 // 全局极速搜索模块 (Command Palette & Full-Text Search)
@@ -45,6 +55,7 @@ export function openQuickSearchModal(initialQuery = '') {
 }
 
 function closeQuickSearchModal() {
+  cancelPendingModalSearch();
   if (el.searchModal) closeModal(el.searchModal);
 }
 
@@ -79,6 +90,8 @@ export function onModalSearchInput(e) {
 }
 
 export function clearModalSearch() {
+  clearTimeout(modalSearchDebounceTimer);
+  cancelPendingModalSearch();
   if (el.modalSearchInput) {
     el.modalSearchInput.value = '';
     el.modalSearchInput.focus();
@@ -93,6 +106,7 @@ export function clearModalSearch() {
 
 export async function triggerModalSearch(immediate = false) {
   const q = el.modalSearchInput ? el.modalSearchInput.value.trim() : '';
+  cancelPendingModalSearch();
   if (!q) {
     state.searchModalResults = [];
     state.searchModalSelectedIndex = -1;
@@ -100,6 +114,9 @@ export async function triggerModalSearch(immediate = false) {
     return;
   }
 
+  const seq = modalSearchSeq;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  modalSearchAbortController = controller;
   renderSearchLoadingState();
 
   const scopeVal = el.modalSearchScope ? el.modalSearchScope.value : '';
@@ -107,13 +124,19 @@ export async function triggerModalSearch(immediate = false) {
   const mode = state.searchModalMode || 'title';
 
   try {
-    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&repo=${encodeURIComponent(repoParam)}&mode=${encodeURIComponent(mode)}&limit=35`);
+    const fetchOpts = controller ? { signal: controller.signal } : {};
+    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&repo=${encodeURIComponent(repoParam)}&mode=${encodeURIComponent(mode)}&limit=35`, fetchOpts);
+    if (seq !== modalSearchSeq) return;
     if (!res.ok) throw new Error('搜索失败');
     const data = await res.json();
+    if (seq !== modalSearchSeq) return;
     state.searchModalResults = Array.isArray(data) ? data : [];
     state.searchModalSelectedIndex = state.searchModalResults.length > 0 ? 0 : -1;
     renderSearchResults(state.searchModalResults, q);
   } catch (err) {
+    if ((err && err.name === 'AbortError') || seq !== modalSearchSeq) {
+      return;
+    }
     if (el.modalSearchResults) {
       el.modalSearchResults.innerHTML = `
         <div class="search-empty-state">
@@ -121,6 +144,10 @@ export async function triggerModalSearch(immediate = false) {
           <div class="search-empty-sub">${escapeHtml(err.message || '网络连接超时')}</div>
         </div>
       `;
+    }
+  } finally {
+    if (modalSearchAbortController === controller) {
+      modalSearchAbortController = null;
     }
   }
 }
@@ -296,6 +323,8 @@ function updateSearchItemSelection() {
 
 function selectSearchResult(item) {
   if (!item || !item.full_route) return;
+  clearTimeout(modalSearchDebounceTimer);
+  cancelPendingModalSearch();
   closeAllModals();
   closeMobileSidebar();
   routeTo(item.full_route);

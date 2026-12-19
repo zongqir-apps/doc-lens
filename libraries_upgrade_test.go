@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -323,5 +324,86 @@ func TestTreeSingleflightConcurrentDedup(t *testing.T) {
 	close(errs)
 	for err := range errs {
 		t.Fatal(err)
+	}
+}
+
+func TestMetricsLowCardinalityAndHardCap(t *testing.T) {
+	cases := map[string]string{
+		"/api/content":          "/api/content",
+		"/api/auth/login":       "/api/auth/login",
+		"/api/share/content":    "/api/share/content",
+		"/api/shares/abc123":    "/api/shares/:id",
+		"/api/random-probe-999": "/api/unknown",
+		"/api/auth/evil-scan":   "/api/unknown",
+		"/api/share/evil-probe": "/api/unknown",
+		"/raw/docs/a.png":       "/raw/*",
+		"/s/share123":           "/s/:id",
+		"/js/app.js":            "/static",
+		"/docs/readme":          "/spa",
+	}
+	for input, want := range cases {
+		if got := NormalizeRouteLabel(input); got != want {
+			t.Fatalf("NormalizeRouteLabel(%q) = %q, want %q", input, got, want)
+		}
+	}
+
+	reg := NewMetricsRegistry()
+	for i := 0; i < 2000; i++ {
+		reg.RecordHTTP(fmt.Sprintf("BOGUS_%d", i), fmt.Sprintf("/api/probe-%d", i), 404, time.Millisecond)
+	}
+	reg.mu.RLock()
+	httpSeries := len(reg.httpRequests)
+	reg.mu.RUnlock()
+	if httpSeries != 1 {
+		t.Fatalf("expected all unknown paths & bogus methods to collapse into 1 series, got %d", httpSeries)
+	}
+
+	for i := 0; i < maxTTSMetricSeries+50; i++ {
+		reg.RecordTTS(fmt.Sprintf("prov-%d", i), "ok")
+	}
+	reg.mu.RLock()
+	ttsSeries := len(reg.ttsEvents)
+	reg.mu.RUnlock()
+	if ttsSeries > maxTTSMetricSeries+1 {
+		t.Fatalf("expected TTS series capped at <= %d, got %d", maxTTSMetricSeries+1, ttsSeries)
+	}
+}
+
+func TestSearchContextCancellationStopsImmediately(t *testing.T) {
+	tmp := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmp, "note.md"), []byte("# Hello\nneedle inside\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	rm := NewRepoManagerWithContext(ctx, []RepoConfig{{ID: "r1", Name: "R1", Path: tmp, RoutePrefix: "/r1"}})
+	defer cancel()
+
+	canceledCtx, cancelReq := context.WithCancel(context.Background())
+	cancelReq()
+	if _, err := rm.SearchContext(canceledCtx, "r1", "needle", "content", 10); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled on pre-canceled search context, got %v", err)
+	}
+}
+
+func TestGetCachedFileRejectsDisallowedExtBeforeRead(t *testing.T) {
+	tmp := t.TempDir()
+	bigBin := filepath.Join(tmp, "huge-archive.zip")
+	f, err := os.Create(bigBin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 创建 12MB 稀疏文件：若先校验扩展名白名单，应返回 file type not allowed 而非 file is too large 或读盘
+	if err := f.Truncate(12 * 1024 * 1024); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	f.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rm := NewRepoManagerWithContext(ctx, []RepoConfig{{ID: "r1", Name: "R1", Path: tmp, RoutePrefix: "/r1"}})
+	_, err = rm.GetCachedFile(&rm.repos[0], "huge-archive.zip")
+	if err == nil || !strings.Contains(err.Error(), "file type not allowed") {
+		t.Fatalf("expected disallowed extension rejected before size/read check, got %v", err)
 	}
 }

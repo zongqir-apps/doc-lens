@@ -302,8 +302,19 @@ function saveStoredTree(repoID, data) {
 export async function loadTree(repoID, forceRefresh = false) {
   state.expandedDirs = getExpandedDirs(repoID);
   if (!state.repoTreeCache) state.repoTreeCache = new Map();
+  state.treeLoadSeq = (state.treeLoadSeq || 0) + 1;
+  const loadSeq = state.treeLoadSeq;
+  const isStale = () => loadSeq !== state.treeLoadSeq || (state.currentRepo && state.currentRepo.ID !== repoID);
+
+  // 切换仓库或强制刷新时中止旧仓库在途请求，防止慢响应反向覆写新仓库目录树
+  if (state.treeAbortController && (state.treeAbortRepoID !== repoID || forceRefresh)) {
+    try { state.treeAbortController.abort(); } catch (_) {}
+    state.treeAbortController = null;
+    state.treeAbortRepoID = null;
+  }
 
   const applyTreeData = (treeData) => {
+    if (isStale()) return;
     state.treeData = treeData;
     state.repoTreeCache.set(repoID, treeData);
     if (state.filterFavoritesOnly || (el.searchInput && el.searchInput.value.trim())) {
@@ -338,36 +349,50 @@ export async function loadTree(repoID, forceRefresh = false) {
     el.fileTree.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12px;">加载目录索引...</div>';
   }
 
-  // 3. 网络请求（若已有本地渲染，则为后台静默 stale-while-revalidate，复用正在进行的 in-flight Promise）
+  // 3. 网络请求（若已有本地渲染，则为后台静默 stale-while-revalidate，复用正在进行的同仓 in-flight Promise）
   if (!state.inFlightTrees) state.inFlightTrees = new Map();
   if (!forceRefresh && state.inFlightTrees.has(repoID)) {
     try {
       const freshTree = await state.inFlightTrees.get(repoID);
-      if (freshTree) applyTreeData(freshTree);
+      if (freshTree && !isStale()) applyTreeData(freshTree);
     } catch (e) {}
     return;
   }
 
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  state.treeAbortController = controller;
+  state.treeAbortRepoID = repoID;
+
   const treePromise = (async () => {
-    const res = await fetch(`/api/tree?repo=${encodeURIComponent(repoID)}&refresh=${forceRefresh}`);
+    const fetchOpts = controller ? { signal: controller.signal } : {};
+    const res = await fetch(`/api/tree?repo=${encodeURIComponent(repoID)}&refresh=${forceRefresh}`, fetchOpts);
     if (res.status === 304 && hasLocalRendered) {
-      saveStoredTree(repoID, state.treeData);
-      return state.treeData;
+      const existing = state.repoTreeCache.get(repoID) || state.treeData;
+      if (existing) saveStoredTree(repoID, existing);
+      return existing;
     }
     if (!res.ok) throw new Error('Failed to load tree');
     const freshTree = await res.json();
     saveStoredTree(repoID, freshTree);
     return freshTree;
   })().finally(() => {
-    state.inFlightTrees.delete(repoID);
+    if (state.inFlightTrees.get(repoID) === treePromise) {
+      state.inFlightTrees.delete(repoID);
+    }
+    if (state.treeAbortController === controller) {
+      state.treeAbortController = null;
+      state.treeAbortRepoID = null;
+    }
   });
 
   state.inFlightTrees.set(repoID, treePromise);
 
   try {
     const freshTree = await treePromise;
-    if (freshTree) applyTreeData(freshTree);
+    if (freshTree && !isStale()) applyTreeData(freshTree);
   } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    if (isStale()) return;
     if (!hasLocalRendered) {
       el.fileTree.innerHTML = `<div style="padding:16px;color:#ef4444;font-size:12px;">加载失败: ${escapeHtml(e.message)}</div>`;
     }
