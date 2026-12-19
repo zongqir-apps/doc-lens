@@ -197,3 +197,71 @@ func TestValidateSafeOutDir(t *testing.T) {
 		t.Fatalf("expected dist-pages to pass, got %q, err=%v", okPath, err)
 	}
 }
+
+func TestBuildStaticPagesMultiLocaleBook(t *testing.T) {
+	tmpRoot := t.TempDir()
+	bookDir := filepath.Join(tmpRoot, "bilingual-book")
+	if err := os.MkdirAll(filepath.Join(bookDir, "zh-CN"), 0755); err != nil {
+		t.Fatalf("mkdir zh-CN: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(bookDir, "en-US"), 0755); err != nil {
+		t.Fatalf("mkdir en-US: %v", err)
+	}
+
+	zhDoc := "---\ntitle: 中文展示书\nsubtitle: 中文副标题\n---\n\n# 序言\n\n中文正文内容。\n"
+	enDoc := "---\ntitle: English Showcase\nsubtitle: English subtitle\n---\n\n# Overview\n\nEnglish body content.\n"
+	if err := os.WriteFile(filepath.Join(bookDir, "zh-CN", "00-overview.md"), []byte(zhDoc), 0644); err != nil {
+		t.Fatalf("write zh doc: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bookDir, "en-US", "00-overview.md"), []byte(enDoc), 0644); err != nil {
+		t.Fatalf("write en doc: %v", err)
+	}
+
+	outDir := filepath.Join(tmpRoot, "dist-pages")
+	report, err := BuildStaticPages(BuildPagesOptions{
+		Dir:     bookDir,
+		OutDir:  outDir,
+		SiteURL: "https://doclens.zongqir.com",
+	})
+	if err != nil {
+		t.Fatalf("BuildStaticPages multi-locale failed: %v", err)
+	}
+	if !report.SingleBook || len(report.Locales) != 2 {
+		t.Fatalf("expected single-book multi-locale (2 locales), got single=%v locales=%v", report.SingleBook, report.Locales)
+	}
+
+	manifestBytes, err := os.ReadFile(filepath.Join(outDir, "static-data", "manifest.json"))
+	if err != nil {
+		t.Fatalf("read manifest: %v", err)
+	}
+	var m staticManifest
+	if err := json.Unmarshal(manifestBytes, &m); err != nil {
+		t.Fatalf("unmarshal manifest: %v", err)
+	}
+	if m.Locales["zh-CN"].Title != "中文展示书" || m.Locales["en-US"].Title != "English Showcase" {
+		t.Fatalf("unexpected locale metadata: %#v", m.Locales)
+	}
+	if m.Locales["zh-CN"].RoutePrefix != "/zh" || m.Locales["en-US"].RoutePrefix != "/en" {
+		t.Fatalf("unexpected locale prefixes: %#v", m.Locales)
+	}
+
+	enOG, err := os.ReadFile(filepath.Join(outDir, "en", "00-overview.html"))
+	if err != nil {
+		t.Fatalf("read en OG page: %v", err)
+	}
+	if !strings.Contains(string(enOG), "English Showcase") || strings.Contains(string(enOG), "中文展示书") {
+		t.Fatalf("English OG page should use English branding without leaking Chinese title")
+	}
+
+	headersBytes, err := os.ReadFile(filepath.Join(outDir, "_headers"))
+	if err != nil {
+		t.Fatalf("read _headers: %v", err)
+	}
+	hStr := string(headersBytes)
+	if !strings.Contains(hStr, "/zh/*") || !strings.Contains(hStr, "/en/*") {
+		t.Fatalf("_headers missing /zh/* or /en/* CSP rules")
+	}
+	if strings.Contains(hStr, "/static-data/*") {
+		t.Fatalf("_headers should scope static-data cache rules to subpaths to avoid duplicate Cache-Control on version.json")
+	}
+}

@@ -48,6 +48,8 @@ type BuildPagesOptions struct {
 	OutDir        string
 	Title         string
 	Subtitle      string
+	TitleEn       string
+	SubtitleEn    string
 	RoutePrefix   string
 	DefaultDoc    string
 	SiteURL       string
@@ -65,6 +67,7 @@ type BuildPagesReport struct {
 	SkippedLarge  int      `json:"skipped_large"`
 	Warnings      []string `json:"warnings,omitempty"`
 	SingleBook    bool     `json:"single_book"`
+	Locales       []string `json:"locales,omitempty"`
 	SiteTitle     string   `json:"site_title"`
 	DefaultRepoID string   `json:"default_repo"`
 }
@@ -76,17 +79,26 @@ type staticPublicRepo struct {
 	Description string `json:"Description"`
 }
 
+type staticLocaleInfo struct {
+	RepoID      string `json:"repo_id"`
+	RoutePrefix string `json:"route_prefix"`
+	Title       string `json:"title"`
+	Subtitle    string `json:"subtitle,omitempty"`
+}
+
 type staticManifest struct {
-	Mode         string             `json:"mode"`
-	Version      string             `json:"version"`
-	SiteTitle    string             `json:"site_title"`
-	SiteSubtitle string             `json:"site_subtitle,omitempty"`
-	SingleBook   bool               `json:"single_book"`
-	DefaultRepo  string             `json:"default_repo"`
-	DefaultDoc   string             `json:"default_doc,omitempty"`
-	GeneratedAt  string             `json:"generated_at"`
-	Capabilities staticCapabilities `json:"capabilities"`
-	Stats        staticStats        `json:"stats"`
+	Mode          string                      `json:"mode"`
+	Version       string                      `json:"version"`
+	SiteTitle     string                      `json:"site_title"`
+	SiteSubtitle  string                      `json:"site_subtitle,omitempty"`
+	SingleBook    bool                        `json:"single_book"`
+	DefaultRepo   string                      `json:"default_repo"`
+	DefaultDoc    string                      `json:"default_doc,omitempty"`
+	DefaultLocale string                      `json:"default_locale,omitempty"`
+	Locales       map[string]staticLocaleInfo `json:"locales,omitempty"`
+	GeneratedAt   string                      `json:"generated_at"`
+	Capabilities  staticCapabilities          `json:"capabilities"`
+	Stats         staticStats                 `json:"stats"`
 }
 
 type staticCapabilities struct {
@@ -129,6 +141,8 @@ func runBuildPagesCLI(args []string) error {
 	fsFlags.StringVar(&opts.OutDir, "out", "dist-pages", "output directory for Cloudflare Pages static bundle")
 	fsFlags.StringVar(&opts.Title, "title", "", "book or site title (defaults to directory name in single-book mode)")
 	fsFlags.StringVar(&opts.Subtitle, "subtitle", "", "book or site subtitle for SEO/OG metadata")
+	fsFlags.StringVar(&opts.TitleEn, "title-en", "", "optional English title when exporting a multi-locale book (zh-CN/ + en-US/)")
+	fsFlags.StringVar(&opts.SubtitleEn, "subtitle-en", "", "optional English subtitle when exporting a multi-locale book")
 	fsFlags.StringVar(&opts.RoutePrefix, "route-prefix", "/book", "URL route prefix in single-book --dir mode")
 	fsFlags.StringVar(&opts.DefaultDoc, "default-doc", "", "optional default document route to open on /")
 	fsFlags.StringVar(&opts.SiteURL, "site-url", "", "optional canonical public URL (e.g. https://book.example.com) for sitemap.xml & og:url")
@@ -196,6 +210,9 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 	}
 
 	var repos []RepoConfig
+	var localesMap map[string]staticLocaleInfo
+	var defaultLocale string
+	var localeKeys []string
 	singleBook := false
 	siteTitle := strings.TrimSpace(opts.Title)
 	siteSubtitle := strings.TrimSpace(opts.Subtitle)
@@ -212,22 +229,38 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 		if siteTitle == "" {
 			siteTitle = filepath.Base(absDir)
 		}
-		prefix := normalizeStaticRoutePrefix(opts.RoutePrefix)
-		ignoreDirs := []string{}
-		if relOut, rErr := filepath.Rel(absDir, absOut); rErr == nil && relOut != "" && !strings.HasPrefix(relOut, "..") {
-			ignoreDirs = append(ignoreDirs, filepath.ToSlash(relOut))
+
+		// 自动探测多语种展示柜目录结构（同时存在 zh-CN/ 与 en-US/）
+		if detectedRepos, detectedLocales, detectedOrder := detectMultiLocaleBook(absDir, absOut, opts, siteTitle, siteSubtitle); len(detectedRepos) >= 2 {
+			repos = detectedRepos
+			localesMap = detectedLocales
+			localeKeys = detectedOrder
+			defaultLocale = detectedOrder[0]
+			if zhMeta, ok := detectedLocales["zh-CN"]; ok && zhMeta.Title != "" {
+				siteTitle = zhMeta.Title
+				if siteSubtitle == "" {
+					siteSubtitle = zhMeta.Subtitle
+				}
+			}
+			singleBook = true
+		} else {
+			prefix := normalizeStaticRoutePrefix(opts.RoutePrefix)
+			ignoreDirs := []string{}
+			if relOut, rErr := filepath.Rel(absDir, absOut); rErr == nil && relOut != "" && !strings.HasPrefix(relOut, "..") {
+				ignoreDirs = append(ignoreDirs, filepath.ToSlash(relOut))
+			}
+			repos = []RepoConfig{
+				{
+					ID:          "book",
+					Name:        siteTitle,
+					Path:        absDir,
+					RoutePrefix: prefix,
+					Description: siteSubtitle,
+					IgnoreDirs:  ignoreDirs,
+				},
+			}
+			singleBook = true
 		}
-		repos = []RepoConfig{
-			{
-				ID:          "book",
-				Name:        siteTitle,
-				Path:        absDir,
-				RoutePrefix: prefix,
-				Description: siteSubtitle,
-				IgnoreDirs:  ignoreDirs,
-			},
-		}
-		singleBook = true
 	} else {
 		cfg, cErr := LoadConfig(opts.ConfigPath)
 		if cErr != nil {
@@ -300,6 +333,7 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 		AppVersion:    bundle.appVersion,
 		Repos:         len(repos),
 		SingleBook:    singleBook,
+		Locales:       localeKeys,
 		SiteTitle:     siteTitle,
 		DefaultRepoID: repos[0].ID,
 	}
@@ -410,7 +444,11 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 				cleanNoExt := strings.TrimSuffix(relPath, ext)
 				ogRelHTML := filepath.Join(strings.TrimPrefix(cleanPrefix, "/"), filepath.FromSlash(cleanNoExt)+".html")
 				ogAbsPath := filepath.Join(absOut, ogRelHTML)
-				pageTitle := fmt.Sprintf("%s - %s", title, siteTitle)
+				brandSuffix := siteTitle
+				if len(localesMap) > 0 && strings.TrimSpace(repo.Name) != "" {
+					brandSuffix = repo.Name
+				}
+				pageTitle := fmt.Sprintf("%s - %s", title, brandSuffix)
 				pageURL := ""
 				if siteURLClean != "" {
 					pageURL = siteURLClean + cleanPrefix + "/" + encodeURLPathSegments(cleanNoExt)
@@ -454,14 +492,16 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 	}
 
 	manifest := staticManifest{
-		Mode:         "static",
-		Version:      bundle.appVersion,
-		SiteTitle:    siteTitle,
-		SiteSubtitle: siteSubtitle,
-		SingleBook:   singleBook,
-		DefaultRepo:  repos[0].ID,
-		DefaultDoc:   strings.TrimSpace(opts.DefaultDoc),
-		GeneratedAt:  time.Now().UTC().Format(time.RFC3339),
+		Mode:          "static",
+		Version:       bundle.appVersion,
+		SiteTitle:     siteTitle,
+		SiteSubtitle:  siteSubtitle,
+		SingleBook:    singleBook,
+		DefaultRepo:   repos[0].ID,
+		DefaultDoc:    strings.TrimSpace(opts.DefaultDoc),
+		DefaultLocale: defaultLocale,
+		Locales:       localesMap,
+		GeneratedAt:   time.Now().UTC().Format(time.RFC3339),
 		Capabilities: staticCapabilities{
 			Auth:            false,
 			Share:           false,
@@ -800,7 +840,22 @@ func buildCloudflareHeaders(spaCSP string, repoPrefixes []string) string {
 		"/static-data/manifest.json",
 		"  Cache-Control: no-cache, must-revalidate",
 		"",
-		"/static-data/*",
+		"/static-data/repos.json",
+		"  Cache-Control: public, max-age=300, must-revalidate",
+		"",
+		"/static-data/trees/*",
+		"  Cache-Control: public, max-age=300, must-revalidate",
+		"",
+		"/static-data/routes/*",
+		"  Cache-Control: public, max-age=300, must-revalidate",
+		"",
+		"/static-data/recent/*",
+		"  Cache-Control: public, max-age=300, must-revalidate",
+		"",
+		"/static-data/search/*",
+		"  Cache-Control: public, max-age=300, must-revalidate",
+		"",
+		"/static-data/docs/*",
 		"  Cache-Control: public, max-age=300, must-revalidate",
 		"",
 		"/fonts/*",
@@ -870,4 +925,136 @@ func copyFileAtomic(src, dst string) error {
 		return err
 	}
 	return out.Close()
+}
+
+type localeSpec struct {
+	code        string
+	dirNames    []string
+	repoID      string
+	routePrefix string
+}
+
+var supportedBookLocales = []localeSpec{
+	{code: "zh-CN", dirNames: []string{"zh-CN", "zh"}, repoID: "book_zh_CN", routePrefix: "/zh"},
+	{code: "en-US", dirNames: []string{"en-US", "en"}, repoID: "book_en_US", routePrefix: "/en"},
+}
+
+func detectMultiLocaleBook(absDir, absOut string, opts BuildPagesOptions, fallbackTitle, fallbackSubtitle string) ([]RepoConfig, map[string]staticLocaleInfo, []string) {
+	var repos []RepoConfig
+	locales := make(map[string]staticLocaleInfo)
+	var order []string
+
+	for _, spec := range supportedBookLocales {
+		var matchedPath string
+		for _, dn := range spec.dirNames {
+			cand := filepath.Join(absDir, dn)
+			if info, err := os.Stat(cand); err == nil && info.IsDir() {
+				matchedPath = cand
+				break
+			}
+		}
+		if matchedPath == "" {
+			continue
+		}
+
+		ignoreDirs := []string{}
+		if relOut, rErr := filepath.Rel(matchedPath, absOut); rErr == nil && relOut != "" && !strings.HasPrefix(relOut, "..") {
+			ignoreDirs = append(ignoreDirs, filepath.ToSlash(relOut))
+		}
+
+		fmTitle, fmSub := readLocaleBookMeta(matchedPath)
+		title := fmTitle
+		subtitle := fmSub
+		if spec.code == "zh-CN" {
+			if strings.TrimSpace(opts.Title) != "" {
+				title = strings.TrimSpace(opts.Title)
+			}
+			if strings.TrimSpace(opts.Subtitle) != "" {
+				subtitle = strings.TrimSpace(opts.Subtitle)
+			}
+		} else if spec.code == "en-US" {
+			if strings.TrimSpace(opts.TitleEn) != "" {
+				title = strings.TrimSpace(opts.TitleEn)
+			}
+			if strings.TrimSpace(opts.SubtitleEn) != "" {
+				subtitle = strings.TrimSpace(opts.SubtitleEn)
+			}
+		}
+		if title == "" {
+			title = fallbackTitle
+		}
+		if subtitle == "" && spec.code == "zh-CN" {
+			subtitle = fallbackSubtitle
+		}
+
+		repos = append(repos, RepoConfig{
+			ID:          spec.repoID,
+			Name:        title,
+			Path:        matchedPath,
+			RoutePrefix: spec.routePrefix,
+			Description: subtitle,
+			IgnoreDirs:  ignoreDirs,
+		})
+		locales[spec.code] = staticLocaleInfo{
+			RepoID:      spec.repoID,
+			RoutePrefix: spec.routePrefix,
+			Title:       title,
+			Subtitle:    subtitle,
+		}
+		order = append(order, spec.code)
+	}
+
+	if len(repos) < 2 {
+		return nil, nil, nil
+	}
+	return repos, locales, order
+}
+
+func readLocaleBookMeta(localeDir string) (title string, subtitle string) {
+	entries, err := os.ReadDir(localeDir)
+	if err != nil {
+		return "", ""
+	}
+	var mdNames []string
+	for _, e := range entries {
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(e.Name()))
+		if ext == ".md" || ext == ".markdown" {
+			mdNames = append(mdNames, e.Name())
+		}
+	}
+	if len(mdNames) == 0 {
+		return "", ""
+	}
+	sort.Slice(mdNames, func(i, j int) bool {
+		return naturalLess(mdNames[i], mdNames[j])
+	})
+	// 优先读取 00-* / README.md / index.md，其次首篇自然序文档
+	chosen := mdNames[0]
+	for _, n := range mdNames {
+		l := strings.ToLower(n)
+		if strings.HasPrefix(l, "00-") || strings.HasPrefix(l, "00_") || l == "readme.md" || l == "index.md" {
+			chosen = n
+			break
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(localeDir, chosen))
+	if err != nil {
+		return "", ""
+	}
+	fm, _, _ := parseMarkdownFrontmatter(string(raw))
+	if fm != nil {
+		if t, ok := fm["title"].(string); ok {
+			title = strings.TrimSpace(t)
+		}
+		for _, k := range []string{"subtitle", "summary", "description"} {
+			if s, ok := fm[k].(string); ok && strings.TrimSpace(s) != "" {
+				subtitle = strings.TrimSpace(s)
+				break
+			}
+		}
+	}
+	return title, subtitle
 }

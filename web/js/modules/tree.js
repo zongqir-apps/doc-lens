@@ -142,7 +142,7 @@ export function renderRepoDropdownMenu() {
 }
 
 export function toggleRepoDropdown() {
-  if (typeof document !== 'undefined' && document.body?.classList.contains('is-single-book') && (!state.repos || state.repos.length <= 1)) {
+  if (typeof document !== 'undefined' && document.body?.classList.contains('is-single-book')) {
     return;
   }
   const switcherBtn = document.getElementById('repoSwitcherBtn');

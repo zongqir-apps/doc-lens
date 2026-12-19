@@ -1,3 +1,4 @@
+import { syncStaticBookLocale } from './api.js';
 import { renderWelcomeDashboard } from './dashboard.js';
 import { isConfirmDialogOpen, positionAnchoredPopover, resolveConfirmDialog, showConfirmDialog } from './dialog.js';
 import { loadRecentCreated, renderFavorites, renderRecentReads } from './favorites.js';
@@ -6,13 +7,13 @@ import { closeListenQueue, renderListenQueue, syncPodcastSheetUI, updateSleepTim
 import { initMermaid, renderSingleMermaidChart } from './mermaid.js';
 import { hideFocusPill, updateMindmapTheme } from './mindmap.js';
 import { renderOfflineShelfData } from './pwa-offline.js';
-import { clearPwaPrivateCache, showPwaToast } from './pwa.js';
-import { renderDocument } from './reader.js';
+import { clearPwaPrivateCache, replaceAppHistory, showPwaToast } from './pwa.js';
+import { renderDocument, routeTo } from './reader.js';
 import { openQuickSearchModal } from './search.js';
 import { renderSharedDocument, renderSharedFolder } from './share-reader.js';
 import { el, pwaState, state } from './state.js';
 import { toggleDesktopSidebar, toggleDesktopToc } from './toc.js';
-import { closeRepoDropdown } from './tree.js';
+import { closeRepoDropdown, selectRepo } from './tree.js';
 import { resolveEffectiveTheme } from './utils.js';
 
 function getFabBounds(container) {
@@ -579,23 +580,32 @@ export function initFontPreferences() {
 }
 
 export function initI18nListener() {
-  window.addEventListener('i18n-changed', (e) => {
+  window.addEventListener('i18n-changed', async (e) => {
     const newLang = e.detail?.lang || (window.i18n ? window.i18n.getLang() : 'zh-CN');
     document.querySelectorAll('.lang-opt-btn').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('data-lang') === newLang);
     });
 
+    const switchedLocale = await syncStaticBookLocale(newLang, {
+      selectRepo,
+      routeTo,
+      renderWelcomeDashboard,
+      replaceAppHistory
+    });
+
     // 刷新当前文档渲染或专栏渲染
-    if (state.isShareMode && state.currentShareDoc) {
-      if (state.currentShareDoc.is_folder) {
-        renderSharedFolder(state.currentShareDoc);
-      } else {
-        renderSharedDocument(state.currentShareDoc);
+    if (!switchedLocale) {
+      if (state.isShareMode && state.currentShareDoc) {
+        if (state.currentShareDoc.is_folder) {
+          renderSharedFolder(state.currentShareDoc);
+        } else {
+          renderSharedDocument(state.currentShareDoc);
+        }
+      } else if (state.currentDoc) {
+        renderDocument(state.currentDoc);
+      } else if (!state.isShareMode && state.repos && state.repos.length > 0) {
+        renderWelcomeDashboard();
       }
-    } else if (state.currentDoc) {
-      renderDocument(state.currentDoc);
-    } else if (!state.isShareMode && state.repos && state.repos.length > 0) {
-      renderWelcomeDashboard();
     }
 
     // 刷新收藏、最近阅读与动态 PWA / 播客 / 离线书架文案

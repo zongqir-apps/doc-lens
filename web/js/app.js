@@ -1,4 +1,4 @@
-import { initRuntimeMode, updateStaticLocalFolderControls } from './modules/api.js';
+import { applyStaticBranding, getActiveLocaleInfo, initRuntimeMode, isMultiLocaleStaticBook, resolveLocaleForRoute, updateStaticLocalFolderControls } from './modules/api.js';
 import { initLucideIcons } from './modules/icons.js';
 import { initAudioPlayer } from './modules/audio.js';
 import { renderWelcomeDashboard } from './modules/dashboard.js';
@@ -167,10 +167,19 @@ async function initApp() {
     }
     const initPath = window.location.pathname;
     if (initPath && initPath !== '/') {
+      // 如果访客直接打开特定语种链接（如 /en/02-mermaid-and-mindmap），先自动同步界面语言避免图文割裂
+      if (isMultiLocaleStaticBook()) {
+        const routeLocale = resolveLocaleForRoute(initPath);
+        if (routeLocale && window.i18n && window.i18n.getLang && window.i18n.getLang() !== routeLocale) {
+          window.i18n.setLang(routeLocale);
+          applyStaticBranding(state.staticManifest, routeLocale);
+        }
+      }
       await routeTo(initPath, false);
     } else if (state.repos.length > 0) {
-      const manifestDefaultRepo = state.staticManifest?.default_repo || '';
-      const savedRepoId = localStorage.getItem('doc_lens_last_repo');
+      const localeInfo = isMultiLocaleStaticBook() ? getActiveLocaleInfo() : null;
+      const manifestDefaultRepo = (localeInfo && localeInfo.repo_id) || state.staticManifest?.default_repo || '';
+      const savedRepoId = isMultiLocaleStaticBook() ? '' : localStorage.getItem('doc_lens_last_repo');
       const defaultRepo = state.repos.find(r => r.ID === manifestDefaultRepo) || state.repos.find(r => r.ID === savedRepoId) || state.repos.find(r => r.ID === 'world_lens') || state.repos[0];
       await selectRepo(defaultRepo.ID, true, { replaceHistory: true });
       const manifestDefaultDoc = state.staticManifest?.default_doc || '';
@@ -317,8 +326,17 @@ function bindDOMElements() {
   el.sharedHomeBtn = document.getElementById('sharedHomeBtn');
   el.openLocalFolderBtn = document.getElementById('openLocalFolderBtn');
   el.exitLocalFolderBtn = document.getElementById('exitLocalFolderBtn');
+  el.langQuickToggleBtn = document.getElementById('langQuickToggleBtn');
   el.localFolderFileInput = document.getElementById('localFolderFileInput');
   el.localFilesMobileInput = document.getElementById('localFilesMobileInput');
+
+  if (el.langQuickToggleBtn) {
+    el.langQuickToggleBtn.addEventListener('click', () => {
+      if (!window.i18n || typeof window.i18n.setLang !== 'function') return;
+      const next = window.i18n.getLang() === 'zh-CN' ? 'en-US' : 'zh-CN';
+      window.i18n.setLang(next);
+    });
+  }
 
   const isTouchMobileDevice = () => {
     const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
@@ -394,11 +412,14 @@ function bindDOMElements() {
       if (state.repoTreeCache) state.repoTreeCache.clear();
       await loadRepos();
       if (state.repos.length > 0) {
-        const defaultRepo = state.repos.find(r => r.ID === state.staticManifest?.default_repo) || state.repos[0];
+        const localeInfo = isMultiLocaleStaticBook() ? getActiveLocaleInfo() : null;
+        const targetRepoId = (localeInfo && localeInfo.repo_id) || state.staticManifest?.default_repo;
+        const defaultRepo = state.repos.find(r => r.ID === targetRepoId) || state.repos[0];
         await selectRepo(defaultRepo.ID, false);
         replaceAppHistory('/');
         renderWelcomeDashboard();
       }
+      applyStaticBranding(state.staticManifest);
       updateStaticLocalFolderControls();
       showPwaToast(t('header.localFolderExitedToast'), 2600);
     });

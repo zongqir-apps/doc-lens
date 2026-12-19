@@ -16,26 +16,135 @@ import {
   getStaticVersion,
   isStaticBuildDocument,
   loadStaticManifest,
+  normalizeStaticRoute,
   resolveCachedStaticDocUrl,
+  resolveStaticDocUrl,
   searchStaticDocs
 } from './static-provider.js';
 
-function applyStaticBranding(manifest) {
-  if (typeof document === 'undefined' || !manifest) return;
-  const isSingleBook = !!manifest.single_book;
+function getCurrentUiLang() {
+  if (typeof window !== 'undefined' && window.i18n && typeof window.i18n.getLang === 'function') {
+    return window.i18n.getLang();
+  }
+  return 'zh-CN';
+}
+
+export function isMultiLocaleStaticBook(manifest = null) {
+  const m = manifest || state.staticManifest;
+  return !!(m && m.single_book && m.locales && typeof m.locales === 'object' && Object.keys(m.locales).length > 1);
+}
+
+export function getActiveLocaleInfo(lang = '', manifest = null) {
+  const m = manifest || state.staticManifest;
+  if (!m || !m.locales || typeof m.locales !== 'object') return null;
+  const target = lang || getCurrentUiLang();
+  if (m.locales[target]) return { locale: target, ...m.locales[target] };
+  if (m.default_locale && m.locales[m.default_locale]) {
+    return { locale: m.default_locale, ...m.locales[m.default_locale] };
+  }
+  const firstKey = Object.keys(m.locales)[0];
+  return firstKey ? { locale: firstKey, ...m.locales[firstKey] } : null;
+}
+
+export function resolveLocaleForRoute(urlPath, manifest = null) {
+  const m = manifest || state.staticManifest;
+  if (!m || !m.locales || typeof m.locales !== 'object') return '';
+  const clean = normalizeStaticRoute(urlPath);
+  for (const [locale, info] of Object.entries(m.locales)) {
+    const prefix = normalizeStaticRoute(info?.route_prefix || '');
+    if (prefix !== '/' && (clean === prefix || clean.startsWith(prefix + '/'))) {
+      return locale;
+    }
+  }
+  return '';
+}
+
+export function translateRouteToLocale(currentRoute, targetLang, manifest = null) {
+  const m = manifest || state.staticManifest;
+  if (!m || !m.locales || !currentRoute) return '';
+  const targetInfo = getActiveLocaleInfo(targetLang, m);
+  if (!targetInfo || !targetInfo.route_prefix) return '';
+  const clean = normalizeStaticRoute(currentRoute);
+  const targetPrefix = normalizeStaticRoute(targetInfo.route_prefix);
+  for (const info of Object.values(m.locales)) {
+    const srcPrefix = normalizeStaticRoute(info?.route_prefix || '');
+    if (srcPrefix !== '/' && clean.startsWith(srcPrefix + '/')) {
+      const rel = clean.slice(srcPrefix.length);
+      return targetPrefix + rel;
+    }
+  }
+  return '';
+}
+
+export function applyStaticBranding(manifest = null, lang = '') {
+  if (typeof document === 'undefined') return;
+  const m = manifest || state.staticManifest;
+  if (!m) return;
+  const isSingleBook = !!m.single_book;
+  const isMultiLocale = isMultiLocaleStaticBook(m);
   document.body?.classList.toggle('is-static-mode', true);
   document.body?.classList.toggle('is-single-book', isSingleBook);
+  document.body?.classList.toggle('is-multi-locale-book', isMultiLocale);
 
-  const siteTitle = String(manifest.site_title || '').trim();
+  const localeInfo = isMultiLocale ? getActiveLocaleInfo(lang, m) : null;
+  const siteTitle = String((localeInfo && localeInfo.title) || m.site_title || '').trim();
+  const siteSubtitle = String((localeInfo && localeInfo.subtitle) || m.site_subtitle || '').trim();
+
   if (siteTitle) {
     const brandNameEl = document.querySelector('.brand-name');
     if (brandNameEl) brandNameEl.textContent = siteTitle;
     if (!state.currentDoc) {
-      document.title = manifest.site_subtitle
-        ? `${siteTitle} - ${manifest.site_subtitle}`
-        : siteTitle;
+      document.title = siteSubtitle ? `${siteTitle} - ${siteSubtitle}` : siteTitle;
     }
   }
+
+  const getById = (id) => (typeof document.getElementById === 'function' ? document.getElementById(id) : null);
+  const langBtn = el.langQuickToggleBtn || getById('langQuickToggleBtn');
+  const langLabel = getById('langQuickToggleLabel');
+  if (langBtn) {
+    langBtn.style.display = (isMultiLocale && !isLocalFolderActive()) ? 'inline-flex' : 'none';
+  }
+  if (langLabel) {
+    const activeLang = lang || getCurrentUiLang();
+    langLabel.textContent = activeLang === 'zh-CN' ? 'EN' : '中文';
+  }
+}
+
+export async function syncStaticBookLocale(newLang, handlers = {}) {
+  if (!state.isStaticMode || isLocalFolderActive() || !isMultiLocaleStaticBook()) {
+    return false;
+  }
+  applyStaticBranding(state.staticManifest, newLang);
+  const target = getActiveLocaleInfo(newLang);
+  if (!target || !target.repo_id) return false;
+  if (state.currentRepo && state.currentRepo.ID === target.repo_id) {
+    return false;
+  }
+
+  const prevPath = state.currentPath || '';
+  const mappedRoute = prevPath ? translateRouteToLocale(prevPath, newLang) : '';
+  let targetDocRoute = '';
+  if (mappedRoute) {
+    try {
+      const resolvedUrl = await resolveStaticDocUrl(mappedRoute);
+      if (resolvedUrl) targetDocRoute = mappedRoute;
+    } catch (_) {}
+  }
+
+  if (typeof handlers.selectRepo === 'function') {
+    await handlers.selectRepo(target.repo_id, false);
+  }
+  if (targetDocRoute && typeof handlers.routeTo === 'function') {
+    await handlers.routeTo(targetDocRoute, true);
+  } else {
+    if (typeof handlers.replaceAppHistory === 'function') {
+      handlers.replaceAppHistory(target.route_prefix || '/');
+    }
+    if (typeof handlers.renderWelcomeDashboard === 'function') {
+      handlers.renderWelcomeDashboard();
+    }
+  }
+  return true;
 }
 
 export async function initRuntimeMode() {
@@ -69,7 +178,7 @@ export async function initRuntimeMode() {
     serverUserState: false,
     localFolder: caps.local_folder !== false && isLocalFolderSupported()
   };
-  applyStaticBranding(manifest);
+  applyStaticBranding(manifest, getCurrentUiLang());
   return true;
 }
 
@@ -144,7 +253,10 @@ export async function fetchDocumentContent(fullRoute, fetchOpts = {}, fallbackEt
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || '文件不存在或读取失败');
+    const fallbackMsg = (typeof window !== 'undefined' && window.t)
+      ? window.t('article.docNotFoundTitle')
+      : 'Document not found or unreadable';
+    throw new Error(err.error || fallbackMsg);
   }
   const doc = await res.json();
   return { notModified: false, doc, etag: respEtag };
@@ -155,14 +267,23 @@ export async function searchDocuments({ q, repo = '', mode = 'title', limit = 35
     return searchLocalDocs(q, mode, limit);
   }
   if (state.isStaticMode) {
-    return searchStaticDocs(q, repo, mode, limit, null, signal);
+    let targetRepo = repo;
+    // 多语种展示柜下始终限定在当前展示语种内检索，防止中英文结果混排
+    if (isMultiLocaleStaticBook()) {
+      const activeLocale = getActiveLocaleInfo();
+      targetRepo = (state.currentRepo && state.currentRepo.ID) || (activeLocale && activeLocale.repo_id) || repo;
+    }
+    return searchStaticDocs(q, targetRepo, mode, limit, null, signal);
   }
   const fetchOpts = signal ? { signal } : {};
   const res = await fetch(
     `/api/search?q=${encodeURIComponent(q)}&repo=${encodeURIComponent(repo)}&mode=${encodeURIComponent(mode)}&limit=${encodeURIComponent(limit)}`,
     fetchOpts
   );
-  if (!res.ok) throw new Error('搜索失败');
+  if (!res.ok) {
+    const errMsg = (typeof window !== 'undefined' && window.t) ? window.t('search.errorTitle') : 'Search failed';
+    throw new Error(errMsg);
+  }
   const data = await res.json();
   return Array.isArray(data) ? data : [];
 }
@@ -188,9 +309,12 @@ export function resolveOfflineContentUrl(fullRoute) {
 
 export function updateStaticLocalFolderControls() {
   if (typeof document === 'undefined') return;
-  const openBtn = el.openLocalFolderBtn || document.getElementById('openLocalFolderBtn');
-  const exitBtn = el.exitLocalFolderBtn || document.getElementById('exitLocalFolderBtn');
+  const getById = (id) => (typeof document.getElementById === 'function' ? document.getElementById(id) : null);
+  const openBtn = el.openLocalFolderBtn || getById('openLocalFolderBtn');
+  const exitBtn = el.exitLocalFolderBtn || getById('exitLocalFolderBtn');
+  const langBtn = el.langQuickToggleBtn || getById('langQuickToggleBtn');
   const showOpen = !!(state.isStaticMode && state.capabilities?.localFolder);
   if (openBtn) openBtn.style.display = showOpen ? 'inline-flex' : 'none';
   if (exitBtn) exitBtn.style.display = (showOpen && isLocalFolderActive()) ? 'inline-flex' : 'none';
+  if (langBtn) langBtn.style.display = (state.isStaticMode && isMultiLocaleStaticBook() && !isLocalFolderActive()) ? 'inline-flex' : 'none';
 }

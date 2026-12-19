@@ -112,11 +112,12 @@ export function clearLocalFolderSession() {
 function ingestFileEntries(folderName, entries) {
   clearLocalFolderSession();
 
+  const t = (typeof window !== 'undefined' && typeof window.t === 'function') ? window.t : null;
   const repo = {
     ID: LOCAL_REPO_ID,
-    Name: folderName || 'Local Folder',
+    Name: folderName || (t ? t('header.localFilesDefaultName') : 'Local Files'),
     RoutePrefix: LOCAL_ROUTE_PREFIX,
-    Description: '本地文件夹零上传直读（仅在当前浏览器内存中解析）'
+    Description: t ? t('header.localFolderDesc') : 'Zero-upload local folder preview'
   };
   const rootNode = {
     name: repo.Name,
@@ -260,7 +261,8 @@ export function openLocalFileList(fileList) {
       entries.push({ relPath: rawRel, file });
     }
   }
-  return ingestFileEntries(folderName || '本地文档', entries);
+  const t = (typeof window !== 'undefined' && typeof window.t === 'function') ? window.t : null;
+  return ingestFileEntries(folderName || (t ? t('header.localFilesDefaultName') : 'Local Files'), entries);
 }
 
 export function getLocalRepos() {
@@ -305,13 +307,14 @@ function rewriteLocalMarkdownImages(markdown, docRelPath) {
 }
 
 export async function getLocalDocument(fullRoute) {
+  const t = (typeof window !== 'undefined' && typeof window.t === 'function') ? window.t : null;
   if (!localSession.active) {
-    throw new Error('当前未打开本地文件夹');
+    throw new Error(t ? t('header.localFolderNotActive') : 'No local folder is currently open');
   }
   const clean = '/' + safeDecodeURIComponent(String(fullRoute || '')).split('#')[0].split('?')[0].replace(/^\/+|\/+$/g, '');
   const entry = localSession.filesByRoute.get(clean);
   if (!entry) {
-    throw new Error('本地文件夹中未找到该文档');
+    throw new Error(t ? t('header.localDocNotFound') : 'Document not found in the selected local folder');
   }
   const { file, relPath, ext, modSec } = entry;
   const repo = localSession.repo;
@@ -337,7 +340,7 @@ export async function getLocalDocument(fullRoute) {
   }
 
   if ((file.size || 0) > MAX_LOCAL_TEXT_BYTES) {
-    throw new Error('文件体积超过本地直读上限 (4MB)');
+    throw new Error(t ? t('header.localFileTooLarge') : 'File exceeds the 4 MB local browser preview limit');
   }
 
   const rawText = await file.text();

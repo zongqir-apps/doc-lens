@@ -553,7 +553,8 @@ body.is-single-book #repoSwitcherBtn:hover {
 }
 
 .btn-local-folder,
-.btn-exit-local {
+.btn-exit-local,
+.btn-lang-quick {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -569,10 +570,17 @@ body.is-single-book #repoSwitcherBtn:hover {
 }
 
 .btn-local-folder:hover,
-.btn-exit-local:hover {
+.btn-exit-local:hover,
+.btn-lang-quick:hover {
   background: var(--bg-surface-hover);
   color: var(--text-primary);
   border-color: var(--border-strong);
+}
+
+.btn-lang-quick {
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .btn-exit-local {
@@ -583,12 +591,19 @@ body.is-single-book #repoSwitcherBtn:hover {
 
 @media (max-width: 768px) {
   .btn-local-folder .btn-text,
-  .btn-exit-local .btn-text {
+  .btn-exit-local .btn-text,
+  .btn-lang-quick svg {
     display: none;
   }
   .btn-local-folder,
   .btn-exit-local {
     padding: 0 8px;
+  }
+  .btn-lang-quick {
+    padding: 0 7px;
+    font-size: 11.5px;
+    min-width: 32px;
+    justify-content: center;
   }
 }
 

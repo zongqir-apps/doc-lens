@@ -222,7 +222,10 @@ export function resolveCachedStaticDocUrl(fullRoute, repos = null) {
 export async function getStaticDocument(fullRoute, { fetchImpl = null, signal = null } = {}) {
   const docUrl = await resolveStaticDocUrl(fullRoute, fetchImpl, signal);
   if (!docUrl) {
-    throw new Error('文档不存在或未包含在当前静态站点中');
+    const msg = (typeof window !== 'undefined' && window.t)
+      ? window.t('header.staticDocNotFound')
+      : 'Document not found in this static book bundle';
+    throw new Error(msg);
   }
   const doc = await fetchJson(docUrl, { fetchImpl, signal });
   return {

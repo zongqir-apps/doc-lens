@@ -6,8 +6,11 @@ import {
   fetchDocumentContent,
   fetchReposList,
   initRuntimeMode,
+  resolveLocaleForRoute,
   resolveOfflineContentUrl,
-  searchDocuments
+  searchDocuments,
+  syncStaticBookLocale,
+  translateRouteToLocale
 } from '../../web/js/modules/api.js';
 import {
   clearLocalFolderSession,
@@ -194,7 +197,7 @@ test('local-dir-provider ingests folder FileList, filters ignored dirs, reads fr
   ]);
   assert.equal(mobileRes.fileCount, 1);
   assert.equal(mobileRes.firstRoute, '/local/note.md');
-  assert.equal(mobileRes.repo.Name, '本地文档');
+  assert.equal(mobileRes.repo.Name, 'Local Files');
 
   clearLocalFolderSession();
   assert.equal(isLocalFolderActive(), false);
@@ -316,6 +319,84 @@ test('api.js switches cleanly between static mode and server mode without leakin
     state.isLocalFolderMode = origState.isLocalFolderMode;
     state.staticManifest = origState.staticManifest;
     state.capabilities = origState.capabilities;
+    state.repos = origState.repos;
+    resetStaticProviderCache();
+    clearLocalFolderSession();
+  }
+});
+
+test('multi-locale static book maps routes across zh-CN/en-US and switches matching chapter in place', async () => {
+  resetStaticProviderCache();
+  clearLocalFolderSession();
+
+  const origFetch = globalThis.fetch;
+  const origDoc = globalThis.document;
+  const origState = {
+    isStaticMode: state.isStaticMode,
+    isLocalFolderMode: state.isLocalFolderMode,
+    staticManifest: state.staticManifest,
+    currentRepo: state.currentRepo,
+    currentPath: state.currentPath,
+    repos: state.repos
+  };
+
+  try {
+    const manifest = {
+      mode: 'static',
+      single_book: true,
+      default_locale: 'zh-CN',
+      locales: {
+        'zh-CN': { repo_id: 'book_zh_CN', route_prefix: '/zh', title: '中文展示书', subtitle: '中文副标题' },
+        'en-US': { repo_id: 'book_en_US', route_prefix: '/en', title: 'English Showcase', subtitle: 'English subtitle' }
+      }
+    };
+    assert.equal(resolveLocaleForRoute('/en/02-mermaid.md', manifest), 'en-US');
+    assert.equal(resolveLocaleForRoute('/zh/00-overview', manifest), 'zh-CN');
+    assert.equal(translateRouteToLocale('/zh/02-mermaid.md', 'en-US', manifest), '/en/02-mermaid.md');
+
+    const brandEl = { textContent: '' };
+    globalThis.document = {
+      title: '',
+      body: { classList: { toggle() {} } },
+      querySelector: (sel) => (sel === '.brand-name' ? brandEl : null),
+      getElementById: () => null
+    };
+    globalThis.fetch = createMockFetch({
+      '/static-data/repos.json': [
+        { ID: 'book_zh_CN', Name: '中文展示书', RoutePrefix: '/zh' },
+        { ID: 'book_en_US', Name: 'English Showcase', RoutePrefix: '/en' }
+      ],
+      '/static-data/routes/book_en_US.json': {
+        '/en/02-mermaid.md': 'docs/book_en_US/abc.json'
+      }
+    });
+
+    state.isStaticMode = true;
+    state.isLocalFolderMode = false;
+    state.staticManifest = manifest;
+    state.currentRepo = { ID: 'book_zh_CN', RoutePrefix: '/zh' };
+    state.currentPath = '/zh/02-mermaid.md';
+
+    let selectedRepo = '';
+    let routedTo = '';
+    const switched = await syncStaticBookLocale('en-US', {
+      selectRepo: async (id) => { selectedRepo = id; },
+      routeTo: async (p) => { routedTo = p; }
+    });
+
+    assert.equal(switched, true);
+    assert.equal(brandEl.textContent, 'English Showcase');
+    assert.equal(selectedRepo, 'book_en_US');
+    assert.equal(routedTo, '/en/02-mermaid.md');
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origDoc === undefined) delete globalThis.document;
+    else globalThis.document = origDoc;
+    state.isStaticMode = origState.isStaticMode;
+    state.isLocalFolderMode = origState.isLocalFolderMode;
+    state.staticManifest = origState.staticManifest;
+    state.currentRepo = origState.currentRepo;
+    state.currentPath = origState.currentPath;
     state.repos = origState.repos;
     resetStaticProviderCache();
     clearLocalFolderSession();
