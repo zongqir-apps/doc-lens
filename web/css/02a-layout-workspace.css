@@ -1,0 +1,539 @@
+
+/* ==========================================================================
+   主工作区布局 (Main Layout)
+   ========================================================================== */
+.main-layout {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  position: relative;
+}
+
+/* 左侧文件树侧边栏 (Desktop Collapsible & Resizable) */
+.sidebar {
+  width: var(--sidebar-width);
+  background-color: var(--bg-sidebar, var(--bg-surface));
+  border-right: 1px solid var(--border-default);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  position: relative;
+  box-sizing: border-box;
+  overflow: hidden;
+  z-index: 50;
+  transition: width 0.24s cubic-bezier(0.2, 0, 0, 1),
+              opacity 0.2s cubic-bezier(0.2, 0, 0, 1),
+              transform var(--transition-normal);
+}
+
+/* 电脑端折叠状态 (平滑收起至 0) */
+@media (min-width: 901px) {
+  .sidebar.is-collapsed,
+  body.is-share-mode .sidebar.is-collapsed {
+    width: 0 !important;
+    min-width: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    margin: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    overflow: hidden !important;
+    border-right-color: transparent !important;
+    visibility: hidden;
+  }
+
+  .sidebar-header,
+  .sidebar-scrollable-content {
+    min-width: calc(var(--sidebar-width) - 20px);
+  }
+}
+
+/* 左右拉伸调整宽度导轨把手 (Left Sidebar Resizer) */
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 25;
+  touch-action: none;
+}
+
+.sidebar-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  background-color: transparent;
+  transition: background-color var(--transition-fast);
+}
+
+.sidebar-resizer:hover::after,
+body.is-resizing-sidebar .sidebar-resizer::after {
+  background-color: var(--accent-color, #3b82f6);
+}
+
+.sidebar.is-collapsed .sidebar-resizer {
+  display: none !important;
+}
+
+body.is-resizing-sidebar {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  cursor: col-resize !important;
+}
+
+body.is-resizing-sidebar * {
+  cursor: col-resize !important;
+}
+
+body.is-resizing-sidebar iframe {
+  pointer-events: none !important;
+}
+
+body.is-resizing-sidebar .sidebar {
+  transition: none !important;
+}
+
+.sidebar-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sidebar-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  line-height: 1;
+}
+
+.sidebar-collapse-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+  border-color: var(--border-default);
+}
+
+/* 电脑端左侧目录树收起后的悬浮唤起按钮 */
+.desktop-sidebar-float-btn {
+  display: none;
+  position: fixed;
+  top: calc(var(--header-height) + 16px);
+  left: 18px;
+  z-index: 48;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  background: var(--bg-surface-elevated, var(--bg-surface));
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full, 9999px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: all var(--transition-fast);
+  user-select: none;
+}
+
+.desktop-sidebar-float-btn svg {
+  color: var(--accent-color, #3b82f6);
+  flex-shrink: 0;
+}
+
+.desktop-sidebar-float-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--accent-color, #3b82f6);
+  border-color: var(--accent-color, #3b82f6);
+  transform: translateX(2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+@media (min-width: 901px) {
+  body.sidebar-collapsed .desktop-sidebar-float-btn {
+    display: inline-flex;
+    animation: fadeInSlideRight 0.22s ease-out;
+  }
+}
+
+@keyframes fadeInSlideRight {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 900px) {
+  .desktop-sidebar-float-btn,
+  .sidebar-resizer,
+  .sidebar-collapse-btn {
+    display: none !important;
+  }
+}
+
+/* 顶部菜单汉堡按钮全局显示 (电脑端支持折叠，手机端支持抽屉) */
+#menuBtn {
+  display: inline-flex;
+}
+
+.sidebar-header {
+  padding: 12px 14px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   现代化知识库工作区切换器 (Workspace / Repo Dropdown Switcher)
+   ========================================================================== */
+.repo-dropdown-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 36px;
+}
+
+.repo-switcher-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  transition: all var(--transition-fast);
+  max-width: calc(100% - 36px);
+  text-align: left;
+  user-select: none;
+}
+
+.repo-switcher-btn:hover {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-default);
+}
+
+.repo-switcher-btn.active {
+  background-color: var(--bg-surface);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.repo-switcher-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-accent);
+  flex-shrink: 0;
+}
+
+.repo-switcher-icon svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+}
+
+.repo-switcher-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repo-switcher-chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform var(--transition-fast);
+  margin-left: 2px;
+}
+
+.repo-switcher-btn.active .repo-switcher-chevron {
+  transform: rotate(180deg);
+  color: var(--accent-color);
+}
+
+.close-sidebar-btn {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .close-sidebar-btn {
+    display: inline-flex;
+  }
+}
+
+/* 自定义浮层下拉菜单 (非系统原生，高质感悬浮卡片) */
+.repo-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 260px;
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: 8px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  animation: fadeInDown 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.repo-menu-header {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  letter-spacing: 0.03em;
+}
+
+.repo-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.repo-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  transition: all var(--transition-fast);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+.repo-menu-item:hover {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-default);
+}
+
+.repo-menu-item.active {
+  background-color: var(--accent-subtle);
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+  font-weight: 600;
+}
+
+.repo-item-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.repo-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.repo-item-icon svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+}
+
+.repo-menu-item.active .repo-item-icon {
+  color: var(--accent-color);
+}
+
+.repo-item-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repo-item-prefix {
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  margin-left: 6px;
+  flex-shrink: 0;
+}
+
+.repo-item-check {
+  font-size: 12px;
+  color: var(--accent-color);
+  flex-shrink: 0;
+  margin-left: 8px;
+  font-weight: 700;
+}
+
+/* 侧边栏旧式 select 隐藏 (已由自定义浮层下拉菜单接管) */
+#repoSelect {
+  display: none !important;
+}
+
+/* 自定义仓库选择器与表单通用下拉框样式 */
+.repo-selector-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.repo-select-icon {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  z-index: 1;
+}
+
+.custom-select {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 8px 30px 8px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  line-height: 1.4;
+  height: 38px;
+  box-sizing: border-box;
+}
+
+.repo-selector-wrapper .custom-select {
+  padding-left: 32px;
+}
+
+.custom-select:hover {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.custom-select:focus {
+  border-color: var(--border-focus);
+  background-color: var(--bg-surface);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
+.custom-select option {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  padding: 6px 10px;
+}
+
+.select-chevron {
+  position: absolute;
+  right: 12px;
+  pointer-events: none;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+/* 搜索过滤框 */
+.search-box {
+  width: 100%;
+}
+
+.search-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-icon {
+  position: absolute;
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  stroke: var(--text-muted);
+}
+
+.search-input {
+  width: 100%;
+  padding: 8px 30px 8px 32px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
+  transition: all var(--transition-fast);
+}
+
+.search-input:focus {
+  border-color: var(--border-focus);
+  background-color: var(--bg-surface);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
+.clear-search-btn {
+  position: absolute;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  border-radius: var(--radius-full);
+}
+

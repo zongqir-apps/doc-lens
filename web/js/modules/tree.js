@@ -1,9 +1,12 @@
-import { loadListenQueue } from './audio.js';
+import { renderWelcomeDashboard } from './dashboard.js';
 import { getFavorites, isDirectoryFavorite, loadRecentCreated, renderRecentReads, toggleDirFavorite } from './favorites.js';
 import { SVG_ICONS } from './icons.js';
+import { loadListenQueue } from './listen-queue.js';
+import { renderDocPagination } from './pagination.js';
 import { closeMobileSidebar, closeModal, openModal, switchSidebarTab } from './preferences.js';
-import { cacheDirectoryOffline, clearPwaPrivateCache } from './pwa.js';
-import { prefetchDocument, renderDocPagination, renderWelcomeDashboard, routeTo } from './reader.js';
+import { cacheDirectoryOffline } from './pwa-offline.js';
+import { clearPwaPrivateCache } from './pwa.js';
+import { prefetchDocument, routeTo } from './reader.js';
 import { configureShareChannels, openShareModal } from './share-admin.js';
 import { filterSharedTree } from './share-reader.js';
 import { el, state } from './state.js';

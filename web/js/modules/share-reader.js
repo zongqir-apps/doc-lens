@@ -1,5 +1,6 @@
-import { openListenQueue, renderListenCurrentDocCard, saveGuestListenQueue, startAudioPlayback } from './audio.js';
+import { startAudioPlayback } from './audio.js';
 import { SVG_ICONS } from './icons.js';
+import { openListenQueue, renderListenCurrentDocCard, saveGuestListenQueue } from './listen-queue.js';
 import { renderMarkdownDoc } from './markdown.js';
 import { openDocMindmap } from './mindmap.js';
 import { closeModal, openModal } from './preferences.js';

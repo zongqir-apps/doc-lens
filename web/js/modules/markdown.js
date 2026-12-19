@@ -1,6 +1,7 @@
 import { SVG_ICONS } from './icons.js';
 import { setupLazyMermaidObserver } from './mermaid.js';
-import { getFlattenedDocList, routeTo } from './reader.js';
+import { getFlattenedDocList } from './pagination.js';
+import { routeTo } from './reader.js';
 import { extractMathPlaceholders, fixBrokenEmphasis, parseYamlFrontmatter, sanitizeRenderedHtml } from './sanitize.js';
 import { el, mathStore, mermaidStore, state } from './state.js';
 import { generateTOC } from './toc.js';

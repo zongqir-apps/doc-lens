@@ -1,7 +1,7 @@
+import { renderWelcomeDashboard } from './dashboard.js';
 import { scrollToAnchor } from './markdown.js';
 import { closeModal } from './preferences.js';
-import { renderWelcomeDashboard } from './reader.js';
-import { openSharesHub } from './share-admin.js';
+import { openSharesHub } from './share-hub.js';
 import { el, state } from './state.js';
 import { selectRepo } from './tree.js';
 import { escapeHtml } from './utils.js';

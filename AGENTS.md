@@ -33,12 +33,13 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`web/js/modules/sanitize.js`** | **白名单 HTML 清洗器（防 mXSS）**、公式占位提取、强调修复与 Frontmatter 解析 |
 | **`web/js/modules/preferences.js`** | 主题/字体（按需懒加载）/字号/i18n、弹窗、侧边栏切换、快捷键与 FAB 悬浮球 |
 | **`web/js/modules/tree.js` / `favorites.js` / `search.js`** | 登录与仓库切换、惰性目录树（大树跳过 sessionStorage）、收藏/最近阅读、全局搜索弹窗 |
-| **`web/js/modules/reader.js` / `markdown.js`** | 文档读取与 30 篇上限内存缓存、WeakMap 扁平翻页、Markdown/KaTeX/Prism 渲染、安全沙箱 HTML 预览 |
-| **`web/js/modules/mermaid.js` / `mindmap.js` / `toc.js`** | Mermaid 懒渲染/自愈/拓扑选向/全屏缩放、Markmap 思维导图钻取、桌面与移动 TOC 大纲 |
-| **`web/js/modules/audio.js`** | 语音播放条、MediaSession、稍后听队列、全屏播客卡片与睡前定时关闭 |
-| **`web/js/modules/share-admin.js` / `share-reader.js`** | 分享管理弹窗/公开链接中心；访客阅读模式（`X-DocLens-Passcode` 头 + Cookie 免 URL 明文密码） |
-| **`web/js/modules/pwa.js` / `web/sw.js`** | PWA 更新检测、WCO 标题栏、离线书架、划词浮层与 Range 206 Service Worker |
-| **`web/css/01-base-header.css` ~ `09-pwa-wco.css`** | 按精确层叠顺序拆分的 9 个模块化样式表（主题顶栏 / 侧边栏目录树 / 文章首页 / Markdown 媒体 / TOC 弹窗 / 响应式 / 搜索音频 / 分享 / PWA 与 WCO） |
+| **`web/js/modules/reader.js` / `pagination.js` / `dashboard.js` / `markdown.js`** | 文档读取与 30 篇上限内存缓存、安全沙箱预览、WeakMap 扁平翻页、首页全景仪表盘、Markdown/KaTeX/Prism 渲染 |
+| **`web/js/modules/mermaid.js` / `mermaid-engine.js` / `mermaid-lightbox.js`** | Mermaid 懒渲染调度、无 DOM 纯算法引擎（语法自愈/拓扑分析/智能选向/软折行）、全屏缩放拖拽视窗 |
+| **`web/js/modules/mindmap.js` / `toc.js`** | Markmap 思维导图钻取、桌面与移动 TOC 大纲导轨 |
+| **`web/js/modules/audio.js` / `listen-queue.js`** | 底层语音播放条/TTS 合成/MediaSession；稍后听队列 CRUD、当前文档听书卡片、全屏播客卡片与睡前定时关闭 |
+| **`web/js/modules/share-admin.js` / `share-hub.js` / `share-reader.js`** | 单篇文档分享弹窗与多通道配置；全局公开分享管理中心 Hub；访客阅读模式（`X-DocLens-Passcode` 头 + Cookie 免 URL 明文密码） |
+| **`web/js/modules/pwa.js` / `pwa-offline.js` / `pwa-mobile.js` / `pwa-selection.js` / `web/sw.js`** | PWA 更新检测与 WCO 标题栏、离线书架与目录/队列离线缓存、移动端底部 Tab Bar 与左右滑切章手势、正文划词动作浮层、Range 206 Service Worker |
+| **`web/css/01-base-header.css` ~ `10-pwa-mobile-v2.css`** | 按精确层叠顺序拆分的 17 个模块化样式表（均 `<800` 行，覆盖顶栏 / 工作区与目录树 / 正文与首页仪表盘 / Markdown 与媒体 / TOC 弹窗与导图 / 悬浮球与响应式 / 搜索音频 / 分享弹窗与管理中心 / WCO 与 PWA v2） |
 
 ---
 
