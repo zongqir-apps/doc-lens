@@ -36,6 +36,11 @@ async function initApp() {
 
   bindDOMElements();
   initLucideIcons();
+  const quickKbd = document.getElementById('quickSearchKbd');
+  if (quickKbd && typeof navigator !== 'undefined') {
+    const isApple = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+    quickKbd.textContent = isApple ? '⌘K' : 'Ctrl K';
+  }
   if (window.i18n && window.i18n.apply) window.i18n.apply();
   initI18nListener();
   applyTheme(state.themeMode);
@@ -446,6 +451,12 @@ function bindDOMElements() {
     el.quickSearchBtn.addEventListener('click', () => {
       openQuickSearchModal();
     });
+    el.quickSearchBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openQuickSearchModal();
+      }
+    });
   }
 
   if (el.modalSearchInput) {
@@ -558,8 +569,9 @@ function bindDOMElements() {
 
 
 
-  // 通用模态框关闭与遮罩背景点击过滤
+  // 通用模态框关闭与遮罩背景点击过滤（确认弹层由 dialog.js 独立处理 Promise 返回）
   document.querySelectorAll('.modal-overlay').forEach(overlay => {
+    if (overlay.id === 'appConfirmModal') return;
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) {
         closeAllModals();

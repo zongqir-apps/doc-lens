@@ -138,7 +138,11 @@ export const ICON_PRESETS = {
   calendar: ['calendar', { size: 12 }],
   pin: ['map-pin', { size: 12 }],
   logout: ['log-out', { size: 13 }],
-  shieldOff: ['shield-off', { size: 13 }]
+  shieldOff: ['shield-off', { size: 13 }],
+  close: ['x', { size: 13, strokeWidth: 2.2 }],
+  chevronUp: ['chevron-up', { size: 13, strokeWidth: 2.2 }],
+  chevronLeft: ['chevron-left', { size: 13, strokeWidth: 2.2 }],
+  alertTriangle: ['alert-triangle', { size: 16 }]
 };
 
 export const SVG_ICONS = {};

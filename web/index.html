@@ -18,6 +18,7 @@
   <link rel="alternate icon" type="image/x-icon" href="/favicon.ico?v=20261026_2145">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/css/01-base-header.css">
+  <link rel="stylesheet" href="/css/prism.min.css">
   <link rel="stylesheet" href="/css/02a-layout-workspace.css">
   <link rel="stylesheet" href="/css/02b-sidebar-tree.css">
   <link rel="stylesheet" href="/css/03a-article-layout.css">
@@ -35,7 +36,7 @@
   <link rel="stylesheet" href="/css/09-pwa-wco.css">
   <link rel="stylesheet" href="/css/10-pwa-mobile-v2.css">
   <link rel="stylesheet" href="/css/11-polish-print.css">
-  <link rel="stylesheet" href="/css/prism.min.css">
+  <link rel="stylesheet" href="/css/12-ui-refinement.css">
   <script defer src="/js/markdown-it.min.js"></script>
   <script defer src="/js/markdown-it-task-lists.min.js"></script>
   <script defer src="/js/purify.min.js"></script>
@@ -73,15 +74,15 @@
 
     <div class="header-right">
       <span class="pwa-offline-badge" id="pwaOfflineBadge" style="display:none;" title="当前网络已断开，正在使用离线缓存" data-i18n="header.offlineBadge" data-i18n-title="header.offlineBadgeTitle">离线</span>
-      <div class="quick-search-trigger" id="quickSearchBtn" title="快速聚焦搜索 (Ctrl+K)" data-i18n-title="header.searchPlaceholder">
+      <div class="quick-search-trigger" id="quickSearchBtn" role="button" tabindex="0" title="快速聚焦搜索 (Ctrl+K)" data-i18n-title="header.searchPlaceholder">
         <i data-lucide="search" width="14" height="14"></i>
         <span class="quick-search-text" data-i18n="header.searchPlaceholder">搜索文件</span>
-        <kbd class="kbd-badge">⌘K</kbd>
+        <kbd class="kbd-badge" id="quickSearchKbd">⌘K</kbd>
       </div>
 
-      <!-- 统一外观偏好 (主题 + 字体 + 字号 + 界面语言) -->
+      <!-- 阅读外观与排版偏好 (主题 + 字体 + 栏宽 + 字号) -->
       <div class="font-dropdown-container">
-        <button class="btn btn-icon-only font-toggle-btn" id="fontSettingBtn" aria-label="主题与阅读排版" title="外观与排版设置" data-i18n-aria="header.appearanceTitle" data-i18n-title="header.appearanceTitle">
+        <button type="button" class="btn btn-icon-only font-toggle-btn" id="fontSettingBtn" aria-haspopup="true" aria-expanded="false" aria-label="主题与阅读排版" title="外观与排版设置" data-i18n-aria="header.appearanceTitle" data-i18n-title="header.appearanceTitle">
           <span id="themeIcon" style="display:inline-flex;align-items:center;justify-content:center;">
             <i data-lucide="moon" width="16" height="16"></i>
           </span>
@@ -105,17 +106,6 @@
             <button type="button" class="theme-opt-btn" data-theme="dark">
               <i data-lucide="moon" width="13.5" height="13.5"></i>
               <span data-i18n="header.themeDark">深色</span>
-            </button>
-          </div>
-
-          <!-- 界面语言选择 (i18n) -->
-          <div class="popover-label" data-i18n="header.languageLabel">界面语言</div>
-          <div class="theme-option-grid">
-            <button type="button" class="lang-opt-btn" data-lang="zh-CN">
-              <span>简体中文</span>
-            </button>
-            <button type="button" class="lang-opt-btn" data-lang="en-US">
-              <span>English</span>
             </button>
           </div>
 
@@ -157,6 +147,39 @@
             <span class="stepper-val" id="fontSizeLabel">15.5px</span>
             <button type="button" class="stepper-btn" id="fontBiggerBtn" title="放大字号" data-i18n-title="header.fontSizeBigger">A+</button>
           </div>
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-listen-queue" id="listenQueueBtn" title="打开听文章与播单面板" data-i18n-title="header.listenQueueBtnTitle">
+        <i data-lucide="headphones" width="15" height="15"></i><span class="btn-text" data-i18n="header.listenQueueBtn">听文章</span><span class="listen-count-badge" id="listenQueueCount" style="display:none;">0</span>
+      </button>
+
+      <button type="button" class="btn btn-shares-hub" id="sharesHubBtn" title="统一管理所有对外公开分享链接" data-i18n-title="header.sharesHubBtnTitle">
+        <i data-lucide="share-2" width="14" height="14"></i>
+        <span class="btn-text" data-i18n="header.sharesHubBtn">公开链接</span>
+        <span class="shares-count-badge" id="sharesCountBadge" style="display:none;">0</span>
+      </button>
+
+      <!-- 系统设置、应用离线与账户会话菜单 -->
+      <div class="font-dropdown-container app-menu-container">
+        <button type="button" class="btn btn-icon-only app-menu-toggle-btn" id="appMenuBtn" aria-haspopup="true" aria-expanded="false" aria-label="系统与账户设置" title="语言、离线书架与会话设置" data-i18n-aria="header.systemMenuTitle" data-i18n-title="header.systemMenuTitle">
+          <i data-lucide="settings" width="16" height="16"></i>
+        </button>
+        <div class="font-settings-popover app-menu-popover" id="appMenuPopover" style="display:none;">
+          <div class="popover-header">
+            <span data-i18n="header.systemMenuHeading">系统与账户</span>
+          </div>
+
+          <!-- 界面语言选择 (i18n) -->
+          <div class="popover-label" data-i18n="header.languageLabel">界面语言</div>
+          <div class="theme-option-grid">
+            <button type="button" class="lang-opt-btn" data-lang="zh-CN">
+              <span>简体中文</span>
+            </button>
+            <button type="button" class="lang-opt-btn" data-lang="en-US">
+              <span>English</span>
+            </button>
+          </div>
 
           <!-- PWA 应用安装与服务端版本感知控制 -->
           <div class="pwa-popover-section" id="pwaPopoverSection">
@@ -195,16 +218,6 @@
         </div>
       </div>
 
-      <button class="btn btn-listen-queue" id="listenQueueBtn" title="打开听文章与播单面板" data-i18n-title="header.listenQueueBtnTitle">
-        <i data-lucide="headphones" width="15" height="15"></i><span class="btn-text" data-i18n="header.listenQueueBtn">听文章</span><span class="listen-count-badge" id="listenQueueCount" style="display:none;">0</span>
-      </button>
-
-      <button class="btn btn-shares-hub" id="sharesHubBtn" title="统一管理所有对外公开分享链接" data-i18n-title="header.sharesHubBtnTitle">
-        <i data-lucide="share-2" width="14" height="14"></i>
-        <span class="btn-text" data-i18n="header.sharesHubBtn">公开链接</span>
-        <span class="shares-count-badge" id="sharesCountBadge" style="display:none;">0</span>
-      </button>
-
       <a href="/" class="btn btn-sm btn-outline shared-home-btn" id="sharedHomeBtn" style="display:none;" title="访问 DocLens 知识库首页" data-i18n-title="header.sharedHomeBtnTitle" data-i18n="header.sharedHomeBtn">主知识库</a>
     </div>
     <div class="reading-progress-bar" id="readingProgressBar" aria-hidden="true">
@@ -236,7 +249,9 @@
             <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="收起目录树 (Alt+B)" aria-label="收起目录树" data-i18n-title="sidebar.collapseTree" data-i18n-aria="sidebar.collapseTree">
               <i data-lucide="chevrons-left" width="13" height="13" stroke-width="2.2"></i>
             </button>
-            <button class="btn btn-icon-only close-sidebar-btn" id="closeSidebarBtn" title="关闭目录" data-i18n-title="sidebar.closeSidebar">✕</button>
+            <button type="button" class="btn btn-icon-only close-sidebar-btn" id="closeSidebarBtn" aria-label="关闭目录" title="关闭目录" data-i18n-aria="sidebar.closeSidebar" data-i18n-title="sidebar.closeSidebar">
+              <i data-lucide="x" width="16" height="16"></i>
+            </button>
           </div>
 
           <!-- 自定义浮层下拉菜单 (非系统原生，高质感悬浮卡片) -->
@@ -250,7 +265,9 @@
           <div class="search-wrapper">
             <i data-lucide="search" width="14" height="14" class="search-icon"></i>
             <input type="text" class="search-input" id="searchInput" placeholder="过滤当前目录树..." autocomplete="off" spellcheck="false" data-i18n-placeholder="sidebar.filterPlaceholder">
-            <button class="clear-search-btn" id="clearSearchBtn" title="清空搜索" style="display:none;" data-i18n-title="sidebar.clearSearch">✕</button>
+            <button type="button" class="clear-search-btn" id="clearSearchBtn" aria-label="清空搜索" title="清空搜索" style="display:none;" data-i18n-aria="sidebar.clearSearch" data-i18n-title="sidebar.clearSearch">
+              <i data-lucide="x" width="12" height="12" stroke-width="2.2"></i>
+            </button>
           </div>
         </div>
 
@@ -435,7 +452,7 @@
 
   <!-- 手机端大纲抽屉 (Bottom Sheet) -->
   <div class="modal-overlay" id="mobileTocModal">
-    <div class="modal-card bottom-sheet-card">
+    <div class="modal-card bottom-sheet-card" role="dialog" aria-modal="true" aria-label="本页导航" data-i18n-aria="toc.pageNav">
       <div class="drag-handle"></div>
       <div class="modal-header">
         <span class="modal-title-with-icon">
@@ -443,7 +460,7 @@
           <span data-i18n="toc.pageNav">本页导航</span>
         </span>
         <button type="button" class="btn btn-sm btn-mobile-mindmap" id="mobileMindmapBtn" title="查看文章思维导图（层级大纲脑图）" data-i18n-title="article.mindmapTitle">
-          <i data-lucide="share-2" width="13" height="13" stroke-width="2.2"></i>
+          <i data-lucide="network" width="13" height="13" stroke-width="2"></i>
           <span data-i18n="article.mindmapShort">导图</span>
         </button>
         <div class="toc-level-ctrl" id="mobileTocLevelCtrl" style="display:none;margin-left:auto;margin-right:12px;">
@@ -451,7 +468,9 @@
           <button type="button" class="toc-level-btn" data-level="2" title="显示一二级大纲" data-i18n="toc.tocLevel2" data-i18n-title="toc.tocLevel2Title">2级</button>
           <button type="button" class="toc-level-btn" data-level="all" title="展开全部" data-i18n="toc.tocLevelAll" data-i18n-title="toc.tocLevelAllTitle">全部</button>
         </div>
-        <button class="btn btn-icon-only close-modal-btn">✕</button>
+        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
+          <i data-lucide="x" width="16" height="16"></i>
+        </button>
       </div>
       <div class="modal-body" style="padding-top:4px;">
         <ul id="mobileTocList" class="mobile-toc-list"></ul>
@@ -461,7 +480,7 @@
 
   <!-- 访问认证模态框 -->
   <div class="modal-overlay" id="loginModal">
-    <div class="modal-card modal-login-card">
+    <div class="modal-card modal-login-card" role="dialog" aria-modal="true" aria-label="身份权限认证" data-i18n-aria="auth.title">
       <div class="modal-header">
         <span class="modal-title-with-icon">
           <div class="auth-lock-icon">
@@ -489,7 +508,7 @@
 
   <!-- 文档对外只读分享模态框 (极简单篇单一分享架构) -->
   <div class="modal-overlay" id="shareDocModal">
-    <div class="modal-card modal-share-card">
+    <div class="modal-card modal-share-card" role="dialog" aria-modal="true" aria-label="分享此文档" data-i18n-aria="share.modalHeading">
       <div class="modal-header">
         <span class="modal-title-with-icon">
           <div class="share-icon-box">
@@ -497,7 +516,9 @@
           </div>
           <span id="shareModalHeading" data-i18n="share.modalHeading">分享此文档</span>
         </span>
-        <button type="button" class="btn btn-icon-only close-modal-btn">✕</button>
+        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
+          <i data-lucide="x" width="16" height="16"></i>
+        </button>
       </div>
 
       <div class="modal-body share-modal-body">
@@ -585,7 +606,9 @@
               </button>
               <button type="button" class="btn btn-sm btn-primary" id="activeShareSavePassBtn" data-i18n="common.save">保存</button>
               <button type="button" class="btn btn-sm btn-danger-link" id="activeShareRemovePassBtn" style="display:none;" data-i18n="share.removePassBtn">取消密码</button>
-              <button type="button" class="btn btn-sm" id="activeShareClosePassBtn">✕</button>
+              <button type="button" class="btn btn-sm btn-icon-only" id="activeShareClosePassBtn" aria-label="关闭" data-i18n-aria="common.close">
+                <i data-lucide="x" width="13" height="13"></i>
+              </button>
             </div>
           </div>
         </div>
@@ -640,7 +663,7 @@
 
   <!-- 全局对外公开链接统一管理模态框 (Public Shared Links Hub) -->
   <div class="modal-overlay" id="sharesHubModal">
-    <div class="modal-card modal-shares-hub-card">
+    <div class="modal-card modal-shares-hub-card" role="dialog" aria-modal="true" aria-label="公开分享统一管理中心" data-i18n-aria="share.hubHeading">
       <div class="modal-header">
         <span class="modal-title-with-icon">
           <div class="share-icon-box">
@@ -648,7 +671,9 @@
           </div>
           <span data-i18n="share.hubHeading">公开分享统一管理中心</span>
         </span>
-        <button type="button" class="btn btn-icon-only close-modal-btn">✕</button>
+        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
+          <i data-lucide="x" width="16" height="16"></i>
+        </button>
       </div>
 
       <div class="modal-body shares-hub-modal-body">
@@ -681,7 +706,9 @@
           <div class="shares-search-input-wrap">
             <i data-lucide="search" width="14" height="14" class="search-icon"></i>
             <input type="text" class="text-input shares-search-input" id="sharesSearchInput" placeholder="按文档标题、短链 ID 或路径过滤..." autocomplete="off" data-i18n-placeholder="share.hubSearchPlaceholder">
-            <button type="button" class="clear-search-btn" id="sharesClearSearchBtn" style="display:none;">✕</button>
+            <button type="button" class="clear-search-btn" id="sharesClearSearchBtn" aria-label="清空" style="display:none;" data-i18n-aria="common.clear">
+              <i data-lucide="x" width="12" height="12" stroke-width="2.2"></i>
+            </button>
           </div>
           <div class="shares-filter-group">
             <select class="custom-select shares-repo-filter" id="sharesRepoFilter">
@@ -710,7 +737,7 @@
 
   <!-- 访客端密码访问拦截模态框 (Passcode Required) -->
   <div class="modal-overlay" id="sharePasscodeModal">
-    <div class="modal-card modal-share-passcode-card">
+    <div class="modal-card modal-share-passcode-card" role="dialog" aria-modal="true" aria-label="受密码保护的技术文档" data-i18n-aria="share.guestTitle">
       <div class="modal-header">
         <span class="modal-title-with-icon">
           <div class="auth-lock-icon">
@@ -738,10 +765,10 @@
 
   <!-- 全屏 Mermaid 架构图弹窗 (Lightbox) -->
   <div class="modal-overlay" id="mermaidModal">
-    <div class="modal-card modal-mermaid-card">
+    <div class="modal-card modal-mermaid-card" role="dialog" aria-modal="true" aria-label="架构拓扑图全屏查看" data-i18n-aria="mindmap.modalTitle">
       <div class="modal-header">
         <span class="modal-title-with-icon">
-          <i data-lucide="clock" width="16" height="16"></i>
+          <i data-lucide="workflow" width="16" height="16"></i>
           <span data-i18n="mindmap.modalTitle">架构拓扑图全屏查看</span>
         </span>
         <div class="mermaid-modal-actions">
@@ -758,7 +785,9 @@
               <span data-i18n="mindmap.fitBtn">适配</span>
             </button>
           </div>
-          <button class="btn btn-icon-only close-modal-btn">✕</button>
+          <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
+            <i data-lucide="x" width="16" height="16"></i>
+          </button>
         </div>
       </div>
       <div class="modal-body modal-mermaid-body" id="mermaidModalBody">
@@ -771,7 +800,7 @@
 
   <!-- 全屏思维导图弹窗 (Mindmap Lightbox) -->
   <div class="modal-overlay" id="mindmapModal">
-    <div class="modal-card modal-mindmap-card">
+    <div class="modal-card modal-mindmap-card" role="dialog" aria-modal="true" aria-label="思维导图" data-i18n-aria="article.mindmap">
       <div class="modal-header mindmap-modal-header">
         <div class="mindmap-header-nav">
           <button type="button" class="mindmap-back-btn" id="mindmapBackBtn" style="display:none;" title="返回上一层级" data-i18n-title="mindmap.backUpTitle">
@@ -794,7 +823,9 @@
             <i data-lucide="maximize-2" width="13" height="13"></i>
             <span data-i18n="mindmap.fitBtn">适配</span>
           </button>
-          <button type="button" class="btn btn-icon-only close-modal-btn">✕</button>
+          <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
+            <i data-lucide="x" width="16" height="16"></i>
+          </button>
         </div>
       </div>
       <div class="modal-body modal-mindmap-body" id="mindmapModalBody">
@@ -829,14 +860,18 @@
 
   <!-- 全局极速搜索模态框 (Command Palette & Full-Text Search) -->
   <div class="modal-overlay" id="searchModal">
-    <div class="modal-card modal-search-card">
+    <div class="modal-card modal-search-card" role="dialog" aria-modal="true" aria-label="搜索文档" data-i18n-aria="header.searchPlaceholder">
       <div class="search-modal-header">
         <div class="search-modal-input-wrap">
           <i data-lucide="search" width="18" height="18" class="search-modal-input-icon"></i>
           <input type="text" id="modalSearchInput" class="search-modal-input" placeholder="搜索文档标题、路径或正文内容..." autocomplete="off" spellcheck="false" data-i18n-placeholder="search.inputPlaceholder">
-          <button type="button" id="modalSearchClearBtn" class="search-modal-clear" title="清空" style="display:none;" data-i18n-title="common.clear">✕</button>
+          <button type="button" id="modalSearchClearBtn" class="search-modal-clear" aria-label="清空" title="清空" style="display:none;" data-i18n-aria="common.clear" data-i18n-title="common.clear">
+            <i data-lucide="x" width="12" height="12" stroke-width="2.2"></i>
+          </button>
         </div>
-        <button type="button" class="btn btn-icon-only close-modal-btn search-modal-close" aria-label="关闭搜索" data-i18n-aria="search.hintClose">✕</button>
+        <button type="button" class="btn btn-icon-only close-modal-btn search-modal-close" aria-label="关闭搜索" data-i18n-aria="search.hintClose">
+          <i data-lucide="x" width="16" height="16"></i>
+        </button>
       </div>
 
       <!-- 二级模式分段选择器 (Segmented Tab) 与范围选择 -->
@@ -889,7 +924,9 @@
     <div class="audio-bar-inner">
       <!-- 左侧：播放按钮与曲目信息 -->
       <div class="audio-bar-left">
-        <button type="button" class="audio-tool-btn" id="audioPrevBtn" title="上一篇" data-i18n-title="audio.prevTitle">‹</button>
+        <button type="button" class="audio-tool-btn" id="audioPrevBtn" aria-label="上一篇" title="上一篇" data-i18n-aria="audio.prevTitle" data-i18n-title="audio.prevTitle">
+          <i data-lucide="skip-back" width="14" height="14"></i>
+        </button>
         <button type="button" class="audio-play-btn" id="audioPlayToggleBtn" aria-label="播放或暂停" title="播放 / 暂停" data-i18n-aria="audio.playOrPause" data-i18n-title="audio.playOrPause">
           <span id="audioPlayIcon">
             <i data-lucide="play" width="15" height="15" fill="currentColor" stroke="none"></i>
@@ -913,7 +950,9 @@
 
       <!-- 右侧：音色切换、倍速切换、下载、关闭 -->
       <div class="audio-bar-right">
-        <button type="button" class="audio-tool-btn" id="audioNextBtn" title="下一篇" data-i18n-title="audio.nextTitle">›</button>
+        <button type="button" class="audio-tool-btn" id="audioNextBtn" aria-label="下一篇" title="下一篇" data-i18n-aria="audio.nextTitle" data-i18n-title="audio.nextTitle">
+          <i data-lucide="skip-forward" width="14" height="14"></i>
+        </button>
         <div class="audio-voice-container">
           <select id="audioVoiceSelect" class="audio-select" title="切换解说音色" data-i18n-title="audio.voiceTitle">
             <option value="zh-CN-YunyangNeural" data-i18n="audio.voiceYunyang">云扬 · 沉稳解说 (推荐)</option>
@@ -930,7 +969,9 @@
         <a class="audio-tool-btn" id="audioDownloadBtn" title="下载音频 MP3" data-i18n-title="audio.downloadTitle" download target="_blank">
           <i data-lucide="download" width="14" height="14"></i>
         </a>
-        <button type="button" class="audio-tool-btn audio-close-btn" id="audioCloseBtn" title="关闭音频播放条" data-i18n-title="audio.closeTitle">✕</button>
+        <button type="button" class="audio-tool-btn audio-close-btn" id="audioCloseBtn" aria-label="关闭音频播放条" title="关闭音频播放条" data-i18n-aria="audio.closeTitle" data-i18n-title="audio.closeTitle">
+          <i data-lucide="x" width="14" height="14"></i>
+        </button>
       </div>
     </div>
     <audio id="globalAudioPlayer" preload="auto" playsinline style="display:none;"></audio>
@@ -968,7 +1009,9 @@
     <span class="pwa-update-dot"></span>
     <span class="pwa-update-text" id="pwaUpdateText" data-i18n="pwa.updateFound">发现服务端新版本</span>
     <button type="button" class="pwa-update-now-btn" id="pwaUpdateNowBtn" data-i18n="pwa.updateNow">立即更新</button>
-    <button type="button" class="pwa-update-dismiss-btn" id="pwaUpdateDismissBtn" aria-label="稍后提醒" data-i18n-aria="pwa.updateDismissAria">✕</button>
+    <button type="button" class="pwa-update-dismiss-btn" id="pwaUpdateDismissBtn" aria-label="稍后提醒" data-i18n-aria="pwa.updateDismissAria">
+      <i data-lucide="x" width="14" height="14"></i>
+    </button>
   </div>
 
   <!-- 通用轻量状态反馈 Toast -->
@@ -1018,13 +1061,15 @@
 
   <!-- 离线书架与存储管理模态框 -->
   <div class="modal-overlay" id="offlineShelfModal">
-    <div class="modal-card modal-offline-card">
+    <div class="modal-card modal-offline-card" role="dialog" aria-modal="true" aria-label="离线书架与本机缓存" data-i18n-aria="pwa.shelfTitle">
       <div class="modal-header">
         <span class="modal-title-with-icon">
           <i data-lucide="package" width="16" height="16"></i>
           <span data-i18n="pwa.shelfTitle">离线书架与本机缓存</span>
         </span>
-        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">✕</button>
+        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
+          <i data-lucide="x" width="16" height="16"></i>
+        </button>
       </div>
       <div class="modal-body offline-shelf-body">
         <div class="offline-storage-card">
@@ -1061,7 +1106,7 @@
 
   <!-- 可展开全屏播客播放卡片 (Podcast Player Sheet) -->
   <div class="modal-overlay" id="audioPlayerSheet">
-    <div class="modal-card bottom-sheet-card podcast-sheet-card">
+    <div class="modal-card bottom-sheet-card podcast-sheet-card" role="dialog" aria-modal="true" aria-label="正在收听" data-i18n-aria="podcast.listening">
       <div class="drag-handle"></div>
       <div class="podcast-sheet-header">
         <button type="button" class="btn btn-sm" id="sheetOpenDocBtn">
@@ -1069,7 +1114,9 @@
           <span data-i18n="podcast.openDocBtn">查看原文</span>
         </button>
         <span class="podcast-sheet-label" id="sheetStatusText" data-i18n="podcast.listening">正在收听</span>
-        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="收起播放器" data-i18n-aria="podcast.collapseAria">✕</button>
+        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="收起播放器" data-i18n-aria="podcast.collapseAria">
+          <i data-lucide="x" width="16" height="16"></i>
+        </button>
       </div>
       <div class="podcast-sheet-body">
         <div class="podcast-cover-wrap" id="podcastCoverWrap">
@@ -1116,6 +1163,30 @@
             <span data-i18n="podcast.offlineTrackBtn">离线本篇</span>
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 通用轻量确认弹层 (替代原生 confirm / alert) -->
+  <div class="modal-overlay app-confirm-overlay" id="appConfirmModal">
+    <div class="modal-card modal-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="appConfirmTitle" aria-describedby="appConfirmMessage">
+      <div class="modal-header">
+        <span class="modal-title-with-icon">
+          <span class="confirm-icon-box" id="appConfirmIcon">
+            <i data-lucide="alert-triangle" width="17" height="17"></i>
+          </span>
+          <span id="appConfirmTitle" data-i18n="common.confirmActionTitle">确认操作</span>
+        </span>
+        <button type="button" class="btn btn-icon-only" id="appConfirmCloseBtn" aria-label="关闭" data-i18n-aria="common.close">
+          <i data-lucide="x" width="16" height="16"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="confirm-dialog-message" id="appConfirmMessage"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="appConfirmCancelBtn" data-i18n="common.cancel">取消</button>
+        <button type="button" class="btn btn-primary" id="appConfirmOkBtn" data-i18n="common.confirm">确定</button>
       </div>
     </div>
   </div>

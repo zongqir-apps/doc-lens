@@ -116,6 +116,7 @@ async function fetchRecentDocsForDashboard(repoID) {
 
 export function renderWelcomeDashboard() {
   state.currentDoc = null;
+  if (el.articleContainer) el.articleContainer.classList.add('is-dashboard');
   if (el.articleHeader) el.articleHeader.style.display = 'none';
   if (el.docPagination) el.docPagination.style.display = 'none';
   const progressBar = document.getElementById('readingProgressBar');
@@ -331,7 +332,7 @@ export function renderWelcomeDashboard() {
             <div class="recent-search-wrap" style="${isRecentCollapsed ? 'display:none;' : ''}" id="recentSearchWrap">
               ${SVG_ICONS.search}
               <input type="text" class="recent-filter-input" id="recentFilterInput" placeholder="${escapeHtml(t('dashboard.recentFilterPlaceholder'))}" autocomplete="off">
-              <button type="button" class="recent-clear-filter-btn" id="recentClearFilterBtn" style="display:none;" title="${escapeHtml(t('common.clear'))}">✕</button>
+              <button type="button" class="recent-clear-filter-btn" id="recentClearFilterBtn" style="display:none;" aria-label="${escapeHtml(t('common.clear'))}" title="${escapeHtml(t('common.clear'))}">${icon('x', { size: 11, strokeWidth: 2.4 })}</button>
             </div>
             <span class="recent-live-badge"><span class="live-dot"></span>${escapeHtml(t('dashboard.recentLive'))}</span>
             <button type="button" class="btn-collapse-chapters" id="toggleRecentBtn">

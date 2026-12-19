@@ -1,0 +1,365 @@
+/* ==========================================================================
+   12-ui-refinement.css
+   P0~P2 深度精修：统一顶栏 Ghost 语言、浮层拆分定位、首页宽屏释放、确认弹层、
+   表格滚动容器、Alert 辨识度、搜索命中步进、焦点环与动态减弱 (Reduced Motion)
+   ========================================================================== */
+
+/* 1. 统一浏览器模式顶栏为无边框 Ghost 视觉语言（与 WCO 及正文工具栏对齐） */
+.header-left > .btn,
+.header-right > .btn,
+.header-right > .font-dropdown-container > .btn-icon-only {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+
+.header-left > .btn:hover,
+.header-right > .btn:hover,
+.header-right > .font-dropdown-container > .btn-icon-only:hover,
+.header-right > .font-dropdown-container > .btn-icon-only[aria-expanded="true"] {
+  background-color: var(--bg-surface-hover);
+  border-color: transparent;
+  color: var(--text-primary);
+}
+
+.header-right > .btn-shares-hub {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+
+.header-right > .btn-shares-hub:hover {
+  background: var(--bg-surface-hover);
+  border-color: transparent;
+  color: var(--text-primary);
+}
+
+.header-right > .shared-home-btn {
+  border-color: var(--border-default);
+  background: var(--bg-surface);
+}
+
+.header .quick-search-trigger {
+  height: 32px;
+  padding: 0 10px;
+  border-color: var(--border-subtle);
+  background-color: var(--bg-subtle);
+}
+
+.header .quick-search-trigger:hover {
+  border-color: var(--border-default);
+  background-color: var(--bg-surface-hover);
+}
+
+/* 2. 桌面端收起左侧目录树后去重：由顶栏 #menuBtn 单点负责展开，隐藏冗余悬浮胶囊 */
+@media (min-width: 901px) {
+  body.sidebar-collapsed .desktop-sidebar-float-btn {
+    display: none !important;
+  }
+
+  body.sidebar-collapsed #menuBtn {
+    color: var(--accent-color);
+    background-color: var(--accent-subtle);
+  }
+}
+
+/* 3. 移动端顶栏与底部 Tab Bar 去重（非分享模式底栏已承载 目录 / 搜索 / 听书） */
+@media (max-width: 768px) {
+  body:not(.is-share-mode) #menuBtn,
+  body:not(.is-share-mode) #quickSearchBtn,
+  body:not(.is-share-mode) #listenQueueBtn {
+    display: none !important;
+  }
+
+  body:not(.is-share-mode) .header-left {
+    gap: 6px;
+  }
+
+  body:not(.is-share-mode) .header-right {
+    gap: 4px;
+  }
+}
+
+/* 4. 侧栏分段 Tab 下的子区标题行减噪（避免“目录树”Tab 下重复粗重“知识库目录”条） */
+.sidebar-scrollable-content[data-active-tab="tree"] #sectionFileTree .sidebar-section-header,
+.sidebar-scrollable-content[data-active-tab="favorites"] #sectionFavorites .sidebar-section-header {
+  min-height: 28px;
+  padding: 2px 4px 6px !important;
+  margin-bottom: 4px !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+}
+
+.sidebar-scrollable-content[data-active-tab="tree"] #sectionFileTree .section-title,
+.sidebar-scrollable-content[data-active-tab="favorites"] #sectionFavorites .section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.sidebar-scrollable-content[data-active-tab="tree"] #sectionFileTree .section-title svg,
+.sidebar-scrollable-content[data-active-tab="favorites"] #sectionFavorites .section-title svg {
+  display: none;
+}
+
+/* 5. 拆分后的系统菜单浮层 & Floating UI 定位兼容 */
+.app-menu-popover {
+  width: 256px;
+}
+
+.app-menu-popover .pwa-popover-section {
+  margin-top: 2px;
+}
+
+.app-menu-popover .pwa-popover-section .popover-label,
+.app-menu-popover .session-popover-section .popover-label {
+  margin-bottom: 2px;
+}
+
+/* WCO 下新系统设置按钮同步紧凑 Ghost 样式 */
+:root.is-wco .header-right > .font-dropdown-container > .app-menu-toggle-btn {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+
+:root.is-wco .header-right > .font-dropdown-container > .app-menu-toggle-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+:root.is-wco .header-right > .font-dropdown-container > .app-menu-toggle-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* 6. 主页仪表盘释放宽屏布局（仅正文文档受 760px 标准栏宽约束） */
+:root[data-reading-width] .article-container.is-dashboard {
+  max-width: 1080px;
+}
+
+/* 7. 通用确认弹层（替代原生 confirm / alert） */
+.app-confirm-overlay {
+  z-index: 2700;
+}
+
+.modal-confirm-card {
+  max-width: 400px;
+}
+
+.confirm-icon-box {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-subtle);
+  color: var(--accent-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.confirm-icon-box.is-danger {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--danger-color);
+}
+
+.confirm-dialog-message {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+  white-space: pre-line;
+}
+
+.btn-danger {
+  background: var(--danger-color);
+  border-color: transparent;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.28);
+}
+
+.btn-danger:hover {
+  background: #b91c1c;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .btn-danger {
+  background: #dc2626;
+  box-shadow: 0 2px 10px rgba(220, 38, 38, 0.35);
+}
+
+[data-theme="dark"] .btn-danger:hover {
+  background: #ef4444;
+}
+
+/* 8. Markdown 正文排版细节：首行节奏、表格防窄表留白、5 类 Alert 辨识色条、加载旋转 */
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body > .doc-properties-card:first-child {
+  margin-top: 0;
+}
+
+.markdown-body > .doc-properties-card + h1,
+.markdown-body > .doc-properties-card + h2 {
+  margin-top: 14px;
+}
+
+.table-scroll-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  margin-bottom: 22px;
+  background: var(--bg-surface);
+}
+
+.markdown-body .table-scroll-wrap > table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.markdown-alert-note {
+  box-shadow: inset 3px 0 0 #0284c7;
+}
+
+.markdown-alert-tip {
+  box-shadow: inset 3px 0 0 #10b981;
+}
+
+.markdown-alert-important {
+  box-shadow: inset 3px 0 0 #8b5cf6;
+}
+
+.markdown-alert-warning {
+  box-shadow: inset 3px 0 0 #d97706;
+}
+
+.markdown-alert-caution {
+  box-shadow: inset 3px 0 0 #dc2626;
+}
+
+[data-theme="dark"] .markdown-alert-note {
+  box-shadow: inset 3px 0 0 rgba(56, 189, 248, 0.75);
+}
+
+[data-theme="dark"] .markdown-alert-tip {
+  box-shadow: inset 3px 0 0 rgba(74, 222, 128, 0.75);
+}
+
+[data-theme="dark"] .markdown-alert-important {
+  box-shadow: inset 3px 0 0 rgba(192, 132, 252, 0.75);
+}
+
+[data-theme="dark"] .markdown-alert-warning {
+  box-shadow: inset 3px 0 0 rgba(251, 191, 36, 0.75);
+}
+
+[data-theme="dark"] .markdown-alert-caution {
+  box-shadow: inset 3px 0 0 rgba(248, 113, 113, 0.75);
+}
+
+.spin-icon {
+  animation: spin 1s linear infinite;
+}
+
+/* 9. 全文搜索命中横幅：上一处 / 下一处步进控件 */
+.search-hit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.search-hit-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.search-hit-nav-btn:hover:not(:disabled) {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  background: var(--bg-surface-hover);
+}
+
+.search-hit-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* 10. 手机端正文操作按钮适度扩大触控热区 (36px) */
+@media (max-width: 640px) {
+  .header-doc-nav-group .header-nav-btn,
+  .article-actions > .btn,
+  .article-actions > .btn-ghost,
+  .article-actions .article-more-wrap > .btn-ghost {
+    flex: 0 0 36px !important;
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    max-width: 36px !important;
+  }
+}
+
+/* 11. 全局键盘焦点环 (:focus-visible) 与无障碍动态减弱 (prefers-reduced-motion) */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible,
+[tabindex="0"]:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.text-input:focus-visible,
+.search-input:focus-visible,
+.search-modal-input:focus-visible,
+.recent-filter-input:focus-visible,
+.custom-select:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .table-scroll-wrap {
+    border: 1px solid #d1d5db !important;
+    overflow: visible !important;
+    break-inside: avoid;
+  }
+}

@@ -32,7 +32,7 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`web/js/app.js`** | ES Module 入口：`initApp()`、DOM 绑定、URL `?pwd=` 清理与路由编排 |
 | **`web/js/lucide.min.js` / `modules/icons.js` / `state.js` / `utils.js`** | 官方本地化 `lucide@1.94.0` 图标库与轻量适配层（静态 HTML `<i data-lucide>` + 动态 `icon()` 直调 `lucide.createElement()`，零手写 SVG path）、全局状态容器、纯工具函数（`escapeHtml` 含单引号转义、路径归一化） |
 | **`web/js/modules/sanitize.js`** | 基于 **DOMPurify 3.5** 的严格 HTML 清洗（防 mXSS/DOM Clobbering）、Pandoc 货币安全公式提取、强调修复与 Frontmatter 剥离 |
-| **`web/js/modules/preferences.js`** | 主题/字体（按需懒加载）/字号/i18n、弹窗、侧边栏切换、快捷键与 FAB 悬浮球 |
+| **`web/js/modules/preferences.js` / `dialog.js`** | 主题/字体（按需懒加载）/栏宽/字号/i18n、外观与系统拆分浮层（Floating UI 定位）、通用无原生确认弹层、侧边栏切换、快捷键与 FAB 悬浮球 |
 | **`web/js/modules/tree.js` / `favorites.js` / `search.js`** | 登录与仓库切换、惰性目录树（大树跳过 sessionStorage）、收藏/最近阅读、全局搜索弹窗 |
 | **`web/js/modules/reader.js` / `doc-viewers.js` / `user-state.js` / `prefetch.js` / `pagination.js` / `dashboard.js` / `markdown.js`** | 文档读取与 120 篇 / 12MB 双限额内存 LRU 缓存、跨设备阅读进度同步与恢复、PDF/HTML/代码专职查看器、主文档 P0 抢占 + 闲时同目录元数据增量批拉（`/api/content/batch`）、WeakMap 扁平翻页、精简首页仪表盘、Markdown（`markdown-it-github-alerts` + `markdown-it-task-lists`）/KaTeX/Prism 渲染 |
 | **`web/js/modules/mermaid.js` / `mermaid-engine.js` / `mermaid-lightbox.js`** | Mermaid 懒渲染调度、无 DOM 纯算法引擎（语法自愈/拓扑分析/智能选向/软折行）、基于 **@panzoom/panzoom** 的全屏架构图与图片缩放视窗 |
@@ -40,7 +40,7 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`web/js/modules/audio.js` / `listen-queue.js`** | 底层语音播放条/TTS 合成/MediaSession；稍后听队列 CRUD、当前文档听书卡片、全屏播客卡片与睡前定时关闭 |
 | **`web/js/modules/share-admin.js` / `share-hub.js` / `share-reader.js`** | 单篇文档分享弹窗与多通道配置；全局公开分享管理中心 Hub；访客阅读模式（`X-DocLens-Passcode` 头 + Cookie 免 URL 明文密码） |
 | **`web/js/modules/pwa.js` / `pwa-offline.js` / `pwa-mobile.js` / `pwa-selection.js` / `web/sw.js`** | PWA 更新检测与 WCO 标题栏、离线书架与目录/队列离线缓存、移动端底部 Tab Bar 与左右滑切章手势、基于 **@floating-ui/dom** 的正文划词动作浮层、零拷贝 `Blob.slice` Range 206 Service Worker |
-| **`web/css/01-base-header.css` ~ `11-polish-print.css`** | 按精确层叠顺序拆分的 18 个模块化样式表（均 `<800` 行，覆盖顶栏 / 工作区与目录树 / 正文与首页仪表盘 / Markdown 与媒体 / TOC 弹窗与导图 / 悬浮球与响应式 / 搜索音频 / 分享弹窗与管理中心 / WCO 与 PWA v2 / 阅读进度条、栏宽、Ghost 操作栏、PDF 查看器、TTS 禁用态与 `@media print` 打印排版） |
+| **`web/css/01-base-header.css` ~ `12-ui-refinement.css`** | 按精确层叠顺序拆分的 19 个模块化样式表（均 `<800` 行，覆盖顶栏 Ghost 语言 / 工作区与目录树 / 正文与首页宽屏仪表盘 / Markdown、表格滚动容器与媒体 / TOC 弹窗动效与导图 / 悬浮球与响应式 / 搜索命中步进与音频 / 分享弹窗与管理中心 / WCO 与 PWA v2 / 打印排版 / 焦点环与动态减弱） |
 
 ---
 

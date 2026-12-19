@@ -1,5 +1,7 @@
+import { showConfirmDialog } from './dialog.js';
 import { SVG_ICONS } from './icons.js';
 import { closeModal, openModal } from './preferences.js';
+import { showPwaToast } from './pwa.js';
 import { routeTo } from './reader.js';
 import { getShareUrl, openShareModal } from './share-admin.js';
 import { el, state } from './state.js';
@@ -309,7 +311,7 @@ function bindSharesListEvents(container) {
         });
         await loadAllShares();
       } catch (err) {
-        alert('操作失败，请重试');
+        showPwaToast(t('common.operationFailed'), 3200);
       } finally {
         btn.disabled = false;
       }
@@ -339,14 +341,20 @@ function bindSharesListEvents(container) {
       e.stopPropagation();
       const shareId = btn.getAttribute('data-id');
       if (!shareId) return;
-      if (!confirm(`确定彻底删除此分享记录 (/s/${shareId}) 吗？删除后链接将永久注销无法恢复。`)) return;
+      const confirmed = await showConfirmDialog({
+        title: t('share.deleteBtn'),
+        message: t('share.deleteConfirm', { id: shareId }),
+        confirmText: t('share.deleteBtn'),
+        danger: true
+      });
+      if (!confirmed) return;
       btn.disabled = true;
       try {
         const res = await fetch(`/api/shares/${encodeURIComponent(shareId)}`, { method: 'DELETE' });
         if (res.ok) await loadAllShares();
-        else alert('删除失败');
+        else showPwaToast(t('common.deleteFailed'), 3200);
       } catch (err) {
-        alert('网络异常');
+        showPwaToast(t('common.networkError'), 3200);
       } finally {
         btn.disabled = false;
       }

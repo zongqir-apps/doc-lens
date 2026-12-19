@@ -273,7 +273,18 @@ function highlightTocInContainer(container, itemSel, linkSel, activeId) {
     }
   }
   const activeLink = itemToHighlight?.querySelector(linkSel);
-  if (activeLink) activeLink.classList.add('active');
+  if (activeLink) {
+    activeLink.classList.add('active');
+    if (container === el.tocList && el.tocSidebar && el.tocSidebar.scrollHeight > el.tocSidebar.clientHeight) {
+      const sideRect = el.tocSidebar.getBoundingClientRect();
+      const linkRect = activeLink.getBoundingClientRect();
+      const pad = 48;
+      if (linkRect.top < sideRect.top + pad || linkRect.bottom > sideRect.bottom - pad) {
+        const nextTop = el.tocSidebar.scrollTop + (linkRect.top - sideRect.top) - (sideRect.height * 0.42);
+        el.tocSidebar.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' });
+      }
+    }
+  }
 }
 
 function highlightTocLink(activeId) {
@@ -304,10 +315,11 @@ export function generateTOC() {
   el.mobileTocList.innerHTML = '';
 
   if (headings.length === 0) {
+    const t = window.t || ((k) => k);
     if (el.tocLevelCtrl) el.tocLevelCtrl.style.display = 'none';
     if (el.mobileTocLevelCtrl) el.mobileTocLevelCtrl.style.display = 'none';
-    el.tocList.innerHTML = '<li class="toc-item" style="color:var(--text-muted);font-size:12px;padding:8px 4px;">本文无层级章节标题</li>';
-    el.mobileTocList.innerHTML = '<li class="toc-item" style="color:var(--text-muted);font-size:14px;padding:12px;">本文无章节标题</li>';
+    el.tocList.innerHTML = `<li class="toc-item" style="color:var(--text-muted);font-size:12px;padding:8px 4px;">${escapeHtml(t('toc.noHeadings'))}</li>`;
+    el.mobileTocList.innerHTML = `<li class="toc-item" style="color:var(--text-muted);font-size:14px;padding:12px;">${escapeHtml(t('toc.noHeadingsMobile'))}</li>`;
     return;
   }
 

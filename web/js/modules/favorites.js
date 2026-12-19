@@ -1,4 +1,4 @@
-import { SVG_ICONS } from './icons.js';
+import { icon, SVG_ICONS } from './icons.js';
 import { closeMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
 import { el, state } from './state.js';
@@ -214,7 +214,9 @@ export function renderFavorites() {
       ? `<div class="recent-item-icon" style="color:#f59e0b;">${SVG_ICONS.folderOpen}</div>`
       : `<div class="recent-item-icon" style="color:#f59e0b;">${SVG_ICONS.starFilled}</div>`;
 
-    const typeBadge = isDir ? `<span class="bookmark-type-pill">目录书签</span>` : '';
+    const t = window.t || ((k) => k);
+    const typeBadge = isDir ? `<span class="bookmark-type-pill">${escapeHtml(t('sidebar.dirBookmarkPill'))}</span>` : '';
+    const unfavTitle = isDir ? t('sidebar.unstarBookmarkTitle') : t('article.unstarDocTitle');
 
     card.innerHTML = `
       ${iconHtml}
@@ -225,7 +227,7 @@ export function renderFavorites() {
             ${typeBadge}
           </span>
           <span class="recent-item-time has-unfav">${timeAgo}</span>
-          <button class="unfav-btn" title="取消${isDir ? '书签' : '收藏'}" data-path="${escapeHtml(item.path)}">✕</button>
+          <button type="button" class="unfav-btn" aria-label="${escapeHtml(unfavTitle)}" title="${escapeHtml(unfavTitle)}" data-path="${escapeHtml(item.path)}">${icon('x', { size: 12, strokeWidth: 2.2 })}</button>
         </div>
         <div class="recent-item-path" title="${displaySubtitle}">${displaySubtitle}</div>
       </div>

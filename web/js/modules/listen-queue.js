@@ -7,6 +7,7 @@ import {
   startAudioPlayback,
   toggleDocAudio
 } from './audio.js';
+import { showConfirmDialog } from './dialog.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { closeAllModals, openModal } from './preferences.js';
 import { refreshListenQueueOfflineStatus } from './pwa-offline.js';
@@ -88,7 +89,7 @@ async function addToListenQueue(doc) {
   const relPath = (doc.rel_path || doc.path || '').replace(/^\/+/, '');
   const title = relPath.split('/').pop().replace(/\.md$/i, '');
   const res = await fetch('/api/listen-queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ RepoID: repoId, Path: relPath, Title: title }) });
-  if (!res.ok) { alert(window.t ? window.t('audio.queueAddFail') : '加入稍后听失败'); return false; }
+  if (!res.ok) { showPwaToast(window.t ? window.t('audio.queueAddFail') : '加入稍后听失败', 3200); return false; }
   await loadListenQueue();
   return true;
 }
@@ -118,6 +119,9 @@ export function openListenQueue() {
   if (el.listenQueueBtn) el.listenQueueBtn.setAttribute('aria-expanded', 'true');
   positionListenQueue();
   loadListenQueue().catch(() => {});
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('doclens-overlay-changed'));
+  }
 }
 
 export async function toggleListenQueue() {
@@ -131,6 +135,9 @@ export async function toggleListenQueue() {
 export function closeListenQueue() {
   if (el.listenQueueDrawer) el.listenQueueDrawer.style.display = 'none';
   if (el.listenQueueBtn) el.listenQueueBtn.setAttribute('aria-expanded', 'false');
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('doclens-overlay-changed'));
+  }
 }
 
 export function renderListenCurrentDocCard() {
@@ -243,29 +250,37 @@ function syncListenQueueSectionHeader() {
 
 export async function clearListenQueue() {
   if (!getQueueItems().length) return;
-  if (!confirm(window.t ? window.t('audio.queueClearConfirm') : '确定清空全部稍后听内容吗？')) return;
+  const t = window.t || ((k) => k);
+  const confirmed = await showConfirmDialog({
+    title: t('common.clear'),
+    message: t('audio.queueClearConfirm'),
+    confirmText: t('common.clear'),
+    danger: true
+  });
+  if (!confirmed) return;
   audioState.queueLoadVersion++;
   audioState.queue = { current_id: '', items: [] };
   audioState.queueItem = null;
   updateListenQueueUI();
   if (state.isShareMode) {
     saveGuestListenQueue();
-    showPwaToast(window.t ? window.t('audio.queueClearedToast') : '已清空待播队列');
+    showPwaToast(t('audio.queueClearedToast'));
     return;
   }
   const res = await fetch('/api/listen-queue', { method: 'DELETE' });
   if (!res.ok) {
-    alert(window.t ? window.t('audio.queueClearFail') : '清空稍后听失败，请稍后重试');
+    showPwaToast(t('audio.queueClearFail'), 3200);
     await loadListenQueue();
     return;
   }
   // 顺手刷新 SW 离线缓存中的 /api/listen-queue，避免断网时复活旧队列
   fetch('/api/listen-queue', { cache: 'no-store' }).catch(() => {});
-  showPwaToast(window.t ? window.t('audio.queueClearedToast') : '已清空待播队列');
+  showPwaToast(t('audio.queueClearedToast'));
 }
 
 async function removeListenQueueItem(item) {
   if (!item) return;
+  const t = window.t || ((k) => k);
   audioState.queueLoadVersion++;
   audioState.queue.items = getQueueItems().filter(v => v.id !== item.id);
   if (audioState.queue.current_id === item.id) {
@@ -279,7 +294,7 @@ async function removeListenQueueItem(item) {
   }
   const res = await fetch('/api/listen-queue?id=' + encodeURIComponent(item.id), { method: 'DELETE' });
   if (!res.ok) {
-    alert('删除失败，请稍后重试');
+    showPwaToast(t('common.deleteFailed'), 3200);
     await loadListenQueue();
     return;
   }
@@ -312,7 +327,11 @@ export function renderListenQueue() {
     const isCached = audioUrl && offlineCachedAudioUrls.has(audioUrl);
     const offlineBadge = isCached ? `<span class="listen-offline-tag">${escapeHtml(t('audio.offlineTag'))}</span>` : '';
     const posText = item.position ? t('audio.listenedAt', { time: formatAudioTime(item.position) }) : t('audio.unplayed');
-    return `<div class="listen-queue-item ${item.id === audioState.queue.current_id ? 'active' : ''}" data-id="${escapeHtml(item.id)}"><button class="listen-item-play">${item.status === 'completed' ? '✓' : '▶'}</button><div class="listen-item-info"><strong>${escapeHtml(item.title)}${offlineBadge}</strong><small>${index + 1} · ${escapeHtml(posText)}</small></div><button class="listen-item-remove">✕</button></div>`;
+    const playGlyph = item.status === 'completed'
+      ? icon('check', { size: 13, strokeWidth: 2.5 })
+      : icon('play', { size: 12, solid: true });
+    const removeGlyph = icon('x', { size: 13, strokeWidth: 2.2 });
+    return `<div class="listen-queue-item ${item.id === audioState.queue.current_id ? 'active' : ''}" data-id="${escapeHtml(item.id)}"><button type="button" class="listen-item-play" aria-label="${escapeHtml(t('audio.playOrPause'))}">${playGlyph}</button><div class="listen-item-info"><strong>${escapeHtml(item.title)}${offlineBadge}</strong><small>${index + 1} · ${escapeHtml(posText)}</small></div><button type="button" class="listen-item-remove" aria-label="${escapeHtml(t('common.close'))}">${removeGlyph}</button></div>`;
   }).join('');
   el.listenQueueList.querySelectorAll('.listen-queue-item').forEach(row => {
     const item = getQueueItems().find(v => v.id === row.dataset.id);
@@ -517,7 +536,11 @@ export function syncPodcastSheetUI() {
   if (audioState.audio) {
     const dur = audioState.audio.duration;
     const cur = audioState.audio.currentTime || 0;
-    if (slider && Number.isFinite(dur) && dur > 0) slider.value = (cur / dur) * 100;
+    if (slider && Number.isFinite(dur) && dur > 0) {
+      const pct = (cur / dur) * 100;
+      slider.value = pct;
+      slider.style.setProperty('--audio-pct', `${pct.toFixed(2)}%`);
+    }
     if (curEl) curEl.textContent = formatAudioTime(cur);
     if (durEl) durEl.textContent = Number.isFinite(dur) && dur > 0 ? formatAudioTime(dur) : '--:--';
   }

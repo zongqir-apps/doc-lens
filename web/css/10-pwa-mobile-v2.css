@@ -39,10 +39,6 @@
     padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
   }
 
-  body:not(.is-share-mode) .fab-container {
-    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
-  }
-
   body:not(.is-share-mode) .doc-audio-bar {
     bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
     padding-bottom: 0 !important;
@@ -378,6 +374,9 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .offline-shelf-del-btn:hover {

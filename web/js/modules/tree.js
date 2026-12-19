@@ -125,7 +125,7 @@ export function renderRepoDropdownMenu() {
         <span class="repo-item-name">${escapeHtml(r.Name)}</span>
         <span class="repo-item-prefix">${escapeHtml(r.RoutePrefix || '')}</span>
       </div>
-      ${isCur ? '<span class="repo-item-check">✓</span>' : ''}
+      ${isCur ? `<span class="repo-item-check">${icon('check', { size: 13, strokeWidth: 2.5 })}</span>` : ''}
     `;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();

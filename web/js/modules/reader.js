@@ -197,6 +197,7 @@ export function prefetchDocument(fullRoute) {
 
 export function renderDocumentSkeleton(path, targetRepo) {
   const t = window.t || ((k) => k);
+  if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard');
   if (el.articleHeader) el.articleHeader.style.display = 'block';
   if (el.articleMeta) {
     el.articleMeta.innerHTML = `<span class="article-meta-item">${SVG_ICONS.clock}<span>${escapeHtml(t('common.loading'))}</span></span>`;
@@ -513,6 +514,7 @@ function closeArticleMoreMenu() {
 }
 
 export function renderDocument(doc) {
+  if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard');
   if (el.articleHeader) el.articleHeader.style.display = 'block';
 
   updateBreadcrumbs(doc);
@@ -693,12 +695,13 @@ export function renderDocument(doc) {
 
 function updateBreadcrumbs(doc) {
   if (!el.headerBreadcrumbs) return;
+  const t = window.t || ((k) => k);
   const parts = (doc.rel_path || '').split('/').filter(Boolean);
-  const repoName = doc.repo_name || (state.currentRepo ? state.currentRepo.Name : '知识库');
+  const repoName = doc.repo_name || (state.currentRepo ? state.currentRepo.Name : t('header.repoBreadcrumb'));
   const cleanPrefix = '/' + (state.currentRepo?.RoutePrefix || doc.repo_prefix || '').replace(/^\/+|\/+$/g, '');
 
   let html = `
-    <span class="breadcrumb-item breadcrumb-home" id="breadcrumbHomeBtn" title="返回 ${escapeHtml(repoName)} 概览页" role="button" tabindex="0">
+    <span class="breadcrumb-item breadcrumb-home" id="breadcrumbHomeBtn" title="${escapeHtml(t('article.breadcrumbHomeTitle', { repo: repoName }))}" role="button" tabindex="0">
       ${icon('home', { size: 13 })}
       <span>${escapeHtml(repoName)}</span>
     </span>
@@ -707,10 +710,10 @@ function updateBreadcrumbs(doc) {
   parts.forEach((p, idx) => {
     html += `<span class="breadcrumb-separator">/</span>`;
     if (idx === parts.length - 1) {
-      html += `<span class="breadcrumb-current" id="breadcrumbCurrentBtn" title="点击回至文档顶部：${escapeHtml(p)}" role="button" tabindex="0">${escapeHtml(p)}</span>`;
+      html += `<span class="breadcrumb-current" id="breadcrumbCurrentBtn" title="${escapeHtml(t('article.breadcrumbTopTitle', { name: p }))}" role="button" tabindex="0">${escapeHtml(p)}</span>`;
     } else {
       const dirRelPath = parts.slice(0, idx + 1).join('/');
-      html += `<span class="breadcrumb-item breadcrumb-folder" data-dir="${escapeHtml(dirRelPath)}" title="展开并聚焦目录：${escapeHtml(p)}" role="button" tabindex="0">${escapeHtml(p)}</span>`;
+      html += `<span class="breadcrumb-item breadcrumb-folder" data-dir="${escapeHtml(dirRelPath)}" title="${escapeHtml(t('article.breadcrumbFolderTitle', { name: p }))}" role="button" tabindex="0">${escapeHtml(p)}</span>`;
     }
   });
 

@@ -1,4 +1,5 @@
 import { renderWelcomeDashboard } from './dashboard.js';
+import { isConfirmDialogOpen, positionAnchoredPopover, resolveConfirmDialog, showConfirmDialog } from './dialog.js';
 import { loadRecentCreated, renderFavorites, renderRecentReads } from './favorites.js';
 import { SVG_ICONS } from './icons.js';
 import { closeListenQueue, renderListenQueue, syncPodcastSheetUI, updateSleepTimerUI } from './listen-queue.js';
@@ -14,9 +15,17 @@ import { toggleDesktopSidebar, toggleDesktopToc } from './toc.js';
 import { closeRepoDropdown } from './tree.js';
 import { resolveEffectiveTheme } from './utils.js';
 
-// ==========================================
-// 手机端双悬浮球 (AI创作 + 目录大纲) 拖拽、左右贴边吸附与位置持久化记忆
-// ==========================================
+function getFabBounds(container) {
+  const btnW = container.offsetWidth || 44;
+  const btnH = container.offsetHeight || 44;
+  const hasMobileTabBar = window.innerWidth <= 768 && !state.isShareMode;
+  const bottomClearance = hasMobileTabBar ? 74 : 20;
+  const minX = 8;
+  const maxX = Math.max(minX, window.innerWidth - btnW - 8);
+  const minY = 56;
+  const maxY = Math.max(minY, window.innerHeight - btnH - bottomClearance);
+  return { btnW, btnH, minX, maxX, minY, maxY };
+}
 let isFabDragging = false;
 
 let fabJustDragged = false;
@@ -100,12 +109,7 @@ export function initFabDragAndPosition() {
 
     if (e.cancelable) e.preventDefault();
 
-    const btnW = container.offsetWidth || 44;
-    const btnH = container.offsetHeight || (state.isShareMode ? 44 : 98);
-    const minX = 8;
-    const maxX = Math.max(minX, window.innerWidth - btnW - 8);
-    const minY = 56;
-    const maxY = Math.max(minY, window.innerHeight - btnH - 16);
+    const { minX, maxX, minY, maxY } = getFabBounds(container);
 
     let newLeft = initialLeft + dx;
     let newTop = initialTop + dy;
@@ -169,15 +173,11 @@ function snapToNearestEdgeAndSave() {
   if (!container) return;
 
   const rect = container.getBoundingClientRect();
-  const btnW = rect.width || 44;
-  const btnH = rect.height || (state.isShareMode ? 44 : 98);
+  const { btnW, minY, maxY } = getFabBounds(container);
   const centerX = rect.left + btnW / 2;
   const isLeft = centerX < (window.innerWidth / 2);
   const side = isLeft ? 'left' : 'right';
   const marginX = 14;
-
-  const minY = 56;
-  const maxY = Math.max(minY, window.innerHeight - btnH - 20);
   const clampedTop = Math.max(minY, Math.min(maxY, rect.top));
 
   if (side === 'left') {
@@ -217,11 +217,8 @@ function restoreFabPosition() {
     }
   } catch (_) {}
 
-  const btnW = container.offsetWidth || 44;
-  const btnH = container.offsetHeight || (state.isShareMode ? 44 : 98);
+  const { btnW, minY, maxY } = getFabBounds(container);
   const marginX = 14;
-  const minY = 56;
-  const maxY = Math.max(minY, window.innerHeight - btnH - 20);
   const targetTop = minY + ratio * (maxY - minY);
 
   if (side === 'left') {
@@ -238,6 +235,11 @@ function restoreFabPosition() {
 export function bindGlobalKeybindings() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (isConfirmDialogOpen()) {
+        resolveConfirmDialog(false);
+        return;
+      }
+      closeHeaderPopovers();
       closeAllModals();
       closeMobileSidebar();
       closeRepoDropdown();
@@ -380,6 +382,8 @@ export function initSessionSecurityActions() {
     clearPwaPrivateCache();
     const pop = document.getElementById('fontPopover');
     if (pop) pop.style.display = 'none';
+    const appPop = document.getElementById('appMenuPopover');
+    if (appPop) appPop.style.display = 'none';
     closeAllModals();
     closeMobileSidebar();
     if (msg) showPwaToast(msg);
@@ -410,7 +414,13 @@ export function initSessionSecurityActions() {
   if (revokeAllBtn) {
     revokeAllBtn.addEventListener('click', async () => {
       const t = window.t || ((k) => k);
-      if (!confirm(t('auth.revokeAllConfirm'))) return;
+      const ok = await showConfirmDialog({
+        title: t('header.revokeAllBtn'),
+        message: t('auth.revokeAllConfirm'),
+        confirmText: t('header.revokeAllBtn'),
+        danger: true
+      });
+      if (!ok) return;
       revokeAllBtn.disabled = true;
       try {
         const res = await fetch('/api/auth/revoke-all', { method: 'POST', credentials: 'same-origin' });
@@ -430,6 +440,17 @@ const FONT_PREF_KEY = 'doc_lens_font_style';
 
 const FONT_SIZE_KEY = 'doc_lens_font_size';
 
+export function closeHeaderPopovers() {
+  const fontPop = document.getElementById('fontPopover');
+  const fontBtn = document.getElementById('fontSettingBtn');
+  const appPop = document.getElementById('appMenuPopover');
+  const appBtn = document.getElementById('appMenuBtn');
+  if (fontPop) fontPop.style.display = 'none';
+  if (fontBtn) fontBtn.setAttribute('aria-expanded', 'false');
+  if (appPop) appPop.style.display = 'none';
+  if (appBtn) appBtn.setAttribute('aria-expanded', 'false');
+}
+
 export function initFontPreferences() {
   let savedFont = 'system';
   let savedSize = window.innerWidth <= 768 ? 15 : 15.5;
@@ -447,28 +468,54 @@ export function initFontPreferences() {
 
   const fontBtn = document.getElementById('fontSettingBtn');
   const popover = document.getElementById('fontPopover');
+  const appMenuBtn = document.getElementById('appMenuBtn');
+  const appMenuPopover = document.getElementById('appMenuPopover');
   if (!fontBtn || !popover) return;
 
-  // 同步外观主题按钮的初始激活状态
   popover.querySelectorAll('.theme-opt-btn').forEach(btn => {
     btn.classList.toggle('active', btn.getAttribute('data-theme') === state.themeMode);
   });
 
-  // 同步语言切换按钮的初始激活状态
   const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
-  popover.querySelectorAll('.lang-opt-btn').forEach(btn => {
+  document.querySelectorAll('.lang-opt-btn').forEach(btn => {
     btn.classList.toggle('active', btn.getAttribute('data-lang') === curLang);
   });
 
+  const togglePopover = (btn, pop, otherBtn, otherPop) => {
+    if (!btn || !pop) return;
+    const willOpen = pop.style.display === 'none';
+    if (otherPop) otherPop.style.display = 'none';
+    if (otherBtn) otherBtn.setAttribute('aria-expanded', 'false');
+    pop.style.display = willOpen ? 'flex' : 'none';
+    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    if (willOpen) {
+      positionAnchoredPopover(btn, pop, { placement: 'bottom-end', offsetPx: 8, padding: 10 });
+    }
+  };
+
   fontBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    const isVisible = popover.style.display !== 'none';
-    popover.style.display = isVisible ? 'none' : 'flex';
+    togglePopover(fontBtn, popover, appMenuBtn, appMenuPopover);
   });
 
+  appMenuBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    togglePopover(appMenuBtn, appMenuPopover, fontBtn, popover);
+  });
+
+  window.addEventListener('resize', () => {
+    if (popover.style.display !== 'none') positionAnchoredPopover(fontBtn, popover);
+    if (appMenuPopover && appMenuPopover.style.display !== 'none') positionAnchoredPopover(appMenuBtn, appMenuPopover);
+  }, { passive: true });
+
   document.addEventListener('click', (e) => {
-    if (!popover.contains(e.target) && e.target !== fontBtn && !fontBtn.contains(e.target)) {
+    if (popover.style.display !== 'none' && !popover.contains(e.target) && e.target !== fontBtn && !fontBtn.contains(e.target)) {
       popover.style.display = 'none';
+      fontBtn.setAttribute('aria-expanded', 'false');
+    }
+    if (appMenuPopover && appMenuPopover.style.display !== 'none' && !appMenuPopover.contains(e.target) && e.target !== appMenuBtn && !(appMenuBtn && appMenuBtn.contains(e.target))) {
+      appMenuPopover.style.display = 'none';
+      appMenuBtn?.setAttribute('aria-expanded', 'false');
     }
   });
 
@@ -490,12 +537,12 @@ export function initFontPreferences() {
     });
   });
 
-  popover.querySelectorAll('.lang-opt-btn').forEach(btn => {
+  document.querySelectorAll('.lang-opt-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const targetLang = btn.getAttribute('data-lang');
       if (targetLang && window.i18n && window.i18n.setLang) {
         window.i18n.setLang(targetLang);
-        popover.querySelectorAll('.lang-opt-btn').forEach(b => {
+        document.querySelectorAll('.lang-opt-btn').forEach(b => {
           b.classList.toggle('active', b.getAttribute('data-lang') === targetLang);
         });
       }
@@ -568,53 +615,31 @@ export function initI18nListener() {
 }
 
 function applyFontStyle(font) {
+  const ensureFontSheet = (id, href) => {
+    if (document.getElementById(id)) return;
+    const link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+  };
   if (font === 'wenkai') {
-    ensureLxgwFontLoaded();
+    ensureFontSheet('lxgwFontLink', '/fonts/lxgw-wenkai/result.css');
     document.documentElement.setAttribute('data-font-style', 'wenkai');
   } else if (font === 'puhuiti') {
-    ensurePuhuitiFontLoaded();
+    ensureFontSheet('puhuitiFontLink', '/fonts/alibaba-puhuiti/result.css?v=split1');
     document.documentElement.setAttribute('data-font-style', 'puhuiti');
   } else if (font === 'serif') {
-    ensureSerifFontLoaded();
+    ensureFontSheet('serifFontLink', '/fonts/source-han-serif/result.css');
     document.documentElement.setAttribute('data-font-style', 'serif');
   } else {
     document.documentElement.setAttribute('data-font-style', 'system');
     font = 'system';
   }
-  try {
-    localStorage.setItem(FONT_PREF_KEY, font);
-  } catch (e) {}
-
+  try { localStorage.setItem(FONT_PREF_KEY, font); } catch (e) {}
   document.querySelectorAll('.font-opt-btn').forEach(b => {
     b.classList.toggle('active', b.getAttribute('data-font') === font);
   });
-}
-
-function ensureLxgwFontLoaded() {
-  if (document.getElementById('lxgwFontLink')) return;
-  const link = document.createElement('link');
-  link.id = 'lxgwFontLink';
-  link.rel = 'stylesheet';
-  link.href = '/fonts/lxgw-wenkai/result.css';
-  document.head.appendChild(link);
-}
-
-function ensurePuhuitiFontLoaded() {
-  if (document.getElementById('puhuitiFontLink')) return;
-  const link = document.createElement('link');
-  link.id = 'puhuitiFontLink';
-  link.rel = 'stylesheet';
-  link.href = '/fonts/alibaba-puhuiti/result.css?v=split1';
-  document.head.appendChild(link);
-}
-
-function ensureSerifFontLoaded() {
-  if (document.getElementById('serifFontLink')) return;
-  const link = document.createElement('link');
-  link.id = 'serifFontLink';
-  link.rel = 'stylesheet';
-  link.href = '/fonts/source-han-serif/result.css';
-  document.head.appendChild(link);
 }
 
 function applyFontSize(size) {
@@ -626,22 +651,31 @@ function applyFontSize(size) {
   } catch (e) {}
 }
 
+function notifyOverlayStateChanged() {
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('doclens-overlay-changed'));
+  }
+}
+
 export function toggleMobileSidebar() {
   el.sidebar.classList.toggle('open');
   el.sidebarOverlay.classList.toggle('open');
   document.body.classList.toggle('modal-open', el.sidebar.classList.contains('open'));
+  notifyOverlayStateChanged();
 }
 
 export function openMobileSidebar() {
   el.sidebar.classList.add('open');
   el.sidebarOverlay.classList.add('open');
   document.body.classList.add('modal-open');
+  notifyOverlayStateChanged();
 }
 
 export function closeMobileSidebar() {
   el.sidebar.classList.remove('open');
   el.sidebarOverlay.classList.remove('open');
   document.body.classList.remove('modal-open');
+  notifyOverlayStateChanged();
 }
 
 export function initSidebarTabs() {
@@ -697,11 +731,29 @@ export function switchSidebarTab(tabName, persist = true) {
   }
 }
 
+let lastFocusedBeforeModal = null;
+
+function restoreModalFocus() {
+  if (lastFocusedBeforeModal && lastFocusedBeforeModal.isConnected && typeof lastFocusedBeforeModal.focus === 'function') {
+    const target = lastFocusedBeforeModal;
+    lastFocusedBeforeModal = null;
+    requestAnimationFrame(() => {
+      try { target.focus(); } catch (_) {}
+    });
+  } else {
+    lastFocusedBeforeModal = null;
+  }
+}
+
 export function openModal(modalEl) {
   if (!modalEl) return;
+  if (!document.querySelector('.modal-overlay.open')) {
+    lastFocusedBeforeModal = document.activeElement;
+  }
   modalEl.style.display = '';
   modalEl.classList.add('open');
   document.body.classList.add('modal-open');
+  notifyOverlayStateChanged();
 }
 
 export function closeModal(modalEl) {
@@ -712,10 +764,15 @@ export function closeModal(modalEl) {
   }
   if (!document.querySelector('.modal-overlay.open')) {
     document.body.classList.remove('modal-open');
+    restoreModalFocus();
   }
+  notifyOverlayStateChanged();
 }
 
 export function closeAllModals() {
+  if (isConfirmDialogOpen()) resolveConfirmDialog(false);
   document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('open'));
   document.body.classList.remove('modal-open');
+  restoreModalFocus();
+  notifyOverlayStateChanged();
 }

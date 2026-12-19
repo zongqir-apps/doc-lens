@@ -5,11 +5,13 @@ import { el, state } from './state.js';
 import { copyTextToClipboard, escapeHtml } from './utils.js';
 
 export function renderErrorDocument(path, errorMsg) {
+  const t = window.t || ((k) => k);
+  if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard');
   if (el.articleHeader) el.articleHeader.style.display = 'none';
   el.articleBody.innerHTML = `
     <div style="padding:48px 16px;text-align:center;background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-lg);margin-top:16px;">
       ${icon('alert-circle', { size: 44, strokeWidth: 1.8, color: '#ef4444', style: 'margin-bottom:12px;' })}
-      <h3 style="font-size:17px;font-weight:600;color:var(--text-primary);margin-bottom:8px;">文档未找到或读取异常</h3>
+      <h3 style="font-size:17px;font-weight:600;color:var(--text-primary);margin-bottom:8px;">${escapeHtml(t('article.docNotFoundTitle'))}</h3>
       <p style="font-size:13px;color:var(--text-secondary);max-width:440px;margin:0 auto 14px;line-height:1.5;">${escapeHtml(errorMsg)}</p>
       <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-muted);background:var(--bg-subtle);display:inline-block;padding:5px 12px;border-radius:var(--radius-sm);word-break:break-all;">${escapeHtml(path)}</div>
     </div>
@@ -46,12 +48,13 @@ export function renderHtmlDoc(path, content) {
   if (el.mobileTocList) el.mobileTocList.innerHTML = '';
   if (el.tocLevelCtrl) el.tocLevelCtrl.style.display = 'none';
   if (el.mobileTocLevelCtrl) el.mobileTocLevelCtrl.style.display = 'none';
+  const t = window.t || ((k) => k);
   const rawUrl = '/raw' + path;
   const safeRawUrl = escapeHtml(rawUrl);
   el.articleBody.innerHTML = `
     <div style="margin-bottom:14px;display:flex;gap:10px;">
-      <button class="btn btn-primary" id="viewRenderBtn">${SVG_ICONS.html}<span>安全沙箱预览</span></button>
-      <button class="btn" id="viewSourceBtn">${SVG_ICONS.code}<span>查看网页源码</span></button>
+      <button type="button" class="btn btn-primary" id="viewRenderBtn">${SVG_ICONS.html}<span>${escapeHtml(t('article.htmlSandboxPreview'))}</span></button>
+      <button type="button" class="btn" id="viewSourceBtn">${SVG_ICONS.code}<span>${escapeHtml(t('article.htmlViewSource'))}</span></button>
     </div>
     <div id="htmlContainer">
       <iframe src="${safeRawUrl}" sandbox="allow-scripts allow-forms" style="width:100%;height:75vh;border:1px solid var(--border-default);border-radius:var(--radius-md);background:#ffffff;"></iframe>
@@ -65,7 +68,7 @@ export function renderHtmlDoc(path, content) {
   });
 
   document.getElementById('viewSourceBtn').addEventListener('click', () => {
-    document.getElementById('htmlContainer').innerHTML = `<pre style="max-height:75vh;"><code class="language-html">${escapeHtml(content)}</code></pre>`;
+    document.getElementById('htmlContainer').innerHTML = `<pre class="raw-source-pre" style="max-height:75vh;"><code class="language-html">${escapeHtml(content)}</code></pre>`;
     if (window.Prism) Prism.highlightAll();
     document.getElementById('viewSourceBtn').className = 'btn btn-primary';
     document.getElementById('viewRenderBtn').className = 'btn';

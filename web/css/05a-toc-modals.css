@@ -347,7 +347,9 @@ body.is-resizing-toc .toc-sidebar {
    模态弹窗系统 (Modals & Terminal)
    ========================================================================== */
 .modal-overlay {
-  display: none;
+  display: flex;
+  visibility: hidden;
+  pointer-events: none;
   position: fixed;
   inset: 0;
   background-color: var(--bg-overlay);
@@ -357,11 +359,12 @@ body.is-resizing-toc .toc-sidebar {
   align-items: center;
   justify-content: center;
   opacity: 0;
-  transition: opacity var(--transition-normal);
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.2s;
 }
 
 .modal-overlay.open {
-  display: flex;
+  visibility: visible;
+  pointer-events: auto;
   opacity: 1;
 }
 
@@ -376,12 +379,12 @@ body.is-resizing-toc .toc-sidebar {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transform: scale(0.96);
-  transition: transform var(--transition-normal);
+  transform: translateY(8px) scale(0.97);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .modal-overlay.open .modal-card {
-  transform: scale(1);
+  transform: translateY(0) scale(1);
 }
 
 .modal-header {

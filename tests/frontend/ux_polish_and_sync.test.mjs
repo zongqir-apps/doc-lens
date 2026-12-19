@@ -284,8 +284,55 @@ test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide i
     if (src.includes('dl-icon')) strayDlIcons.push(`web/css/${cssFile}`);
   }
 
-  assert.equal(htmlLucideCount, 97, `expected 97 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
+  assert.equal(htmlLucideCount, 117, `expected 117 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
   assert.deepEqual(rawSvgs, [], `found unmigrated raw <svg> tags:\n${rawSvgs.join('\n')}`);
   assert.deepEqual(unknownIcons, [], `found invalid Lucide icon names:\n${unknownIcons.join('\n')}`);
   assert.deepEqual(strayDlIcons, [], `found leftover dl-icon references:\n${strayDlIcons.join('\n')}`);
+});
+
+test('UI refinement guards: zero native dialogs/glyphs, prism load order, mobile font var, a11y & dialog ARIA', () => {
+  const indexHtml = fs.readFileSync(path.join(repoRoot, 'web/index.html'), 'utf8');
+  const prismIdx = indexHtml.indexOf('/css/prism.min.css');
+  const codeCssIdx = indexHtml.indexOf('/css/04b-markdown-code-media.css');
+  assert.ok(prismIdx > 0 && prismIdx < codeCssIdx, 'prism.min.css must load before 04b-markdown-code-media.css');
+
+  assert.equal(indexHtml.includes('id="mermaidModal"') && indexHtml.slice(indexHtml.indexOf('id="mermaidModal"'), indexHtml.indexOf('id="mermaidModal"') + 450).includes('data-lucide="clock"'), false, 'mermaidModal must not use clock icon');
+  assert.ok(indexHtml.slice(indexHtml.indexOf('id="mobileMindmapBtn"'), indexHtml.indexOf('id="mobileMindmapBtn"') + 260).includes('data-lucide="network"'), 'mobileMindmapBtn must use network icon');
+  assert.ok(indexHtml.includes('id="appMenuPopover"') && indexHtml.includes('id="appConfirmModal"'), 'split app menu and confirm modal must exist in index.html');
+
+  const modalCards = [...indexHtml.matchAll(/class="modal-card[^"]*"[^>]*>/g)];
+  assert.ok(modalCards.length >= 9, `expected >= 9 modal-card elements, got ${modalCards.length}`);
+  for (const m of modalCards) {
+    assert.ok(/role="(dialog|alertdialog)"/.test(m[0]) && m[0].includes('aria-modal="true"'), `modal-card missing dialog ARIA: ${m[0]}`);
+  }
+
+  const respCss = fs.readFileSync(path.join(repoRoot, 'web/css/06b-responsive-skeleton.css'), 'utf8');
+  assert.ok(respCss.includes('font-size: var(--article-font-size, 15px);'), 'mobile <=640px .markdown-body must preserve --article-font-size');
+
+  const refineCss = fs.readFileSync(path.join(repoRoot, 'web/css/12-ui-refinement.css'), 'utf8');
+  assert.ok(refineCss.includes(':focus-visible'), '12-ui-refinement.css must define keyboard :focus-visible rings');
+  assert.ok(refineCss.includes('prefers-reduced-motion: reduce'), '12-ui-refinement.css must support prefers-reduced-motion');
+
+  const mobileV2Css = fs.readFileSync(path.join(repoRoot, 'web/css/10-pwa-mobile-v2.css'), 'utf8');
+  assert.equal(mobileV2Css.includes('.fab-container {\n    bottom:'), false, '10-pwa-mobile-v2.css must not force bottom !important on .fab-container');
+
+  const modulesDir = path.join(repoRoot, 'web/js/modules');
+  const firstPartyModules = fs.readdirSync(modulesDir)
+    .filter((f) => f.endsWith('.js') && !['floating-ui.js', 'markdown-it-github-alerts.js'].includes(f))
+    .map((f) => path.join(modulesDir, f));
+
+  const nativeDialogs = [];
+  const rawGlyphButtons = [];
+  for (const file of [path.join(repoRoot, 'web/index.html'), ...firstPartyModules]) {
+    const src = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(repoRoot, file);
+    if (file.endsWith('.js') && /\b(alert|confirm)\s*\(/.test(src)) {
+      nativeDialogs.push(rel);
+    }
+    if (/>[✕✓▶‹›]</.test(src)) {
+      rawGlyphButtons.push(rel);
+    }
+  }
+  assert.deepEqual(nativeDialogs, [], `found native alert/confirm calls in: ${nativeDialogs.join(', ')}`);
+  assert.deepEqual(rawGlyphButtons, [], `found raw Unicode glyph controls in: ${rawGlyphButtons.join(', ')}`);
 });

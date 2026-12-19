@@ -267,41 +267,8 @@
   color: var(--accent-color);
 }
 
-/* 顶部文章工具栏快捷翻页按钮组 (双导轨设计) */
-.header-doc-nav-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-right: 4px;
-  padding-right: 8px;
-  border-right: 1px solid var(--border-default);
-}
-
-.header-nav-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 4px !important;
-  padding: 4px 10px !important;
-  font-size: 12px !important;
-  color: var(--text-secondary) !important;
-  border-radius: var(--radius-sm) !important;
-  cursor: pointer;
-  transition: all var(--transition-fast) !important;
-}
-
-.header-nav-btn:hover {
-  color: var(--text-primary) !important;
-  background: var(--bg-surface-elevated) !important;
-  border-color: var(--border-strong) !important;
-}
-
-.header-nav-btn svg {
-  width: 13px !important;
-  height: 13px !important;
-  flex-shrink: 0;
-}
-
-.markdown-body pre {
+.markdown-body pre,
+#articleBody .code-block-wrapper pre {
   margin: 0;
   padding: 16px 18px;
   background-color: var(--code-bg);
@@ -312,65 +279,70 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* 覆盖并统一 Prism 代码块背景与字体颜色 */
-.markdown-body pre[class*="language-"] {
+/* 覆盖并统一 Prism 代码块背景与字体颜色（覆盖 Markdown 正文、代码文件与源码视图） */
+.markdown-body pre[class*="language-"],
+#articleBody pre[class*="language-"] {
   background-color: var(--code-bg) !important;
   color: var(--text-primary) !important;
   margin: 0 !important;
+}
+
+#articleBody .code-block-wrapper pre[class*="language-"] {
   border: none !important;
 }
 
-.markdown-body code[class*="language-"] {
+.markdown-body code[class*="language-"],
+#articleBody code[class*="language-"] {
   color: inherit !important;
   font-family: var(--font-mono) !important;
   font-size: 13.5px !important;
   text-shadow: none !important;
 }
 
-/* 浅色模式专属：清爽现代的 GitHub Light 语法高亮（告别黑色大补丁与对比度缺失） */
-:root:not([data-theme="dark"]) .markdown-body .token.comment,
-:root:not([data-theme="dark"]) .markdown-body .token.prolog,
-:root:not([data-theme="dark"]) .markdown-body .token.doctype,
-:root:not([data-theme="dark"]) .markdown-body .token.cdata {
+/* 浅色模式专属：清爽现代的 GitHub Light 语法高亮（覆盖正文与源码查看器） */
+:root:not([data-theme="dark"]) #articleBody .token.comment,
+:root:not([data-theme="dark"]) #articleBody .token.prolog,
+:root:not([data-theme="dark"]) #articleBody .token.doctype,
+:root:not([data-theme="dark"]) #articleBody .token.cdata {
   color: #6e7781 !important;
   font-style: italic;
 }
-:root:not([data-theme="dark"]) .markdown-body .token.punctuation {
+:root:not([data-theme="dark"]) #articleBody .token.punctuation {
   color: #24292f !important;
 }
-:root:not([data-theme="dark"]) .markdown-body .token.property,
-:root:not([data-theme="dark"]) .markdown-body .token.tag,
-:root:not([data-theme="dark"]) .markdown-body .token.boolean,
-:root:not([data-theme="dark"]) .markdown-body .token.number,
-:root:not([data-theme="dark"]) .markdown-body .token.constant,
-:root:not([data-theme="dark"]) .markdown-body .token.symbol {
+:root:not([data-theme="dark"]) #articleBody .token.property,
+:root:not([data-theme="dark"]) #articleBody .token.tag,
+:root:not([data-theme="dark"]) #articleBody .token.boolean,
+:root:not([data-theme="dark"]) #articleBody .token.number,
+:root:not([data-theme="dark"]) #articleBody .token.constant,
+:root:not([data-theme="dark"]) #articleBody .token.symbol {
   color: #0550ae !important;
 }
-:root:not([data-theme="dark"]) .markdown-body .token.selector,
-:root:not([data-theme="dark"]) .markdown-body .token.attr-name,
-:root:not([data-theme="dark"]) .markdown-body .token.string,
-:root:not([data-theme="dark"]) .markdown-body .token.char,
-:root:not([data-theme="dark"]) .markdown-body .token.builtin {
+:root:not([data-theme="dark"]) #articleBody .token.selector,
+:root:not([data-theme="dark"]) #articleBody .token.attr-name,
+:root:not([data-theme="dark"]) #articleBody .token.string,
+:root:not([data-theme="dark"]) #articleBody .token.char,
+:root:not([data-theme="dark"]) #articleBody .token.builtin {
   color: #0a3069 !important;
 }
-:root:not([data-theme="dark"]) .markdown-body .token.operator,
-:root:not([data-theme="dark"]) .markdown-body .token.entity,
-:root:not([data-theme="dark"]) .markdown-body .token.url {
+:root:not([data-theme="dark"]) #articleBody .token.operator,
+:root:not([data-theme="dark"]) #articleBody .token.entity,
+:root:not([data-theme="dark"]) #articleBody .token.url {
   color: #cf222e !important;
 }
-:root:not([data-theme="dark"]) .markdown-body .token.atrule,
-:root:not([data-theme="dark"]) .markdown-body .token.attr-value,
-:root:not([data-theme="dark"]) .markdown-body .token.keyword {
+:root:not([data-theme="dark"]) #articleBody .token.atrule,
+:root:not([data-theme="dark"]) #articleBody .token.attr-value,
+:root:not([data-theme="dark"]) #articleBody .token.keyword {
   color: #cf222e !important;
   font-weight: 600;
 }
-:root:not([data-theme="dark"]) .markdown-body .token.function,
-:root:not([data-theme="dark"]) .markdown-body .token.class-name {
+:root:not([data-theme="dark"]) #articleBody .token.function,
+:root:not([data-theme="dark"]) #articleBody .token.class-name {
   color: #8250df !important;
 }
-:root:not([data-theme="dark"]) .markdown-body .token.regex,
-:root:not([data-theme="dark"]) .markdown-body .token.important,
-:root:not([data-theme="dark"]) .markdown-body .token.variable {
+:root:not([data-theme="dark"]) #articleBody .token.regex,
+:root:not([data-theme="dark"]) #articleBody .token.important,
+:root:not([data-theme="dark"]) #articleBody .token.variable {
   color: #953800 !important;
 }
 

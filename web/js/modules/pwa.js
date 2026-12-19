@@ -1,3 +1,4 @@
+import { showConfirmDialog } from './dialog.js';
 import { initPodcastSheetAndSleepTimer, toggleListenQueue } from './listen-queue.js';
 import { initMobileNativeTabBarAndKeyboard, initSwipeChapterGesture } from './pwa-mobile.js';
 import { initOfflineShelfEvents, openOfflineShelfModal } from './pwa-offline.js';
@@ -391,7 +392,12 @@ export function initPwaExperience() {
         installBtn.style.display = 'none';
       } else {
         const t = window.t || ((k) => k);
-        alert(t('pwa.iosInstallAlert'));
+        showConfirmDialog({
+          title: t('header.pwaInstallIosBtn'),
+          message: t('pwa.iosInstallAlert'),
+          confirmText: t('common.confirm'),
+          infoOnly: true
+        });
       }
     });
 

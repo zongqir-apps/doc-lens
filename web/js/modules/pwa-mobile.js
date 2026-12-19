@@ -12,6 +12,25 @@ function setActiveMobileTab(tabKey) {
   });
 }
 
+function syncMobileTabFromOverlays() {
+  if (el.sidebar && el.sidebar.classList.contains('open')) {
+    setActiveMobileTab('dirs');
+    return;
+  }
+  const searchModal = document.getElementById('searchModal');
+  if (searchModal && searchModal.classList.contains('open')) {
+    setActiveMobileTab('search');
+    return;
+  }
+  const podcastSheet = document.getElementById('audioPlayerSheet');
+  const queueOpen = !!(el.listenQueueDrawer && el.listenQueueDrawer.style.display !== 'none');
+  if ((podcastSheet && podcastSheet.classList.contains('open')) || queueOpen) {
+    setActiveMobileTab('listen');
+    return;
+  }
+  setActiveMobileTab('read');
+}
+
 export function initMobileNativeTabBarAndKeyboard() {
   const tabBar = document.getElementById('mobileTabBar');
   if (tabBar) {
@@ -22,10 +41,8 @@ export function initMobileNativeTabBarAndKeyboard() {
       if (tab === 'dirs') {
         if (el.sidebar && el.sidebar.classList.contains('open')) {
           closeMobileSidebar();
-          setActiveMobileTab('read');
         } else {
           openMobileSidebar();
-          setActiveMobileTab('dirs');
         }
       } else if (tab === 'read') {
         closeMobileSidebar();
@@ -34,18 +51,18 @@ export function initMobileNativeTabBarAndKeyboard() {
         setActiveMobileTab('read');
       } else if (tab === 'search') {
         closeMobileSidebar();
-        setActiveMobileTab('search');
         openQuickSearchModal();
       } else if (tab === 'listen') {
         closeMobileSidebar();
-        setActiveMobileTab('listen');
         if (audioState.audio && audioState.audio.src && (audioState.currentDoc || audioState.queueItem)) {
           openAudioPlayerSheet();
         } else {
           toggleListenQueue();
         }
       }
+      syncMobileTabFromOverlays();
     });
+    window.addEventListener('doclens-overlay-changed', syncMobileTabFromOverlays);
   }
 
   // iOS / Android Standalone 虚拟键盘弹起检测，自动隐藏底部固定栏避免顶乱输入框

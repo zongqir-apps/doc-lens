@@ -139,6 +139,7 @@ export function handleGuestPasscodeSubmit(e) {
 }
 
 function renderShareErrorPage(msg) {
+  if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard');
   if (el.articleHeader) el.articleHeader.style.display = 'none';
   if (el.articleBody) {
     el.articleBody.innerHTML = `
@@ -348,6 +349,7 @@ export function playSharedAudio(docData) {
 
 export function renderSharedFolder(docData) {
   if (!docData) return;
+  if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard');
   const t = window.t || ((k) => k);
   const folderTitle = docData.title || t('share.columnBadge');
   const isReadmeDoc = docData.subpath && /^(readme|index)\.md$/i.test(docData.subpath);
@@ -555,6 +557,7 @@ export function renderSharedFolder(docData) {
 
 export function renderSharedDocument(docData) {
   if (!docData) return;
+  if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard');
   const title = docData.title || (docData.rel_path ? docData.rel_path.split('/').pop() : '技术文档');
   document.title = `${title} - DocLens 分享阅读`;
 

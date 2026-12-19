@@ -90,6 +90,7 @@
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
+    justify-content: flex-end !important;
     flex-wrap: nowrap !important;
     width: 100% !important;
     gap: 6px !important;
@@ -101,39 +102,51 @@
     align-items: center !important;
     gap: 4px !important;
     flex: 0 0 auto !important;
-    margin-right: 4px !important;
+    margin-right: auto !important;
     padding-right: 8px !important;
-    border-right: 1px solid var(--border-default) !important;
+    border-right: 1px solid var(--border-subtle) !important;
   }
 
   .header-doc-nav-group .header-nav-btn {
     display: inline-flex !important;
     align-items: center !important;
+    justify-content: center !important;
+    width: 34px !important;
     height: 34px !important;
-    padding: 0 8px !important;
+    padding: 0 !important;
     font-size: 12px !important;
     white-space: nowrap !important;
   }
 
-  .article-actions > .btn {
-    flex: 1 1 auto !important;
+  .article-actions > .btn,
+  .article-actions > .btn-ghost {
+    flex: 0 1 auto !important;
     min-width: 0 !important;
     height: 34px !important;
-    padding: 0 6px !important;
-    font-size: 12px !important;
+    padding: 0 10px !important;
+    font-size: 12.5px !important;
     white-space: nowrap !important;
     justify-content: center !important;
-    gap: 4px !important;
+    gap: 5px !important;
     box-sizing: border-box !important;
   }
 
-  .article-actions > .btn span {
+  .article-actions > .btn-ghost-icon,
+  .article-actions .article-more-wrap > .btn-ghost-icon {
+    flex: 0 0 34px !important;
+    width: 34px !important;
+    padding: 0 !important;
+  }
+
+  .article-actions > .btn span,
+  .article-actions > .btn-ghost span {
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
   }
 
-  .article-actions > .btn svg {
+  .article-actions > .btn svg,
+  .article-actions > .btn-ghost svg {
     flex-shrink: 0 !important;
     width: 14px !important;
     height: 14px !important;
@@ -426,10 +439,10 @@
     overflow: hidden !important;
   }
 
-  /* 手机端 Markdown 正文与高密排版 */
+  /* 手机端 Markdown 正文与高密排版（尊重用户 A-/A+ 字号调节） */
   .markdown-body {
-    font-size: 15px;
-    line-height: 1.62;
+    font-size: var(--article-font-size, 15px);
+    line-height: 1.66;
     letter-spacing: -0.005em;
   }
 
@@ -498,8 +511,7 @@
   }
 
   .font-settings-popover {
-    right: -45px;
-    width: 275px;
+    width: min(280px, calc(100vw - 20px));
   }
 }
 

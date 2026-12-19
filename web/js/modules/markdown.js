@@ -130,6 +130,7 @@ export function renderMarkdownDoc(rawMarkdown, serverFrontmatter = null, serverR
   }
 
   let mermaidCounter = 0;
+  const t = window.t || ((k) => k);
   html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/gi, (match, code) => {
     mermaidCounter++;
     const uniqueKey = `mermaid-${Date.now()}-${mermaidCounter}`;
@@ -138,15 +139,24 @@ export function renderMarkdownDoc(rawMarkdown, serverFrontmatter = null, serverR
 
     return `
       <div class="mermaid-wrapper" data-chart-key="${uniqueKey}">
-        <div style="color:var(--text-muted);font-size:12.5px;display:flex;align-items:center;gap:6px;padding:20px 0;">
-          ${icon('clock', { size: 15 })}
-          <span>架构图解析中...</span>
+        <div style="color:var(--text-muted);font-size:12.5px;display:flex;align-items:center;gap:6px;padding:20px 18px;">
+          ${icon('loader-circle', { size: 15, className: 'spin-icon' })}
+          <span>${escapeHtml(t('article.mermaidParsing'))}</span>
         </div>
       </div>
     `;
   });
 
   el.articleBody.innerHTML = `<div class="markdown-body">${propertiesHtml}${html}</div>`;
+
+  // 表格外包滚动容器：窄表保持满宽无右侧空洞，宽表仍顺滑横滚
+  el.articleBody.querySelectorAll('.markdown-body table:not(.doc-properties-table)').forEach((tbl) => {
+    if (!tbl.parentElement || tbl.parentElement.classList.contains('table-scroll-wrap')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'table-scroll-wrap';
+    tbl.parentElement.insertBefore(wrap, tbl);
+    wrap.appendChild(tbl);
+  });
 
   bindPropertiesCardEvents();
   resolveMarkdownImages();
@@ -209,6 +219,7 @@ function resolveAssetUrl(url) {
 
 // 智能图片链接处理：自动将相对图片路径改写为 /raw 地址，支持懒加载与点击放大
 function resolveMarkdownImages() {
+  const t = window.t || ((k) => k);
   el.articleBody.querySelectorAll('.markdown-body img').forEach(img => {
     const src = img.getAttribute('src');
     if (!src) return;
@@ -218,7 +229,7 @@ function resolveMarkdownImages() {
     }
     img.setAttribute('loading', 'lazy');
     const alt = img.getAttribute('alt');
-    img.setAttribute('title', alt ? `${alt} (点击全屏缩放查看)` : '点击全屏缩放查看');
+    img.setAttribute('title', alt ? t('article.imgZoomHintWithAlt', { alt }) : t('article.imgZoomHint'));
 
     img.addEventListener('click', () => {
       openImageLightbox(img.src, alt || '');
@@ -228,7 +239,7 @@ function resolveMarkdownImages() {
       img.style.display = 'none';
       const hint = document.createElement('div');
       hint.className = 'img-broken-hint';
-      hint.innerHTML = `${icon('alert-circle', { size: 14 })}<span>图片未找到: ${escapeHtml(src)}</span>`;
+      hint.innerHTML = `${icon('alert-circle', { size: 14 })}<span>${escapeHtml(t('article.imgBrokenHint', { src }))}</span>`;
       if (img.parentNode) {
         img.parentNode.insertBefore(hint, img);
       }

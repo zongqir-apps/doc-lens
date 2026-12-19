@@ -1,5 +1,7 @@
+import { showConfirmDialog } from './dialog.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { openModal } from './preferences.js';
+import { showPwaToast } from './pwa.js';
 import { loadAllShares } from './share-hub.js';
 import { el, state } from './state.js';
 import { cleanDocTitle, copyTextToClipboard, escapeHtml } from './utils.js';
@@ -269,9 +271,14 @@ function renderActiveSharePanel(share) {
 // 取消分享：注销当前文档的公开分享短链接并恢复未分享面板
 export async function handleCancelShare() {
   if (!currentDocActiveShare) return;
-  if (!confirm('确定要取消此文档的公开分享吗？取消后该分享链接将立即失效。')) {
-    return;
-  }
+  const t = window.t || ((k) => k);
+  const confirmed = await showConfirmDialog({
+    title: t('share.cancelShareBtn'),
+    message: t('share.cancelConfirm'),
+    confirmText: t('share.cancelShareBtn'),
+    danger: true
+  });
+  if (!confirmed) return;
 
   try {
     const res = await fetch(`/api/shares/${encodeURIComponent(currentDocActiveShare.id)}`, {
@@ -279,7 +286,7 @@ export async function handleCancelShare() {
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      alert(data.error || '取消分享失败');
+      showPwaToast(data.error || t('share.cancelFailed'), 3200);
       return;
     }
 
@@ -287,7 +294,7 @@ export async function handleCancelShare() {
     renderActiveSharePanel(null);
     loadAllShares(); // 同步刷新管理端
   } catch (e) {
-    alert('网络通信异常，请重试');
+    showPwaToast(t('common.networkError'), 3200);
   }
 }
 
@@ -378,9 +385,10 @@ export async function handleStartShare() {
 
   const isFolder = !!(currentShareTargetDoc && (currentShareTargetDoc.is_dir || currentShareTargetDoc.type === 'folder'));
 
+  const t = window.t || ((k) => k);
   if (el.startShareBtn) {
     el.startShareBtn.disabled = true;
-    el.startShareBtn.textContent = '正在开启分享...';
+    el.startShareBtn.textContent = t('share.startingShare');
   }
 
   try {
@@ -398,7 +406,7 @@ export async function handleStartShare() {
     });
     const data = await res.json();
     if (!res.ok) {
-      alert(data.error || '开启分享失败');
+      showPwaToast(data.error || t('share.startFailed'), 3200);
       return;
     }
 
@@ -413,14 +421,14 @@ export async function handleStartShare() {
       const origHtml = el.mainCopyShareBtn.innerHTML;
       el.mainCopyShareBtn.innerHTML = `
         ${icon('check', { size: 15, strokeWidth: 2.5, color: '#10b981' })}
-        <span style="color:#10b981;font-weight:600;">已生成并自动复制!</span>
+        <span style="color:#10b981;font-weight:600;">${escapeHtml(t('common.copiedExclamation'))}</span>
       `;
       setTimeout(() => {
         if (el.mainCopyShareBtn) el.mainCopyShareBtn.innerHTML = origHtml;
       }, 2500);
     }
   } catch (err) {
-    alert('网络通信异常，请重试');
+    showPwaToast(t('common.networkError'), 3200);
   } finally {
     if (el.startShareBtn) {
       const t = window.t || ((k) => k);

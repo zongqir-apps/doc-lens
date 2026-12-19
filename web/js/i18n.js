@@ -27,7 +27,12 @@
         status: '状态',
         itemsCount: '{count} 项',
         noMatch: '未找到匹配结果',
-        readFailed: '读取失败: {msg}'
+        readFailed: '读取失败: {msg}',
+        confirmActionTitle: '确认操作',
+        noticeTitle: '提示',
+        networkError: '网络通信异常，请重试',
+        operationFailed: '操作失败，请重试',
+        deleteFailed: '删除失败，请稍后重试'
       },
       header: {
         backBtn: '返回上一页',
@@ -72,7 +77,9 @@
         sharesHubBtn: '公开链接',
         sharesHubBtnTitle: '统一管理所有对外公开分享链接',
         sharedHomeBtn: '主知识库',
-        sharedHomeBtnTitle: '访问 DocLens 知识库首页'
+        sharedHomeBtnTitle: '访问 DocLens 知识库首页',
+        systemMenuTitle: '语言、离线书架与会话设置',
+        systemMenuHeading: '系统与账户'
       },
       sidebar: {
         repoIndex: '知识库目录',
@@ -109,7 +116,9 @@
         shareDirAria: '分享目录',
         unstarDirTitle: '取消目录书签',
         starDirTitle: '设为目录书签',
-        starDirAria: '收藏目录'
+        starDirAria: '收藏目录',
+        dirBookmarkPill: '目录书签',
+        unstarBookmarkTitle: '取消书签'
       },
       article: {
         welcomeCentral: 'DocLens Central',
@@ -172,7 +181,17 @@
         clearHighlight: '清除高亮',
         propertiesTitle: '文档属性',
         viewRawYaml: '查看原始 YAML',
-        hideRawYaml: '隐藏原始 YAML'
+        hideRawYaml: '隐藏原始 YAML',
+        docNotFoundTitle: '文档未找到或读取异常',
+        htmlSandboxPreview: '安全沙箱预览',
+        htmlViewSource: '查看网页源码',
+        mermaidParsing: '架构图解析中...',
+        imgZoomHint: '点击全屏缩放查看',
+        imgZoomHintWithAlt: '{alt} (点击全屏缩放查看)',
+        imgBrokenHint: '图片未找到: {src}',
+        breadcrumbHomeTitle: '返回 {repo} 概览页',
+        breadcrumbFolderTitle: '展开并聚焦目录：{name}',
+        breadcrumbTopTitle: '点击回到文档顶部：{name}'
       },
       dashboard: {
         badge: 'DocLens · 当前知识库',
@@ -213,7 +232,9 @@
         tocLevelAll: '全部',
         tocLevelAllTitle: '展开全部层级',
         collapseTocTitle: '收起本页导航 (Alt+T)',
-        expandTocTitle: '展开本页导航 (Alt+T)'
+        expandTocTitle: '展开本页导航 (Alt+T)',
+        noHeadings: '本文无层级章节标题',
+        noHeadingsMobile: '本文无章节标题'
       },
       mindmap: {
         modalTitle: '架构拓扑图全屏查看',
@@ -258,7 +279,14 @@
         hintClose: '关闭',
         countFound: '共找到 {count} 条结果',
         noResults: '未找到匹配结果',
-        searching: '正在检索知识库...'
+        searching: '正在检索知识库...',
+        inputPlaceholderTitle: '搜索文档标题、文件名或相对路径 (按 Tab 键切换正文)...',
+        inputPlaceholderContent: '输入关键词在全文正文中检索细节 (按 Tab 键切换标题)...',
+        scopeCurrentPrefix: '当前: {name}',
+        errorTitle: '检索请求异常',
+        errorFallback: '网络连接超时',
+        prevHitTitle: '上一处命中 (Shift+F3)',
+        nextHitTitle: '下一处命中 (F3)'
       },
       audio: {
         regionLabel: '文档音频朗读',
@@ -426,6 +454,11 @@
         viewCounter: '{count} 次浏览',
         cancelShareBtn: '取消分享',
         cancelShareTitle: '取消公开分享，外部链接将立即失效',
+        cancelConfirm: '确定要取消此文档的公开分享吗？取消后该分享链接将立即失效。',
+        cancelFailed: '取消分享失败',
+        startFailed: '开启分享失败',
+        startingShare: '正在开启分享...',
+        deleteConfirm: '确定彻底删除此分享记录 (/s/{id}) 吗？删除后链接将永久注销无法恢复。',
         channelLabel: '分享通道',
         channelTipPrefix: '已选：',
         channelCurrent: '当前网络',
@@ -539,7 +572,12 @@
         status: 'Status',
         itemsCount: '{count} items',
         noMatch: 'No matching results found',
-        readFailed: 'Failed to load: {msg}'
+        readFailed: 'Failed to load: {msg}',
+        confirmActionTitle: 'Confirm Action',
+        noticeTitle: 'Notice',
+        networkError: 'Network error, please try again',
+        operationFailed: 'Operation failed, please try again',
+        deleteFailed: 'Delete failed, please try again'
       },
       header: {
         backBtn: 'Go back',
@@ -584,7 +622,9 @@
         sharesHubBtn: 'Public Links',
         sharesHubBtnTitle: 'Manage all public share links',
         sharedHomeBtn: 'Main Repo',
-        sharedHomeBtnTitle: 'Visit DocLens main repository'
+        sharedHomeBtnTitle: 'Visit DocLens main repository',
+        systemMenuTitle: 'Language, offline shelf & session settings',
+        systemMenuHeading: 'System & Account'
       },
       sidebar: {
         repoIndex: 'Knowledge Base',
@@ -621,7 +661,9 @@
         shareDirAria: 'Share folder',
         unstarDirTitle: 'Remove folder bookmark',
         starDirTitle: 'Bookmark folder',
-        starDirAria: 'Bookmark folder'
+        starDirAria: 'Bookmark folder',
+        dirBookmarkPill: 'Folder',
+        unstarBookmarkTitle: 'Remove bookmark'
       },
       article: {
         welcomeCentral: 'DocLens Central',
@@ -684,7 +726,17 @@
         clearHighlight: 'Clear',
         propertiesTitle: 'Properties',
         viewRawYaml: 'View raw YAML',
-        hideRawYaml: 'Hide raw YAML'
+        hideRawYaml: 'Hide raw YAML',
+        docNotFoundTitle: 'Document Not Found or Unreadable',
+        htmlSandboxPreview: 'Sandboxed Preview',
+        htmlViewSource: 'View Source',
+        mermaidParsing: 'Rendering diagram...',
+        imgZoomHint: 'Click to inspect full-screen',
+        imgZoomHintWithAlt: '{alt} (Click to zoom)',
+        imgBrokenHint: 'Image not found: {src}',
+        breadcrumbHomeTitle: 'Back to {repo} overview',
+        breadcrumbFolderTitle: 'Expand folder: {name}',
+        breadcrumbTopTitle: 'Scroll to top: {name}'
       },
       dashboard: {
         badge: 'DocLens · Active Workspace',
@@ -725,7 +777,9 @@
         tocLevelAll: 'All',
         tocLevelAllTitle: 'All heading levels',
         collapseTocTitle: 'Collapse outline (Alt+T)',
-        expandTocTitle: 'Expand outline (Alt+T)'
+        expandTocTitle: 'Expand outline (Alt+T)',
+        noHeadings: 'No headings in this document',
+        noHeadingsMobile: 'No headings'
       },
       mindmap: {
         modalTitle: 'Architecture Diagram View',
@@ -770,7 +824,14 @@
         hintClose: 'Close',
         countFound: 'Found {count} results',
         noResults: 'No matching results found',
-        searching: 'Searching repositories...'
+        searching: 'Searching repositories...',
+        inputPlaceholderTitle: 'Search title, filename or path (Tab for full text)...',
+        inputPlaceholderContent: 'Search full-text document content (Tab for title)...',
+        scopeCurrentPrefix: 'Current: {name}',
+        errorTitle: 'Search request failed',
+        errorFallback: 'Network timeout',
+        prevHitTitle: 'Previous match (Shift+F3)',
+        nextHitTitle: 'Next match (F3)'
       },
       audio: {
         regionLabel: 'Document Audio Narration',
@@ -938,6 +999,11 @@
         viewCounter: '{count} views',
         cancelShareBtn: 'Cancel Share',
         cancelShareTitle: 'Cancel public share. External links will immediately expire.',
+        cancelConfirm: 'Cancel public share for this document? The external link will stop working immediately.',
+        cancelFailed: 'Failed to cancel share',
+        startFailed: 'Failed to create share',
+        startingShare: 'Creating share link...',
+        deleteConfirm: 'Permanently delete share record (/s/{id})? This link cannot be recovered.',
         channelLabel: 'Share Channel',
         channelTipPrefix: 'Selected: ',
         channelCurrent: 'Current Network',

@@ -77,7 +77,7 @@
 .markdown-body blockquote:not(.markdown-alert) {
   margin: 20px 0;
   padding: 14px 18px;
-  color: #64748b; /* 字体显著浅淡柔和，告别死黑高对比 */
+  color: #475569;
   font-style: normal;
   border: none !important;
   border-radius: 8px;
@@ -122,7 +122,7 @@
 
 .markdown-body blockquote:not(.markdown-alert) p,
 .markdown-body blockquote:not(.markdown-alert) li {
-  color: #64748b;
+  color: #475569;
   margin: 6px 0;
 }
 
@@ -162,7 +162,7 @@
   padding: 14px 18px;
   border-radius: 8px;
   border: none !important;
-  color: #64748b; /* 字体显著浅化淡雅，温润柔和 */
+  color: #475569;
   line-height: 1.7;
   font-size: 14.5px;
 }
@@ -171,7 +171,7 @@
 .markdown-alert h2,
 .markdown-alert h3,
 .markdown-alert h4 {
-  color: #475569;
+  color: #334155;
   font-size: 1.12em;
   margin: 4px 0 8px 0;
   border-bottom: none;
@@ -179,13 +179,13 @@
 }
 
 .markdown-alert strong {
-  color: #475569;
+  color: #334155;
   font-weight: 600;
 }
 
 .markdown-alert p,
 .markdown-alert li {
-  color: #64748b;
+  color: #475569;
   margin: 6px 0;
 }
 

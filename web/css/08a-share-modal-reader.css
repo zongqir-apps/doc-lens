@@ -677,12 +677,12 @@ body.is-share-mode.is-share-folder #headerFileTree .section-toggle-chevron {
 }
 
 .share-card-type-tag.is-doc {
-  background: var(--bg-surface-raised, rgba(0, 0, 0, 0.05));
+  background: var(--bg-surface-hover);
   color: var(--text-secondary);
 }
 
 .tree-file-row.shared-chapter-active {
-  background-color: var(--bg-active, rgba(59, 130, 246, 0.1)) !important;
+  background-color: var(--accent-subtle) !important;
   color: var(--primary, #3b82f6) !important;
   font-weight: 600 !important;
 }

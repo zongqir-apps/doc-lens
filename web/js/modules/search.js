@@ -31,7 +31,8 @@ export function openQuickSearchModal(initialQuery = '') {
 
   if (el.modalSearchScope && state.currentRepo) {
     if (!el.modalSearchScope.value) {
-      el.modalSearchScope.options[0].textContent = `当前: ${state.currentRepo.Name}`;
+      const t = window.t || ((k) => k);
+      el.modalSearchScope.options[0].textContent = t('search.scopeCurrentPrefix', { name: state.currentRepo.Name });
     }
   }
 
@@ -72,9 +73,10 @@ function updateSearchModeUI() {
   if (el.searchTabContent) el.searchTabContent.classList.toggle('active', !isTitle);
 
   if (el.modalSearchInput) {
+    const t = window.t || ((k) => k);
     el.modalSearchInput.placeholder = isTitle
-      ? '搜索文档标题、文件名或相对路径 (按 Tab 键切换正文)...'
-      : '输入关键词在全文正文中检索细节 (按 Tab 键切换标题)...';
+      ? t('search.inputPlaceholderTitle')
+      : t('search.inputPlaceholderContent');
   }
 }
 
@@ -138,10 +140,11 @@ export async function triggerModalSearch(immediate = false) {
       return;
     }
     if (el.modalSearchResults) {
+      const t = window.t || ((k) => k);
       el.modalSearchResults.innerHTML = `
         <div class="search-empty-state">
-          <div class="search-empty-text" style="color:var(--danger-color);">检索请求异常</div>
-          <div class="search-empty-sub">${escapeHtml(err.message || '网络连接超时')}</div>
+          <div class="search-empty-text" style="color:var(--danger-color);">${escapeHtml(t('search.errorTitle'))}</div>
+          <div class="search-empty-sub">${escapeHtml(err.message || t('search.errorFallback'))}</div>
         </div>
       `;
     }
@@ -357,7 +360,44 @@ export function splitSearchTerms(query) {
   return terms.sort((a, b) => b.length - a.length);
 }
 
+let activeSearchMarks = [];
+let activeSearchMarkIdx = -1;
+let searchHitKeyHandler = null;
+
+function activateSearchHitAt(index) {
+  if (!activeSearchMarks.length) return;
+  const len = activeSearchMarks.length;
+  const nextIdx = ((index % len) + len) % len;
+  activeSearchMarks.forEach((m) => m.classList.remove('is-primary-hit'));
+  activeSearchMarkIdx = nextIdx;
+  const targetMark = activeSearchMarks[nextIdx];
+  if (!targetMark) return;
+
+  const collapsedCode = targetMark.closest('.code-block-wrapper.is-collapsed');
+  if (collapsedCode) {
+    collapsedCode.classList.remove('is-collapsed');
+    const toggleBtn = collapsedCode.querySelector('.code-toggle-btn');
+    const toggleText = collapsedCode.querySelector('.code-toggle-text');
+    const t = window.t || ((k) => k);
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+    if (toggleText) toggleText.textContent = t('article.collapse');
+  }
+
+  targetMark.classList.add('is-primary-hit');
+  const countEl = el.articleBody?.querySelector('.search-hit-count');
+  if (countEl) countEl.textContent = `${nextIdx + 1} / ${len}`;
+  requestAnimationFrame(() => {
+    targetMark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+}
+
 export function clearSearchHighlights() {
+  activeSearchMarks = [];
+  activeSearchMarkIdx = -1;
+  if (searchHitKeyHandler && typeof window !== 'undefined') {
+    window.removeEventListener('keydown', searchHitKeyHandler);
+    searchHitKeyHandler = null;
+  }
   if (!el.articleBody) return;
   const banner = el.articleBody.querySelector('.search-hit-banner');
   if (banner) banner.remove();
@@ -442,35 +482,42 @@ export function highlightAndScrollToSearchMatch(query, snippet = '') {
     if (matchedBySnippet) primaryMark = matchedBySnippet;
   }
 
-  // 若命中在折叠代码块中，自动展开以便阅读
-  const collapsedCode = primaryMark.closest('.code-block-wrapper.is-collapsed');
-  if (collapsedCode) {
-    collapsedCode.classList.remove('is-collapsed');
-    const toggleBtn = collapsedCode.querySelector('.code-toggle-btn');
-    const toggleText = collapsedCode.querySelector('.code-toggle-text');
-    const t = window.t || ((k) => k);
-    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
-    if (toggleText) toggleText.textContent = t('article.collapse');
-  }
+  const initialIdx = Math.max(0, createdMarks.indexOf(primaryMark));
+  activeSearchMarks = createdMarks;
+  activeSearchMarkIdx = initialIdx;
 
-  primaryMark.classList.add('is-primary-hit');
   const t = window.t || ((k) => k);
   const banner = document.createElement('div');
   banner.className = 'search-hit-banner';
+  const multiHits = createdMarks.length > 1;
   banner.innerHTML = `
     <span class="search-hit-banner-info">
       ${SVG_ICONS.search}
       <span>${escapeHtml(t('article.searchHitBanner', { query }))}</span>
-      <span class="search-hit-count">${createdMarks.length}</span>
+      <span class="search-hit-count">${initialIdx + 1} / ${createdMarks.length}</span>
     </span>
-    <button type="button" class="search-hit-clear-btn">${escapeHtml(t('article.clearHighlight'))}</button>
+    <div class="search-hit-actions">
+      <button type="button" class="search-hit-nav-btn" id="searchHitPrevBtn" title="${escapeHtml(t('search.prevHitTitle'))}" aria-label="${escapeHtml(t('search.prevHitTitle'))}" ${multiHits ? '' : 'disabled'}>${SVG_ICONS.chevronUp}</button>
+      <button type="button" class="search-hit-nav-btn" id="searchHitNextBtn" title="${escapeHtml(t('search.nextHitTitle'))}" aria-label="${escapeHtml(t('search.nextHitTitle'))}" ${multiHits ? '' : 'disabled'}>${SVG_ICONS.chevronDown}</button>
+      <button type="button" class="search-hit-clear-btn">${escapeHtml(t('article.clearHighlight'))}</button>
+    </div>
   `;
+  banner.querySelector('#searchHitPrevBtn')?.addEventListener('click', () => activateSearchHitAt(activeSearchMarkIdx - 1));
+  banner.querySelector('#searchHitNextBtn')?.addEventListener('click', () => activateSearchHitAt(activeSearchMarkIdx + 1));
   banner.querySelector('.search-hit-clear-btn')?.addEventListener('click', clearSearchHighlights);
   el.articleBody.insertBefore(banner, el.articleBody.firstChild);
 
-  requestAnimationFrame(() => {
-    primaryMark.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  });
+  if (multiHits && typeof window !== 'undefined') {
+    searchHitKeyHandler = (e) => {
+      if (e.key === 'F3' && activeSearchMarks.length > 1) {
+        e.preventDefault();
+        activateSearchHitAt(activeSearchMarkIdx + (e.shiftKey ? -1 : 1));
+      }
+    };
+    window.addEventListener('keydown', searchHitKeyHandler);
+  }
+
+  activateSearchHitAt(initialIdx);
   return createdMarks.length;
 }
 

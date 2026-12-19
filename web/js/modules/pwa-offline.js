@@ -1,6 +1,7 @@
 import { buildAudioUrl, playDocAudio } from './audio.js';
-import { SVG_ICONS } from './icons.js';
-import { closeAllModals, openModal } from './preferences.js';
+import { showConfirmDialog } from './dialog.js';
+import { icon, SVG_ICONS } from './icons.js';
+import { closeAllModals, closeHeaderPopovers, openModal } from './preferences.js';
 import { postMessageToSW, showPwaToast } from './pwa.js';
 import { routeTo } from './reader.js';
 import { audioState, el, offlineCachedAudioUrls, offlineShelfState, state } from './state.js';
@@ -60,7 +61,7 @@ export async function cacheListenQueueOffline() {
   if (!el.listenQueueCacheBtn || state.isShareMode || !items.length) return;
   const t = window.t || ((k) => k);
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
-    alert(t('pwa.swNeedHttps'));
+    showPwaToast(t('pwa.swNeedHttps'), 3400);
     return;
   }
   const btn = el.listenQueueCacheBtn;
@@ -230,7 +231,7 @@ function renderOfflineShelfList() {
           <div class="offline-shelf-item-title"><span class="inline-meta-svg">${isDocs ? SVG_ICONS.markdown : SVG_ICONS.headphones}</span>${escapeHtml(cleanDocTitle(item.title || item.path))}</div>
           <div class="offline-shelf-item-sub">${escapeHtml(subtitle)}</div>
         </div>
-        <button type="button" class="offline-shelf-del-btn" title="${escapeHtml(t('pwa.shelfRemoveTitle'))}" aria-label="${escapeHtml(t('pwa.shelfRemoveAria'))}">✕</button>
+        <button type="button" class="offline-shelf-del-btn" title="${escapeHtml(t('pwa.shelfRemoveTitle'))}" aria-label="${escapeHtml(t('pwa.shelfRemoveAria'))}">${icon('x', { size: 13, strokeWidth: 2.2 })}</button>
       </div>
     `;
   }).join('');
@@ -267,8 +268,7 @@ export function initOfflineShelfEvents() {
   const openBtn = document.getElementById('openOfflineShelfBtn');
   if (openBtn) {
     openBtn.addEventListener('click', () => {
-      const pop = document.getElementById('fontPopover');
-      if (pop) pop.style.display = 'none';
+      closeHeaderPopovers();
       openOfflineShelfModal();
     });
   }
@@ -283,7 +283,13 @@ export function initOfflineShelfEvents() {
   if (clearAllBtn) {
     clearAllBtn.addEventListener('click', async () => {
       const t = window.t || ((k) => k);
-      if (!confirm(t('pwa.shelfClearConfirm'))) return;
+      const confirmed = await showConfirmDialog({
+        title: t('pwa.shelfClearAll'),
+        message: t('pwa.shelfClearConfirm'),
+        confirmText: t('pwa.shelfClearAll'),
+        danger: true
+      });
+      if (!confirmed) return;
       await postMessageToSW({ type: 'CLEAR_OFFLINE_CACHE' }, 5000);
       offlineCachedAudioUrls.clear();
       showPwaToast(t('pwa.shelfClearedToast'));

@@ -122,6 +122,7 @@ export function initAudioPlayer() {
   // 进度条拖动
   if (el.audioProgressSlider) {
     el.audioProgressSlider.addEventListener('input', () => {
+      el.audioProgressSlider.style.setProperty('--audio-pct', `${el.audioProgressSlider.value}%`);
       if (audioState.audio.duration) {
         const seekTime = (el.audioProgressSlider.value / 100) * audioState.audio.duration;
         el.audioCurrentTime.textContent = formatAudioTime(seekTime);
@@ -139,6 +140,7 @@ export function initAudioPlayer() {
     if (!audioState.audio.duration) return;
     const pct = (audioState.audio.currentTime / audioState.audio.duration) * 100;
     el.audioProgressSlider.value = pct;
+    el.audioProgressSlider.style.setProperty('--audio-pct', `${pct.toFixed(2)}%`);
     el.audioCurrentTime.textContent = formatAudioTime(audioState.audio.currentTime);
     syncPodcastSheetUI();
     if (audioState.queueItem && Date.now() - audioState.lastProgressSave > 10000) {
