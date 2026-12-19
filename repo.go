@@ -12,16 +12,20 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
+func isASCIIDigit(b byte) bool {
+	return b >= '0' && b <= '9'
+}
+
 // naturalLess 实现自然排序比较：将字符串拆分为文本段和数字段交替序列，
-// 文本段按大小写不敏感字典序比较，数字段按数值大小比较。
+// 文本段按 UTF-8 rune 大小写不敏感字典序比较，数字段按数值大小比较。
 // 例如: "2-foo" < "10-foo"（数值 2 < 10），而非字典序 "10" < "2"。
 func naturalLess(a, b string) bool {
 	ia, ib := 0, 0
 	for ia < len(a) && ib < len(b) {
-		ca, cb := rune(a[ia]), rune(b[ib])
-		aDigit, bDigit := unicode.IsDigit(ca), unicode.IsDigit(cb)
+		aDigit, bDigit := isASCIIDigit(a[ia]), isASCIIDigit(b[ib])
 
 		switch {
 		case aDigit && bDigit:
@@ -35,10 +39,10 @@ func naturalLess(a, b string) bool {
 			}
 			// 找到数字段结尾
 			ea, eb := nza, nzb
-			for ea < len(a) && unicode.IsDigit(rune(a[ea])) {
+			for ea < len(a) && isASCIIDigit(a[ea]) {
 				ea++
 			}
-			for eb < len(b) && unicode.IsDigit(rune(b[eb])) {
+			for eb < len(b) && isASCIIDigit(b[eb]) {
 				eb++
 			}
 			lenA, lenB := ea-nza, eb-nzb
@@ -63,13 +67,15 @@ func naturalLess(a, b string) bool {
 			return aDigit
 
 		default:
-			// 两个都是非数字字符，大小写不敏感比较
-			la, lb := unicode.ToLower(ca), unicode.ToLower(cb)
+			// 两个都是非数字字符，按完整 UTF-8 rune 大小写不敏感比较
+			ra, sa := utf8.DecodeRuneInString(a[ia:])
+			rb, sb := utf8.DecodeRuneInString(b[ib:])
+			la, lb := unicode.ToLower(ra), unicode.ToLower(rb)
 			if la != lb {
 				return la < lb
 			}
-			ia++
-			ib++
+			ia += sa
+			ib += sb
 		}
 	}
 	// 短串是长串的前缀 → 短串更小
@@ -204,18 +210,34 @@ type CachedDoc struct {
 	ETag      string
 }
 
+type treeFlight struct {
+	done chan struct{}
+	res  *CachedTree
+	err  error
+}
+
 type RepoManager struct {
-	repos     []RepoConfig
-	treeCache map[string]*CachedTree
-	docCache  map[string]*CachedDoc
-	cacheMu   sync.RWMutex
+	repos        []RepoConfig
+	sortedRepos  []RepoConfig
+	treeCache    map[string]*CachedTree
+	treeInflight map[string]*treeFlight
+	docCache     map[string]*CachedDoc
+	cacheMu      sync.RWMutex
 }
 
 func NewRepoManager(repos []RepoConfig) *RepoManager {
+	sorted := make([]RepoConfig, len(repos))
+	copy(sorted, repos)
+	sort.Slice(sorted, func(i, j int) bool {
+		return len(sorted[i].RoutePrefix) > len(sorted[j].RoutePrefix)
+	})
+
 	rm := &RepoManager{
-		repos:     repos,
-		treeCache: make(map[string]*CachedTree),
-		docCache:  make(map[string]*CachedDoc),
+		repos:        repos,
+		sortedRepos:  sorted,
+		treeCache:    make(map[string]*CachedTree),
+		treeInflight: make(map[string]*treeFlight),
+		docCache:     make(map[string]*CachedDoc),
 	}
 
 	// 启动后台静默异步预热所有仓库树，确保用户访问时永远 0ms 命中
@@ -241,20 +263,15 @@ func (rm *RepoManager) GetRepoByID(id string) (*RepoConfig, error) {
 func (rm *RepoManager) FindRepoByRoute(urlPath string) (*RepoConfig, string, error) {
 	cleanURL := "/" + strings.Trim(urlPath, "/")
 
-	sortedRepos := make([]RepoConfig, len(rm.repos))
-	copy(sortedRepos, rm.repos)
-	sort.Slice(sortedRepos, func(i, j int) bool {
-		return len(sortedRepos[i].RoutePrefix) > len(sortedRepos[j].RoutePrefix)
-	})
-
-	for _, r := range sortedRepos {
+	for i := range rm.sortedRepos {
+		r := &rm.sortedRepos[i]
 		prefix := "/" + strings.Trim(r.RoutePrefix, "/")
 		if prefix == cleanURL {
-			return &r, "", nil
+			return r, "", nil
 		}
 		if strings.HasPrefix(cleanURL, prefix+"/") {
 			rel := strings.TrimPrefix(cleanURL, prefix+"/")
-			return &r, rel, nil
+			return r, rel, nil
 		}
 	}
 
@@ -372,6 +389,31 @@ func (rm *RepoManager) GetCachedTree(repoID string, forceRefresh bool) (*CachedT
 		return cached, nil
 	}
 
+	// 单飞合并：同一仓库并发触发全树扫描时复用同一轮扫描结果，杜绝并发 I/O 惊群
+	rm.cacheMu.Lock()
+	if c, exists := rm.treeCache[repoID]; exists {
+		if (!forceRefresh && time.Since(c.ModTime) < 2*time.Hour) || (forceRefresh && time.Since(c.ModTime) < 5*time.Second) {
+			rm.cacheMu.Unlock()
+			return c, nil
+		}
+		cached, ok = c, true
+	}
+	if fl, running := rm.treeInflight[repoID]; running {
+		rm.cacheMu.Unlock()
+		<-fl.done
+		return fl.res, fl.err
+	}
+	fl := &treeFlight{done: make(chan struct{})}
+	rm.treeInflight[repoID] = fl
+	rm.cacheMu.Unlock()
+
+	defer func() {
+		rm.cacheMu.Lock()
+		delete(rm.treeInflight, repoID)
+		rm.cacheMu.Unlock()
+		close(fl.done)
+	}()
+
 	ignoreMap := make(map[string]bool)
 	for _, ign := range repo.IgnoreDirs {
 		clean := filepath.ToSlash(filepath.Clean(ign))
@@ -384,8 +426,10 @@ func (rm *RepoManager) GetCachedTree(repoID string, forceRefresh bool) (*CachedT
 	rootNode, err := rm.scanDirectory(repo.Path, "", 0, 10, ignoreMap)
 	if err != nil {
 		if ok {
+			fl.res = cached
 			return cached, nil
 		}
+		fl.err = err
 		return nil, err
 	}
 	rootNode.Name = repo.Name
@@ -393,13 +437,16 @@ func (rm *RepoManager) GetCachedTree(repoID string, forceRefresh bool) (*CachedT
 	jsonBytes, err := json.Marshal(rootNode)
 	if err != nil {
 		if ok {
+			fl.res = cached
 			return cached, nil
 		}
+		fl.err = err
 		return nil, err
 	}
 
+	// 纯内容哈希作为 ETag，目录树未变化时保持 ETag 稳定命中 304
 	h := sha256.Sum256(jsonBytes)
-	etag := fmt.Sprintf(`"w_%x_%d"`, h[:8], time.Now().Unix())
+	etag := fmt.Sprintf(`"w_%x"`, h[:12])
 
 	newCached := &CachedTree{
 		Root:      rootNode,
@@ -412,6 +459,7 @@ func (rm *RepoManager) GetCachedTree(repoID string, forceRefresh bool) (*CachedT
 	rm.treeCache[repoID] = newCached
 	rm.cacheMu.Unlock()
 
+	fl.res = newCached
 	return newCached, nil
 }
 
@@ -610,13 +658,15 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 
 	info, statErr := os.Stat(absPath)
 	if statErr != nil {
-		// 1. 容错：尝试追加 .md 扩展名查找
-		candMd := absPath + ".md"
-		if cInfo, cErr := os.Stat(candMd); cErr == nil && !cInfo.IsDir() {
-			absPath = candMd
-			info = cInfo
-			relPath = relPath + ".md"
-			statErr = nil
+		// 1. 容错：尝试追加 .md 扩展名查找（强制复查 SafeResolve 杜绝软链逃逸）
+		candRel := relPath + ".md"
+		if candAbs, cResolveErr := rm.SafeResolve(repo, candRel); cResolveErr == nil {
+			if cInfo, cErr := os.Stat(candAbs); cErr == nil && !cInfo.IsDir() {
+				absPath = candAbs
+				info = cInfo
+				relPath = candRel
+				statErr = nil
+			}
 		}
 	}
 
@@ -630,11 +680,16 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 					info = dInfo
 					relPath = dedupRel
 					statErr = nil
-				} else if dMdInfo, mdErr := os.Stat(dAbs + ".md"); mdErr == nil && !dMdInfo.IsDir() {
-					absPath = dAbs + ".md"
-					info = dMdInfo
-					relPath = dedupRel + ".md"
-					statErr = nil
+				}
+			}
+			if statErr != nil {
+				if dMdAbs, mdResolveErr := rm.SafeResolve(repo, dedupRel+".md"); mdResolveErr == nil {
+					if dMdInfo, mdErr := os.Stat(dMdAbs); mdErr == nil && !dMdInfo.IsDir() {
+						absPath = dMdAbs
+						info = dMdInfo
+						relPath = dedupRel + ".md"
+						statErr = nil
+					}
 				}
 			}
 		}
@@ -644,16 +699,20 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 		return nil, fmt.Errorf("file not found: %w", statErr)
 	}
 
-	// 3. 目录智能回退：若目标为目录，自动索引其下的 README.md 或 index.md
+	// 3. 目录智能回退：若目标为目录，自动索引其下的 README.md 或 index.md（同样强制复查 SafeResolve）
 	if info.IsDir() {
 		candidates := []string{"README.md", "index.md", "readme.md", "Index.md"}
 		found := false
 		for _, cand := range candidates {
-			candPath := filepath.Join(absPath, cand)
+			candRel := filepath.ToSlash(filepath.Join(relPath, cand))
+			candPath, cResolveErr := rm.SafeResolve(repo, candRel)
+			if cResolveErr != nil {
+				continue
+			}
 			if cInfo, cErr := os.Stat(candPath); cErr == nil && !cInfo.IsDir() {
 				absPath = candPath
 				info = cInfo
-				relPath = filepath.ToSlash(filepath.Join(relPath, cand))
+				relPath = candRel
 				found = true
 				break
 			}

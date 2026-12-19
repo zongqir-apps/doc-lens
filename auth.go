@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"net"
@@ -19,43 +20,72 @@ type SessionPayload struct {
 	ExpiresAt int64  `json:"exp"`
 }
 
+const (
+	maxRateLimiterEntries = 10000
+	maxAPILimiterEntries  = 20000
+)
+
 type RateLimiter struct {
 	mu       sync.Mutex
+	failures map[string][]time.Time
 	attempts map[string][]time.Time
 }
 
-var limiter = &RateLimiter{
-	attempts: make(map[string][]time.Time),
-}
-
-func init() {
-	// 定期清理 RateLimiter 中超过 15 分钟的过期记录，杜绝内存持续膨胀
+func NewRateLimiter() *RateLimiter {
+	rl := &RateLimiter{
+		failures: make(map[string][]time.Time),
+		attempts: make(map[string][]time.Time),
+	}
 	go func() {
 		ticker := time.NewTicker(5 * time.Minute)
 		for range ticker.C {
-			limiter.mu.Lock()
-			now := time.Now()
-			cutoff := now.Add(-15 * time.Minute)
-			for ip, times := range limiter.attempts {
-				var valid []time.Time
-				for _, t := range times {
-					if t.After(cutoff) {
-						valid = append(valid, t)
-					}
-				}
-				if len(valid) == 0 {
-					delete(limiter.attempts, ip)
-				} else {
-					limiter.attempts[ip] = valid
-				}
-			}
-			limiter.mu.Unlock()
+			rl.cleanup()
 		}
 	}()
+	return rl
 }
 
-// Allow 检查 15 分钟内输错密码是否超过 5 次
-func (r *RateLimiter) Allow(ip string) bool {
+func (r *RateLimiter) cleanup() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now()
+	failCutoff := now.Add(-15 * time.Minute)
+	for key, times := range r.failures {
+		var valid []time.Time
+		for _, t := range times {
+			if t.After(failCutoff) {
+				valid = append(valid, t)
+			}
+		}
+		if len(valid) == 0 {
+			delete(r.failures, key)
+		} else {
+			r.failures[key] = valid
+		}
+	}
+	attemptCutoff := now.Add(-1 * time.Minute)
+	for key, times := range r.attempts {
+		var valid []time.Time
+		for _, t := range times {
+			if t.After(attemptCutoff) {
+				valid = append(valid, t)
+			}
+		}
+		if len(valid) == 0 {
+			delete(r.attempts, key)
+		} else {
+			r.attempts[key] = valid
+		}
+	}
+}
+
+var (
+	limiter          = NewRateLimiter()
+	sharePassLimiter = NewRateLimiter()
+)
+
+// Allow 检查 15 分钟内输错密码/提取码是否超过 5 次
+func (r *RateLimiter) Allow(key string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -63,17 +93,21 @@ func (r *RateLimiter) Allow(ip string) bool {
 	cutoff := now.Add(-15 * time.Minute)
 
 	var valid []time.Time
-	for _, t := range r.attempts[ip] {
+	for _, t := range r.failures[key] {
 		if t.After(cutoff) {
 			valid = append(valid, t)
 		}
 	}
-	r.attempts[ip] = valid
+	if len(valid) == 0 {
+		delete(r.failures, key)
+	} else {
+		r.failures[key] = valid
+	}
 
 	return len(valid) < 5
 }
 
-// AllowAttempt 限制单个 IP 的登录请求频次（防止并发请求打爆 bcrypt CPU）
+// AllowAttempt 限制单个 IP 的登录请求频次（在进入 bcrypt 前记录并拦截突发爆破）
 func (r *RateLimiter) AllowAttempt(ip string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -87,26 +121,52 @@ func (r *RateLimiter) AllowAttempt(ip string) bool {
 			valid = append(valid, t)
 		}
 	}
-	// 30 秒内最多 10 次请求
-	return len(valid) < 10
+	if len(valid) >= 10 {
+		r.attempts[ip] = valid
+		return false
+	}
+	if _, exists := r.attempts[ip]; !exists && len(r.attempts) >= maxRateLimiterEntries {
+		// 防御性驱逐已过期键，避免伪造 IP 撑爆内存
+		for k, ts := range r.attempts {
+			if len(ts) == 0 || !ts[len(ts)-1].After(cutoff) {
+				delete(r.attempts, k)
+			}
+		}
+		if len(r.attempts) >= maxRateLimiterEntries {
+			return false
+		}
+	}
+	r.attempts[ip] = append(valid, now)
+	return true
 }
 
-func (r *RateLimiter) RecordFail(ip string) {
+func (r *RateLimiter) RecordFail(key string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.attempts[ip] = append(r.attempts[ip], time.Now())
+	now := time.Now()
+	cutoff := now.Add(-15 * time.Minute)
+	if _, exists := r.failures[key]; !exists && len(r.failures) >= maxRateLimiterEntries {
+		for k, ts := range r.failures {
+			if len(ts) == 0 || !ts[len(ts)-1].After(cutoff) {
+				delete(r.failures, k)
+			}
+		}
+	}
+	r.failures[key] = append(r.failures[key], now)
 }
 
-func (r *RateLimiter) Reset(ip string) {
+func (r *RateLimiter) Reset(key string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.attempts, ip)
+	delete(r.failures, key)
+	delete(r.attempts, key)
 }
 
 // GlobalAPILimiter 全局与分 IP 令牌桶限流器
 type GlobalAPILimiter struct {
 	mu      sync.Mutex
 	clients map[string]*clientBucket
+	stopCh  chan struct{}
 }
 
 type clientBucket struct {
@@ -118,22 +178,37 @@ type clientBucket struct {
 func NewGlobalAPILimiter() *GlobalAPILimiter {
 	l := &GlobalAPILimiter{
 		clients: make(map[string]*clientBucket),
+		stopCh:  make(chan struct{}),
 	}
 	// 定期清理闲置超过 10 分钟的客户端记录，杜绝内存泄漏
 	go func() {
 		ticker := time.NewTicker(5 * time.Minute)
-		for range ticker.C {
-			l.mu.Lock()
-			now := time.Now()
-			for ip, b := range l.clients {
-				if now.Sub(b.lastSeen) > 10*time.Minute {
-					delete(l.clients, ip)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				l.mu.Lock()
+				now := time.Now()
+				for ip, b := range l.clients {
+					if now.Sub(b.lastSeen) > 10*time.Minute {
+						delete(l.clients, ip)
+					}
 				}
+				l.mu.Unlock()
+			case <-l.stopCh:
+				return
 			}
-			l.mu.Unlock()
 		}
 	}()
 	return l
+}
+
+func (l *GlobalAPILimiter) Stop() {
+	select {
+	case <-l.stopCh:
+	default:
+		close(l.stopCh)
+	}
 }
 
 func (l *GlobalAPILimiter) Allow(key string, rate float64, burst float64) bool {
@@ -143,6 +218,16 @@ func (l *GlobalAPILimiter) Allow(key string, rate float64, burst float64) bool {
 	now := time.Now()
 	b, exists := l.clients[key]
 	if !exists {
+		if len(l.clients) >= maxAPILimiterEntries {
+			for k, cb := range l.clients {
+				if now.Sub(cb.lastSeen) > 2*time.Minute {
+					delete(l.clients, k)
+				}
+			}
+			if len(l.clients) >= maxAPILimiterEntries {
+				return false
+			}
+		}
 		l.clients[key] = &clientBucket{
 			tokens:     burst - 1,
 			lastUpdate: now,
@@ -169,13 +254,86 @@ func (l *GlobalAPILimiter) Allow(key string, rate float64, burst float64) bool {
 }
 
 var (
-	globalLoginLimiter = NewGlobalAPILimiter()
-	globalAPILimiter   = NewGlobalAPILimiter()
+	globalLoginLimiter    = NewGlobalAPILimiter()
+	globalAPILimiter      = NewGlobalAPILimiter()
+	globalD2Limiter       = NewGlobalAPILimiter()
+	globalShareTTSLimiter = NewGlobalAPILimiter()
 )
+
+// 可信代理网段（仅来自可信反代/隧道的请求才信任 CF-Connecting-IP / X-Real-IP / X-Forwarded-For）
+var (
+	trustedProxyMu   sync.RWMutex
+	trustedProxyNets []*net.IPNet
+)
+
+func init() {
+	SetTrustedProxies(nil)
+}
+
+func SetTrustedProxies(cidrs []string) {
+	defaults := []string{
+		"127.0.0.0/8",
+		"::1/128",
+		"10.0.0.0/8",
+		"172.16.0.0/12",
+		"192.168.0.0/16",
+		"fc00::/7",
+	}
+	source := defaults
+	if len(cidrs) > 0 {
+		source = cidrs
+	}
+	var parsed []*net.IPNet
+	for _, entry := range source {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if !strings.Contains(entry, "/") {
+			ip := net.ParseIP(entry)
+			if ip == nil {
+				continue
+			}
+			if ip.To4() != nil {
+				entry += "/32"
+			} else {
+				entry += "/128"
+			}
+		}
+		if _, ipNet, err := net.ParseCIDR(entry); err == nil {
+			parsed = append(parsed, ipNet)
+		}
+	}
+	trustedProxyMu.Lock()
+	trustedProxyNets = parsed
+	trustedProxyMu.Unlock()
+}
+
+func isTrustedProxyIP(ipStr string) bool {
+	ip := net.ParseIP(strings.TrimSpace(ipStr))
+	if ip == nil {
+		return false
+	}
+	trustedProxyMu.RLock()
+	defer trustedProxyMu.RUnlock()
+	for _, n := range trustedProxyNets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
 
 func VerifyPassword(hashedPassword, plainPassword string) bool {
 	err := bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(plainPassword))
 	return err == nil
+}
+
+func ValidateSharePasscode(expected, actual string) bool {
+	if expected == "" {
+		return true
+	}
+	return subtle.ConstantTimeCompare([]byte(expected), []byte(actual)) == 1
 }
 
 func CreateSessionToken(secret string, days int) (string, error) {
@@ -276,24 +434,33 @@ func ClearAuthCookie(w http.ResponseWriter, r *http.Request) {
 }
 
 func GetClientIP(r *http.Request) string {
-	// 优先读取 Cloudflare 注入的真实客户端 IP（防伪造与绕过）
-	if cfip := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cfip != "" {
-		return cfip
+	remoteHost := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && host != "" {
+		remoteHost = host
 	}
-	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-		return xri
-	}
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-		parts := strings.Split(xff, ",")
-		if ip := strings.TrimSpace(parts[0]); ip != "" {
-			return ip
+
+	// 仅当直连来源为可信反代/本机隧道（如 cloudflared / Nginx / Docker 内网）时才读取转发头，
+	// 防止公网直连端口伪造 CF-Connecting-IP / X-Forwarded-For 绕过限流与锁定。
+	if isTrustedProxyIP(remoteHost) {
+		if cfip := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cfip != "" {
+			if net.ParseIP(cfip) != nil {
+				return cfip
+			}
+		}
+		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+			if net.ParseIP(xri) != nil {
+				return xri
+			}
+		}
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			parts := strings.Split(xff, ",")
+			if ip := strings.TrimSpace(parts[0]); ip != "" && net.ParseIP(ip) != nil {
+				return ip
+			}
 		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil && host != "" {
-		return host
-	}
-	return r.RemoteAddr
+
+	return remoteHost
 }
 
 func IsAuthenticated(r *http.Request, secret string) bool {

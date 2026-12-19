@@ -10,9 +10,25 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
+)
+
+var (
+	ttsReCodeBlock   = regexp.MustCompile("(?s)```[^\n]*\n.*?```")
+	ttsReInlineCode  = regexp.MustCompile("`([^`]+)`")
+	ttsReImage       = regexp.MustCompile(`!\[([^\]]*)\]\([^)]+\)`)
+	ttsReLink        = regexp.MustCompile(`\[([^\]]+)\]\([^)]+\)`)
+	ttsReHTML        = regexp.MustCompile(`<[^>]+>`)
+	ttsReBoldItalic  = regexp.MustCompile(`\*{1,3}([^*]+)\*{1,3}`)
+	ttsReMultiSpaces = regexp.MustCompile(`[ \t]+`)
+)
+
+const (
+	defaultMaxAudioCacheMB = 200
+	maxConcurrentTTSJobs   = 2
 )
 
 type VoiceOption struct {
@@ -50,17 +66,96 @@ var AvailableVoices = []VoiceOption{
 }
 
 type TTSManager struct {
-	cacheDir string
-	mu       sync.Mutex
-	active   map[string]chan struct{}
+	cacheDir      string
+	maxCacheBytes int64
+	mu            sync.Mutex
+	active        map[string]chan struct{}
+	sem           chan struct{}
+	pruneMu       sync.Mutex
 }
 
 func NewTTSManager(stateDir string) *TTSManager {
+	return NewTTSManagerWithLimit(stateDir, defaultMaxAudioCacheMB)
+}
+
+func NewTTSManagerWithLimit(stateDir string, maxCacheMB int) *TTSManager {
+	if maxCacheMB <= 0 {
+		maxCacheMB = defaultMaxAudioCacheMB
+	}
 	cacheDir := filepath.Join(stateDir, "audio_cache")
 	_ = os.MkdirAll(cacheDir, 0755)
-	return &TTSManager{
-		cacheDir: cacheDir,
-		active:   make(map[string]chan struct{}),
+	tm := &TTSManager{
+		cacheDir:      cacheDir,
+		maxCacheBytes: int64(maxCacheMB) * 1024 * 1024,
+		active:        make(map[string]chan struct{}),
+		sem:           make(chan struct{}, maxConcurrentTTSJobs),
+	}
+	go tm.pruneCache()
+	return tm
+}
+
+func (tm *TTSManager) pruneCache() {
+	tm.pruneMu.Lock()
+	defer tm.pruneMu.Unlock()
+
+	entries, err := os.ReadDir(tm.cacheDir)
+	if err != nil {
+		return
+	}
+
+	type cachedAudio struct {
+		path    string
+		size    int64
+		modTime time.Time
+	}
+
+	var files []cachedAudio
+	var totalSize int64
+	now := time.Now()
+
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		fullPath := filepath.Join(tm.cacheDir, e.Name())
+		// 清理超过 1 小时的孤立临时文件
+		if strings.Contains(e.Name(), ".tmp.") {
+			if now.Sub(info.ModTime()) > time.Hour {
+				_ = os.Remove(fullPath)
+			}
+			continue
+		}
+		if !strings.HasSuffix(e.Name(), ".mp3") {
+			continue
+		}
+		totalSize += info.Size()
+		files = append(files, cachedAudio{
+			path:    fullPath,
+			size:    info.Size(),
+			modTime: info.ModTime(),
+		})
+	}
+
+	if totalSize <= tm.maxCacheBytes {
+		return
+	}
+
+	// 按修改时间升序删除最旧音频，回落至上限的 80%
+	sort.Slice(files, func(i, j int) bool {
+		return files[i].modTime.Before(files[j].modTime)
+	})
+	targetBytes := tm.maxCacheBytes * 80 / 100
+	for _, f := range files {
+		if totalSize <= targetBytes {
+			break
+		}
+		if err := os.Remove(f.path); err == nil {
+			totalSize -= f.size
+		}
 	}
 }
 
@@ -77,28 +172,22 @@ func sanitizeMarkdownForSpeech(content string) string {
 	}
 
 	// 2. 去除代码块 (```...```) 替换为提示语，防止 TTS 机械朗诵语法符号
-	reCodeBlock := regexp.MustCompile("(?s)```[^\n]*\n.*?```")
-	text = reCodeBlock.ReplaceAllString(text, "\n[此处为代码块]\n")
+	text = ttsReCodeBlock.ReplaceAllString(text, "\n[此处为代码块]\n")
 
 	// 3. 去除行内行代码 `code`
-	reInlineCode := regexp.MustCompile("`([^`]+)`")
-	text = reInlineCode.ReplaceAllString(text, "$1")
+	text = ttsReInlineCode.ReplaceAllString(text, "$1")
 
 	// 4. 去除图片 ![alt](url)
-	reImage := regexp.MustCompile(`!\[([^\]]*)\]\([^)]+\)`)
-	text = reImage.ReplaceAllString(text, "")
+	text = ttsReImage.ReplaceAllString(text, "")
 
 	// 5. 转换链接 [文字](url) -> 文字
-	reLink := regexp.MustCompile(`\[([^\]]+)\]\([^)]+\)`)
-	text = reLink.ReplaceAllString(text, "$1")
+	text = ttsReLink.ReplaceAllString(text, "$1")
 
 	// 6. 去除 HTML 标签 <...>
-	reHTML := regexp.MustCompile(`<[^>]+>`)
-	text = reHTML.ReplaceAllString(text, "")
+	text = ttsReHTML.ReplaceAllString(text, "")
 
 	// 7. 处理粗体和斜体
-	reBoldItalic := regexp.MustCompile(`\*{1,3}([^*]+)\*{1,3}`)
-	text = reBoldItalic.ReplaceAllString(text, "$1")
+	text = ttsReBoldItalic.ReplaceAllString(text, "$1")
 
 	// 8. 逐行规整：处理标题、引用、列表、表格
 	lines := strings.Split(text, "\n")
@@ -166,8 +255,7 @@ func sanitizeMarkdownForSpeech(content string) string {
 	cleaned := strings.Join(result, "\n\n")
 
 	// 9. 规范标点与多余空隙
-	reMultiSpaces := regexp.MustCompile(`[ \t]+`)
-	cleaned = reMultiSpaces.ReplaceAllString(cleaned, " ")
+	cleaned = ttsReMultiSpaces.ReplaceAllString(cleaned, " ")
 
 	return strings.TrimSpace(cleaned)
 }
@@ -245,6 +333,19 @@ func (tm *TTSManager) Synthesize(ctx context.Context, repoID, relPath, voice str
 		return "", fmt.Errorf("document has no readable text for TTS")
 	}
 
+	// 3.5 全局并发槽位控制，防止高并发触发大量 edge-tts 子进程耗尽资源
+	select {
+	case tm.sem <- struct{}{}:
+		defer func() { <-tm.sem }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+
+	// 获取并发槽位后再次检查缓存
+	if fi, err := os.Stat(cacheFile); err == nil && fi.Size() > 1024 {
+		return cacheFile, nil
+	}
+
 	// 4. 调用 edge-tts 生成音频至临时文件
 	tmpFile := cacheFile + ".tmp." + fmt.Sprintf("%d", time.Now().UnixNano())
 	defer func() {
@@ -281,6 +382,7 @@ func (tm *TTSManager) Synthesize(ctx context.Context, repoID, relPath, voice str
 		return "", fmt.Errorf("failed to save audio cache: %w", err)
 	}
 
+	go tm.pruneCache()
 	log.Printf("[TTS] Successfully synthesized: %s (voice: %s, size: %d bytes)", relPath, voice, fi.Size())
 	return cacheFile, nil
 }

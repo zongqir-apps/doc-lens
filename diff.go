@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +13,21 @@ import (
 	"strings"
 	"time"
 )
+
+var (
+	validGitCommitHashRe = regexp.MustCompile(`^[0-9a-fA-F]{4,40}$`)
+	diffHeadingRegex     = regexp.MustCompile(`^(\+|-)\s*(#{1,6})\s+(.+)$`)
+	diffCtxHeadingRegex  = regexp.MustCompile(`^\s*(#{1,6})\s+(.+)$`)
+)
+
+func isValidCommitRef(ref string) bool {
+	switch ref {
+	case "", "HEAD", "LATEST", "WORKING_TREE":
+		return true
+	default:
+		return validGitCommitHashRe.MatchString(ref)
+	}
+}
 
 type DocCommitItem struct {
 	Hash      string `json:"hash"`
@@ -57,9 +72,12 @@ func (rm *RepoManager) GetDocCommitHistory(repo *RepoConfig, relPath string, lim
 	cleanRel := filepath.ToSlash(filepath.Clean(relPath))
 	cleanRel = strings.TrimPrefix(cleanRel, "/")
 
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
 	// 1. 检查当前工作区该文件是否有未提交的修改
 	var items []DocCommitItem
-	statusCmd := exec.Command("git", "-C", repo.Path, "status", "--porcelain", "--", cleanRel)
+	statusCmd := exec.CommandContext(ctx, "git", "-C", repo.Path, "status", "--porcelain", "--", cleanRel)
 	if out, err := statusCmd.Output(); err == nil && len(bytes.TrimSpace(out)) > 0 {
 		items = append(items, DocCommitItem{
 			Hash:      "WORKING_TREE",
@@ -72,7 +90,7 @@ func (rm *RepoManager) GetDocCommitHistory(repo *RepoConfig, relPath string, lim
 	}
 
 	// 2. 提取 Git 提交日志
-	logCmd := exec.Command("git", "-C", repo.Path, "log", fmt.Sprintf("-n%d", limit), "--pretty=format:%H|%an|%ad|%s", "--date=iso-strict", "--", cleanRel)
+	logCmd := exec.CommandContext(ctx, "git", "-C", repo.Path, "log", fmt.Sprintf("-n%d", limit), "--pretty=format:%H|%an|%ad|%s", "--date=iso-strict", "--", cleanRel)
 	out, err := logCmd.Output()
 	if err != nil {
 		// 如果不是 git 仓库或暂无提交历史，且有工作区修改则返回工作区项
@@ -116,8 +134,16 @@ func (rm *RepoManager) GetDocCommitHistory(repo *RepoConfig, relPath string, lim
 
 // GetIncrementalDiff 计算纯机械的结构性大块增量 (无 AI、纯确定性)
 func (rm *RepoManager) GetIncrementalDiff(repo *RepoConfig, relPath string, commitHash string) (*IncrementalDiffResponse, error) {
+	commitHash = strings.TrimSpace(commitHash)
+	if !isValidCommitRef(commitHash) {
+		return nil, errors.New("invalid commit hash")
+	}
+
 	cleanRel := filepath.ToSlash(filepath.Clean(relPath))
 	cleanRel = strings.TrimPrefix(cleanRel, "/")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 
 	var diffCmd *exec.Cmd
 	var targetMessage string
@@ -136,26 +162,26 @@ func (rm *RepoManager) GetIncrementalDiff(repo *RepoConfig, relPath string, comm
 
 	if commitHash == "WORKING_TREE" {
 		// 工作区与 HEAD 比较
-		diffCmd = exec.Command("git", "-C", repo.Path, "diff", "HEAD", "--", cleanRel)
+		diffCmd = exec.CommandContext(ctx, "git", "-C", repo.Path, "diff", "HEAD", "--", cleanRel)
 		baseCommit = "HEAD"
 		targetCommit = "WORKING_TREE"
 		targetMessage = "工作区未提交修改"
 		targetDate = time.Now().Format("2006-01-02 15:04:05")
 	} else {
 		// 校验该 commit 是否有 parent (HEAD~1)
-		parentCmd := exec.Command("git", "-C", repo.Path, "rev-parse", "--verify", commitHash+"~1")
+		parentCmd := exec.CommandContext(ctx, "git", "-C", repo.Path, "rev-parse", "--verify", commitHash+"~1")
 		if err := parentCmd.Run(); err == nil {
-			diffCmd = exec.Command("git", "-C", repo.Path, "diff", commitHash+"~1", commitHash, "--", cleanRel)
+			diffCmd = exec.CommandContext(ctx, "git", "-C", repo.Path, "diff", commitHash+"~1", commitHash, "--", cleanRel)
 			baseCommit = commitHash + "~1"
 		} else {
 			// 属于仓库初始第一个 Commit
-			diffCmd = exec.Command("git", "-C", repo.Path, "diff-tree", "--root", "-p", commitHash, "--", cleanRel)
+			diffCmd = exec.CommandContext(ctx, "git", "-C", repo.Path, "diff-tree", "--root", "-p", commitHash, "--", cleanRel)
 			baseCommit = "4b825dc642cb6eb9a060e54bf8d69288fbee4904" // empty tree
 		}
 		targetCommit = commitHash
 
 		// 读取该 Commit 的元信息
-		infoCmd := exec.Command("git", "-C", repo.Path, "log", "-1", "--pretty=format:%ad|%s", "--date=iso-strict", commitHash)
+		infoCmd := exec.CommandContext(ctx, "git", "-C", repo.Path, "log", "-1", "--pretty=format:%ad|%s", "--date=iso-strict", commitHash, "--")
 		if infoOut, err := infoCmd.Output(); err == nil {
 			parts := strings.SplitN(string(infoOut), "|", 2)
 			if len(parts) == 2 {
@@ -194,8 +220,8 @@ func parseDeterministicIncrementalDiff(rawDiff string) *IncrementalDiffResponse 
 	var addedCount int
 	var removedCount int
 
-	headingRegex := regexp.MustCompile(`^(\+|-)\s*(#{1,6})\s+(.+)$`)
-	contextHeadingRegex := regexp.MustCompile(`^\s*(#{1,6})\s+(.+)$`)
+	headingRegex := diffHeadingRegex
+	contextHeadingRegex := diffCtxHeadingRegex
 	currentHeading := ""
 
 	// 块追踪状态
@@ -497,38 +523,40 @@ func (a *App) handleDocHistory(w http.ResponseWriter, r *http.Request) {
 
 	repo, relPath, err := a.resolveDocRepoAndRelPath(repoID, queryPath)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "invalid document path")
 		return
 	}
 
 	history, err := a.rm.GetDocCommitHistory(repo, relPath, 20)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "failed to load commit history")
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(history)
+	writeJSON(w, http.StatusOK, history)
 }
 
 // API: 提取纯机械大块/章节增量
 func (a *App) handleDocIncrementalDiff(w http.ResponseWriter, r *http.Request) {
 	repoID := r.URL.Query().Get("repo")
 	queryPath := r.URL.Query().Get("path")
-	commitHash := r.URL.Query().Get("commit")
+	commitHash := strings.TrimSpace(r.URL.Query().Get("commit"))
+	if !isValidCommitRef(commitHash) {
+		writeJSONError(w, http.StatusBadRequest, "invalid commit hash")
+		return
+	}
 
 	repo, relPath, err := a.resolveDocRepoAndRelPath(repoID, queryPath)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "invalid document path")
 		return
 	}
 
 	diffResult, err := a.rm.GetIncrementalDiff(repo, relPath, commitHash)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "failed to compute diff")
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(diffResult)
+	writeJSON(w, http.StatusOK, diffResult)
 }

@@ -69,12 +69,32 @@ ai:
   # 最大并发排队任务数
   max_queue: 10
 
+  # 单个 AI 任务最大执行超时（分钟，默认 30）
+  timeout_minutes: 30
+
   # 网络代理注入 (可选，为 AI Runner 子进程自动注入 http_proxy / https_proxy)
   proxy:
     enabled: false
     http: "http://127.0.0.1:7890"
     https: "http://127.0.0.1:7890"
     all: "socks5://127.0.0.1:7891"
+
+# 可信反向代理网段（仅来自可信代理的请求才信任 CF-Connecting-IP / X-Real-IP / X-Forwarded-For）
+# 留空时默认信任本机回环与内网网段（127.0.0.0/8, ::1/128, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7）
+# trusted_proxies:
+#   - "127.0.0.1/32"
+#   - "::1/128"
+
+# 可选：自定义多通道分享域名（例如同时配置公网隧道域名与直连域名；留空时默认使用当前访问域名）
+# share_channels:
+#   - key: "public"
+#     label: "🌐 外网通用 (docs.example.com)"
+#     origin: "https://docs.example.com"
+#     tip: "外网通用 (免端口·全网通)"
+#     title: "适合外部好友阅读的公网入口"
+
+# 语音朗读音频缓存容量上限（MB，超出后自动按最久未更新 LRU 清理，默认 200MB）
+audio_cache_max_mb: 200
 
 # 任务日志、分享记录与持久化状态存储目录
 # 默认存储在用户目录: ~/.local/state/doc-lens

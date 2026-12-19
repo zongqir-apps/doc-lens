@@ -22,12 +22,23 @@ func TestSecurity_GetClientIP(t *testing.T) {
 		t.Fatalf("expected CF-Connecting-IP '4.4.4.4', got '%s'", ip)
 	}
 
-	// 当无 CF 头时，优先 X-Real-IP
+	// 当无 CF 头时，优先 X-Real-IP（来自可信本机反代）
 	req2 := httptest.NewRequest("GET", "/api/test", nil)
+	req2.RemoteAddr = "127.0.0.1:12345"
 	req2.Header.Set("X-Forwarded-For", "1.1.1.1")
 	req2.Header.Set("X-Real-IP", "3.3.3.3")
 	if ip2 := GetClientIP(req2); ip2 != "3.3.3.3" {
 		t.Fatalf("expected X-Real-IP '3.3.3.3', got '%s'", ip2)
+	}
+
+	// 公网直连来源绝不可伪造 CF-Connecting-IP / X-Real-IP / X-Forwarded-For 绕过限流
+	reqSpoof := httptest.NewRequest("GET", "/api/test", nil)
+	reqSpoof.RemoteAddr = "203.0.113.50:54321"
+	reqSpoof.Header.Set("CF-Connecting-IP", "8.8.8.8")
+	reqSpoof.Header.Set("X-Real-IP", "9.9.9.9")
+	reqSpoof.Header.Set("X-Forwarded-For", "1.1.1.1")
+	if ipSpoof := GetClientIP(reqSpoof); ipSpoof != "203.0.113.50" {
+		t.Fatalf("expected untrusted direct client IP '203.0.113.50', got spoofed '%s'", ipSpoof)
 	}
 
 	// 当仅有 RemoteAddr 时，正常剥离端口

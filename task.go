@@ -37,9 +37,15 @@ type Task struct {
 	rawPrompt  string    // 内存中保留的完整 Prompt (最大 5000 字符)，供 Worker 执行
 }
 
+var taskDatePrefixRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}-`)
+
+const maxTaskHistory = 100
+
 type TaskManager struct {
 	mu       sync.RWMutex
+	saveMu   sync.Mutex
 	tasks    []*Task
+	cancels  map[string]context.CancelFunc
 	queue    chan *Task
 	stateDir string
 	cfg      *Config
@@ -48,9 +54,17 @@ type TaskManager struct {
 }
 
 func NewTaskManager(cfg *Config, rm *RepoManager, tts *TTSManager) *TaskManager {
+	maxQueue := cfg.AI.MaxQueue
+	if maxQueue <= 0 {
+		maxQueue = 10
+	}
+	if maxQueue > 100 {
+		maxQueue = 100
+	}
 	tm := &TaskManager{
 		tasks:    make([]*Task, 0),
-		queue:    make(chan *Task, 50),
+		cancels:  make(map[string]context.CancelFunc),
+		queue:    make(chan *Task, maxQueue),
 		stateDir: cfg.StateDir,
 		cfg:      cfg,
 		rm:       rm,
@@ -160,13 +174,25 @@ func (tm *TaskManager) loadTasks() {
 
 func (tm *TaskManager) saveTasks() {
 	tm.mu.RLock()
-	defer tm.mu.RUnlock()
+	snapshot := make([]Task, len(tm.tasks))
+	for i, t := range tm.tasks {
+		if t != nil {
+			snapshot[i] = *t
+		}
+	}
+	tm.mu.RUnlock()
 
-	data, err := json.MarshalIndent(tm.tasks, "", "  ")
+	data, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
 		return
 	}
-	_ = os.WriteFile(tm.tasksFile(), data, 0644)
+
+	tm.saveMu.Lock()
+	defer tm.saveMu.Unlock()
+	tmpFile := tm.tasksFile() + ".tmp"
+	if err := os.WriteFile(tmpFile, data, 0644); err == nil {
+		_ = os.Rename(tmpFile, tm.tasksFile())
+	}
 }
 
 func (tm *TaskManager) SubmitTask(taskType, repoID, targetFile, prompt string) (*Task, error) {
@@ -228,26 +254,72 @@ func (tm *TaskManager) SubmitTask(taskType, repoID, targetFile, prompt string) (
 		rawPrompt:  prompt,
 	}
 
+	var evictedLogs []string
 	tm.mu.Lock()
-	// 最多保留最近 100 条任务历史
-	if len(tm.tasks) > 100 {
-		tm.tasks = tm.tasks[len(tm.tasks)-100:]
-	}
 	tm.tasks = append([]*Task{task}, tm.tasks...)
+	// 最多保留最近 maxTaskHistory 条任务历史（新任务在切片头部，淘汰尾部最旧记录）
+	if len(tm.tasks) > maxTaskHistory {
+		for _, old := range tm.tasks[maxTaskHistory:] {
+			if old != nil && old.LogFile != "" {
+				evictedLogs = append(evictedLogs, old.LogFile)
+			}
+		}
+		tm.tasks = tm.tasks[:maxTaskHistory]
+	}
+	taskCopy := *task
 	tm.mu.Unlock()
+
+	for _, lf := range evictedLogs {
+		_ = os.Remove(lf)
+	}
 
 	tm.saveTasks()
 
 	// 投递队列
 	select {
 	case tm.queue <- task:
-		return task, nil
+		return &taskCopy, nil
 	default:
+		tm.mu.Lock()
 		task.Status = "failed"
 		task.ErrorMsg = "task queue is full, please try again later"
+		task.EndedAt = time.Now()
+		failedCopy := *task
+		tm.mu.Unlock()
 		tm.saveTasks()
-		return task, fmt.Errorf("queue is full")
+		return &failedCopy, fmt.Errorf("queue is full")
 	}
+}
+
+func (tm *TaskManager) CancelTask(id string) error {
+	tm.mu.Lock()
+	cancel, ok := tm.cancels[id]
+	var target *Task
+	for _, t := range tm.tasks {
+		if t.ID == id {
+			target = t
+			break
+		}
+	}
+	if target == nil {
+		tm.mu.Unlock()
+		return fmt.Errorf("task %s not found", id)
+	}
+	if ok && cancel != nil {
+		tm.mu.Unlock()
+		cancel()
+		return nil
+	}
+	if target.Status == "queued" {
+		target.Status = "failed"
+		target.ErrorMsg = "task cancelled by user"
+		target.EndedAt = time.Now()
+		tm.mu.Unlock()
+		tm.saveTasks()
+		return nil
+	}
+	tm.mu.Unlock()
+	return fmt.Errorf("task %s is not running or queued", id)
 }
 
 func (tm *TaskManager) workerLoop() {
@@ -255,9 +327,11 @@ func (tm *TaskManager) workerLoop() {
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
+					tm.mu.Lock()
 					task.Status = "failed"
 					task.ErrorMsg = fmt.Sprintf("internal worker panic: %v", r)
 					task.EndedAt = time.Now()
+					tm.mu.Unlock()
 					tm.saveTasks()
 				}
 			}()
@@ -267,36 +341,52 @@ func (tm *TaskManager) workerLoop() {
 }
 
 func (tm *TaskManager) executeTask(task *Task) {
+	tm.mu.Lock()
+	if task.Status == "failed" {
+		// 可能在排队期间已被用户取消
+		tm.mu.Unlock()
+		return
+	}
 	task.Status = "running"
 	task.StartedAt = time.Now()
+	taskID := task.ID
+	taskType := task.Type
+	repoID := task.RepoID
+	targetFile := task.TargetFile
+	logFile := task.LogFile
+	execPrompt := task.rawPrompt
+	if execPrompt == "" {
+		execPrompt = task.Prompt
+	}
+	startedAt := task.StartedAt
+	tm.mu.Unlock()
 	tm.saveTasks()
 
-	repo, err := tm.rm.GetRepoByID(task.RepoID)
+	repo, err := tm.rm.GetRepoByID(repoID)
 	if err != nil {
+		tm.mu.Lock()
 		task.Status = "failed"
 		task.ErrorMsg = err.Error()
 		task.EndedAt = time.Now()
+		tm.mu.Unlock()
 		tm.saveTasks()
 		return
 	}
 
-	logF, err := os.OpenFile(task.LogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	logF, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
+		tm.mu.Lock()
 		task.Status = "failed"
 		task.ErrorMsg = fmt.Sprintf("failed to open log file: %v", err)
 		task.EndedAt = time.Now()
+		tm.mu.Unlock()
 		tm.saveTasks()
 		return
 	}
 	defer logF.Close()
 
-	execPrompt := task.rawPrompt
-	if execPrompt == "" {
-		execPrompt = task.Prompt
-	}
-
 	header := fmt.Sprintf("=== doc-lens AI Task: %s ===\nType: %s\nTarget: %s\nRepo: %s (%s)\nTime: %s\nPrompt: %s\n===============================\n\n",
-		task.ID, task.Type, task.TargetFile, repo.Name, repo.Path, task.StartedAt.Format("2006-01-02 15:04:05"), execPrompt)
+		taskID, taskType, targetFile, repo.Name, repo.Path, startedAt.Format("2006-01-02 15:04:05"), execPrompt)
 	_, _ = logF.WriteString(header)
 
 	// 构造执行命令
@@ -310,10 +400,10 @@ func (tm *TaskManager) executeTask(task *Task) {
 	var execArgs []string
 	var fullPrompt string
 
-	cleanTarget := strings.TrimSpace(task.TargetFile)
+	cleanTarget := strings.TrimSpace(targetFile)
 	cleanTarget = strings.TrimPrefix(cleanTarget, "/")
 
-	switch task.Type {
+	switch taskType {
 	case "append":
 		fullPrompt = fmt.Sprintf("任务：针对当前正在阅读的文档 '%s' 进行补充与深化。用户具体要求：%s。写作准则：严格遵循本仓库 AGENTS.md 规范（包含文风去AI化、利益账本与结构规范等），将补充内容自然融合或追加到该文档中。完成后在控制台输出更新后的文件绝对路径（格式：file://%s/%s）。",
 			cleanTarget, execPrompt, repo.Path, cleanTarget)
@@ -354,7 +444,22 @@ func (tm *TaskManager) executeTask(task *Task) {
 	}
 	execArgs = append(execArgs, "-p", fullPrompt)
 
-	cmd := exec.Command(execBin, execArgs...)
+	timeoutMin := tm.cfg.AI.TimeoutMinutes
+	if timeoutMin <= 0 {
+		timeoutMin = 30
+	}
+	runCtx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMin)*time.Minute)
+	tm.mu.Lock()
+	tm.cancels[taskID] = cancel
+	tm.mu.Unlock()
+	defer func() {
+		cancel()
+		tm.mu.Lock()
+		delete(tm.cancels, taskID)
+		tm.mu.Unlock()
+	}()
+
+	cmd := exec.CommandContext(runCtx, execBin, execArgs...)
 	cmd.Dir = repo.Path
 	// 继承物理用户的环境变量；代理可在 config.yaml 中开关和配置。
 	env := os.Environ()
@@ -373,44 +478,72 @@ func (tm *TaskManager) executeTask(task *Task) {
 		}
 	}
 	cmd.Env = env
-	// 脱离父进程组，独立运行
+	// 脱离父进程组，超时或取消时整组清理避免孤儿进程阻塞
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process != nil {
+			return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+		return nil
+	}
+	cmd.WaitDelay = 5 * time.Second
 
 	cmd.Stdout = logF
 	cmd.Stderr = logF
 
 	runErr := cmd.Run()
-	task.EndedAt = time.Now()
+	endedAt := time.Now()
 
 	if runErr != nil {
-		task.Status = "failed"
+		exitCode := -1
 		if exitError, ok := runErr.(*exec.ExitError); ok {
-			task.ExitCode = exitError.ExitCode()
-		} else {
-			task.ExitCode = -1
+			exitCode = exitError.ExitCode()
 		}
-		task.ErrorMsg = runErr.Error()
-		_, _ = logF.WriteString(fmt.Sprintf("\n[doc-lens] Process exited with error: %v (exit code %d)\n", runErr, task.ExitCode))
+		errMsg := runErr.Error()
+		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+			errMsg = fmt.Sprintf("task timed out after %d minutes", timeoutMin)
+		} else if errors.Is(runCtx.Err(), context.Canceled) {
+			errMsg = "task cancelled"
+		}
+		tm.mu.Lock()
+		task.Status = "failed"
+		task.ExitCode = exitCode
+		task.ErrorMsg = errMsg
+		task.EndedAt = endedAt
+		tm.mu.Unlock()
+		_, _ = logF.WriteString(fmt.Sprintf("\n[doc-lens] Process exited with error: %v (exit code %d)\n", runErr, exitCode))
 		_, _ = logF.WriteString("[doc-lens] 💡 排查提示：请检查 config.yaml 中的 ai.runner_cmd 命令是否在系统 PATH 中，并确认是否已按 docs/AI_RUNNER_SPEC.md 规范配置执行器环境或 API Key。\n")
 	} else {
-		task.Status = "completed"
-		task.ExitCode = 0
 		_, _ = logF.WriteString("\n[doc-lens] Task successfully finished.\n")
-		if tm.rm != nil && task.RepoID != "" {
-			tm.rm.InvalidateCache(task.RepoID)
+		if tm.rm != nil && repoID != "" {
+			tm.rm.InvalidateCache(repoID)
 		}
 
 		// 解析与探测生成或修改的文件路径，赋予 task.OutputFile
-		outputRelPath := tm.detectOutputFile(repo, task, task.StartedAt)
+		taskSnap := &Task{
+			Type:       taskType,
+			TargetFile: targetFile,
+			LogFile:    logFile,
+		}
+		outputRelPath := tm.detectOutputFile(repo, taskSnap, startedAt)
+		var outRoute string
 		if outputRelPath != "" {
 			cleanPrefix := "/" + strings.Trim(repo.RoutePrefix, "/")
-			task.OutputFile = cleanPrefix + "/" + strings.TrimPrefix(outputRelPath, "/")
+			outRoute = cleanPrefix + "/" + strings.TrimPrefix(outputRelPath, "/")
+			_, _ = logF.WriteString(fmt.Sprintf("[doc-lens] Target document detected: %s (Route: %s)\n", outputRelPath, outRoute))
+			tm.generateDefaultVoiceAsync(repo, outputRelPath)
+		}
+		tm.mu.Lock()
+		task.Status = "completed"
+		task.ExitCode = 0
+		task.EndedAt = endedAt
+		if outRoute != "" {
+			task.OutputFile = outRoute
 			if task.TargetFile == "" {
 				task.TargetFile = outputRelPath
 			}
-			_, _ = logF.WriteString(fmt.Sprintf("[doc-lens] Target document detected: %s (Route: %s)\n", outputRelPath, task.OutputFile))
-			tm.generateDefaultVoiceAsync(repo, outputRelPath)
 		}
+		tm.mu.Unlock()
 	}
 
 	tm.saveTasks()
@@ -500,7 +633,7 @@ func (tm *TaskManager) detectOutputFile(repo *RepoConfig, task *Task, startTime 
 				if (task.Type == "new" || task.Type == "draft") && isMetaDoc(baseName) {
 					continue
 				}
-				cleanBase := regexp.MustCompile(`^\d{4}-\d{2}-\d{2}-`).ReplaceAllString(baseName, "")
+				cleanBase := taskDatePrefixRe.ReplaceAllString(baseName, "")
 				var matchedRel string
 				_ = filepath.WalkDir(repo.Path, func(path string, d os.DirEntry, err error) error {
 					if err != nil || matchedRel != "" {
@@ -615,7 +748,12 @@ func (tm *TaskManager) ListTasks(limit int) []*Task {
 		limit = len(tm.tasks)
 	}
 	result := make([]*Task, limit)
-	copy(result, tm.tasks[:limit])
+	for i := 0; i < limit; i++ {
+		if tm.tasks[i] != nil {
+			cp := *tm.tasks[i]
+			result[i] = &cp
+		}
+	}
 	return result
 }
 
@@ -624,8 +762,9 @@ func (tm *TaskManager) GetTask(id string) *Task {
 	defer tm.mu.RUnlock()
 
 	for _, t := range tm.tasks {
-		if t.ID == id {
-			return t
+		if t != nil && t.ID == id {
+			cp := *t
+			return &cp
 		}
 	}
 	return nil
@@ -669,16 +808,7 @@ func (tm *TaskManager) ReadTaskLog(id string, tailBytes int64) (string, error) {
 }
 
 func (tm *TaskManager) RetryTask(id string) (*Task, error) {
-	tm.mu.RLock()
-	var targetTask *Task
-	for _, t := range tm.tasks {
-		if t.ID == id {
-			targetTask = t
-			break
-		}
-	}
-	tm.mu.RUnlock()
-
+	targetTask := tm.GetTask(id)
 	if targetTask == nil {
 		return nil, fmt.Errorf("task %s not found", id)
 	}

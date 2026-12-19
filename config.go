@@ -13,12 +13,23 @@ import (
 )
 
 type Config struct {
-	Port         int          `yaml:"port"`
-	Host         string       `yaml:"host"`
-	Auth         AuthConfig   `yaml:"auth"`
-	Repositories []RepoConfig `yaml:"repositories"`
-	AI           AIConfig     `yaml:"ai"`
-	StateDir     string       `yaml:"state_dir"`
+	Port            int                  `yaml:"port"`
+	Host            string               `yaml:"host"`
+	Auth            AuthConfig           `yaml:"auth"`
+	Repositories    []RepoConfig         `yaml:"repositories"`
+	AI              AIConfig             `yaml:"ai"`
+	StateDir        string               `yaml:"state_dir"`
+	TrustedProxies  []string             `yaml:"trusted_proxies,omitempty"`
+	ShareChannels   []ShareChannelConfig `yaml:"share_channels,omitempty"`
+	AudioCacheMaxMB int                  `yaml:"audio_cache_max_mb,omitempty"`
+}
+
+type ShareChannelConfig struct {
+	Key    string `yaml:"key" json:"key"`
+	Label  string `yaml:"label" json:"label"`
+	Origin string `yaml:"origin" json:"origin"`
+	Tip    string `yaml:"tip" json:"tip"`
+	Title  string `yaml:"title,omitempty" json:"title,omitempty"`
 }
 
 type AuthConfig struct {
@@ -39,10 +50,11 @@ type RepoConfig struct {
 }
 
 type AIConfig struct {
-	Enabled   *bool         `yaml:"enabled"`
-	RunnerCmd string        `yaml:"runner_cmd"`
-	MaxQueue  int           `yaml:"max_queue"`
-	Proxy     AIProxyConfig `yaml:"proxy"`
+	Enabled        *bool         `yaml:"enabled"`
+	RunnerCmd      string        `yaml:"runner_cmd"`
+	MaxQueue       int           `yaml:"max_queue"`
+	TimeoutMinutes int           `yaml:"timeout_minutes,omitempty"`
+	Proxy          AIProxyConfig `yaml:"proxy"`
 }
 
 type AIProxyConfig struct {
@@ -126,6 +138,15 @@ func LoadConfig(configPath string) (*Config, error) {
 		}
 	}
 	applyAIProxyDefaults(&cfg.AI.Proxy)
+	if cfg.AI.MaxQueue <= 0 {
+		cfg.AI.MaxQueue = 10
+	}
+	if cfg.AI.TimeoutMinutes <= 0 {
+		cfg.AI.TimeoutMinutes = 30
+	}
+	if cfg.AudioCacheMaxMB <= 0 {
+		cfg.AudioCacheMaxMB = 200
+	}
 	_ = os.MkdirAll(cfg.StateDir, 0755)
 
 	// Smart repository path fallback and override

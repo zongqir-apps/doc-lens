@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
+	"unicode"
 )
 
 type SearchResultItem struct {
@@ -136,25 +138,25 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 	return results, nil
 }
 
-// searchContent 在白名单文档中逐行扫描正文内容并提取 Snippet
+type contentSearchCandidate struct {
+	repo *RepoConfig
+	node *TreeNode
+}
+
+// searchContent 按最新修改时间优先 + 并发工作池在白名单文档中扫描正文并评分排序
 func (rm *RepoManager) searchContent(repos []*RepoConfig, query string, limit int) ([]SearchResultItem, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 
-	var results []SearchResultItem
 	lowerQ := strings.ToLower(query)
 
+	var candidates []contentSearchCandidate
 	for _, repo := range repos {
-		if ctx.Err() != nil || len(results) >= limit {
-			break
-		}
-
 		cached, err := rm.GetCachedTree(repo.ID, false)
 		if err != nil || cached == nil || cached.Root == nil {
 			continue
 		}
 
-		var docNodes []*TreeNode
 		var collectDocNodes func(node *TreeNode)
 		collectDocNodes = func(node *TreeNode) {
 			if node == nil {
@@ -162,9 +164,9 @@ func (rm *RepoManager) searchContent(repos []*RepoConfig, query string, limit in
 			}
 			if !node.IsDir {
 				ext := strings.ToLower(filepath.Ext(node.Name))
-				// 仅全文检索文本与代码类白名单
-				if allowedDocExtensions[ext] {
-					docNodes = append(docNodes, node)
+				// 仅全文检索文本与代码类白名单，单文件限制最大 3MB
+				if allowedDocExtensions[ext] && node.Size <= 3*1024*1024 {
+					candidates = append(candidates, contentSearchCandidate{repo: repo, node: node})
 				}
 			}
 			for _, child := range node.Children {
@@ -172,26 +174,69 @@ func (rm *RepoManager) searchContent(repos []*RepoConfig, query string, limit in
 			}
 		}
 		collectDocNodes(cached.Root)
+	}
 
-		for _, node := range docNodes {
-			if ctx.Err() != nil || len(results) >= limit {
-				break
+	// 按最近修改时间倒序扫描，避免字典序靠后仓库/新文章被提前截断饿死
+	sort.Slice(candidates, func(i, j int) bool {
+		return candidates[i].node.ModTime > candidates[j].node.ModTime
+	})
+
+	// 采集上限放宽至 limit*4（最高 200），保证跨仓库相关性排序空间
+	maxCollect := limit * 4
+	if maxCollect < 80 {
+		maxCollect = 80
+	}
+	if maxCollect > 200 {
+		maxCollect = 200
+	}
+
+	const numWorkers = 4
+	jobs := make(chan contentSearchCandidate, 64)
+	var (
+		resMu   sync.Mutex
+		results []SearchResultItem
+		wg      sync.WaitGroup
+	)
+
+	worker := func() {
+		defer wg.Done()
+		for cand := range jobs {
+			if ctx.Err() != nil {
+				return
 			}
-
-			// 单文件限制最大 3MB，防止超大日志卡顿
-			if node.Size > 3*1024*1024 {
+			absPath := filepath.Join(cand.repo.Path, filepath.FromSlash(cand.node.Path))
+			item, found := scanFileForQuery(ctx, cand.repo, cand.node, absPath, lowerQ)
+			if !found {
 				continue
 			}
-
-			absPath := filepath.Join(repo.Path, filepath.FromSlash(node.Path))
-			item, found := scanFileForQuery(ctx, repo, node, absPath, lowerQ)
-			if found {
-				results = append(results, item)
+			resMu.Lock()
+			results = append(results, item)
+			done := len(results) >= maxCollect
+			resMu.Unlock()
+			if done {
+				cancel()
+				return
 			}
 		}
 	}
 
-	// 优先按匹配分数，其次最后修改时间排序
+	wg.Add(numWorkers)
+	for i := 0; i < numWorkers; i++ {
+		go worker()
+	}
+
+FeedLoop:
+	for _, cand := range candidates {
+		select {
+		case <-ctx.Done():
+			break FeedLoop
+		case jobs <- cand:
+		}
+	}
+	close(jobs)
+	wg.Wait()
+
+	// 优先按匹配相关度（标题/章节 > 正文），其次按最后修改时间排序
 	sort.Slice(results, func(i, j int) bool {
 		if results[i].Score != results[j].Score {
 			return results[i].Score > results[j].Score
@@ -251,16 +296,20 @@ func scanFileForQuery(ctx context.Context, repo *RepoConfig, node *TreeNode, abs
 			docTitle = strings.TrimSpace(strings.TrimLeft(trimmed, "# "))
 		}
 
-		// 检查关键词匹配（记录第一次命中即可，避免单文档重复）
+		// 检查关键词匹配（记录第一次命中即可，区分标题行与普通正文权重）
 		if matchedLine == "" {
 			if idx := strings.Index(strings.ToLower(line), lowerQ); idx != -1 {
 				matchedLine = line
 				matchedLineNum = lineNum
-				score = 50
+				if isMarkdown && strings.HasPrefix(trimmed, "#") {
+					score = 75
+				} else {
+					score = 50
+				}
 			}
 		}
 
-		// 如果找到了标题和命中行，且读取超过 100 行，可快速退出该文件
+		// 如果找到了标题和命中行，且读取超过 30 行，可快速退出该文件
 		if matchedLine != "" && (docTitle != "" || !isMarkdown || lineNum > 30) {
 			break
 		}
@@ -268,6 +317,13 @@ func scanFileForQuery(ctx context.Context, repo *RepoConfig, node *TreeNode, abs
 
 	if matchedLine == "" {
 		return SearchResultItem{}, false
+	}
+
+	// 文件名或文章主标题命中额外加权
+	if strings.Contains(strings.ToLower(node.Name), lowerQ) || (docTitle != "" && strings.Contains(strings.ToLower(docTitle), lowerQ)) {
+		if score < 90 {
+			score = 90
+		}
 	}
 
 	// 格式化 Snippet 片段（关键词周围高亮区域）
@@ -302,6 +358,27 @@ func scanFileForQuery(ctx context.Context, repo *RepoConfig, node *TreeNode, abs
 	}, true
 }
 
+// indexRunesFold 在 rune 切片中执行 1:1 大小写折叠查找，避免 strings.ToLower 字节长度变化导致越界 Panic
+func indexRunesFold(haystack []rune, needle []rune) int {
+	nLen := len(needle)
+	if nLen == 0 || nLen > len(haystack) {
+		return -1
+	}
+	for i := 0; i <= len(haystack)-nLen; i++ {
+		matched := true
+		for j := 0; j < nLen; j++ {
+			if unicode.ToLower(haystack[i+j]) != needle[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return i
+		}
+	}
+	return -1
+}
+
 // makeSnippet 从命中行截取关键词前后的文字，添加省略号
 func makeSnippet(line string, lowerQ string, maxLen int) string {
 	line = strings.TrimSpace(line)
@@ -309,20 +386,21 @@ func makeSnippet(line string, lowerQ string, maxLen int) string {
 	fields := strings.Fields(line)
 	compactLine := strings.Join(fields, " ")
 
-	lowerLine := strings.ToLower(compactLine)
-	idx := strings.Index(lowerLine, lowerQ)
-	if idx == -1 {
-		if len([]rune(compactLine)) > maxLen {
-			return string([]rune(compactLine)[:maxLen]) + "..."
+	runes := []rune(compactLine)
+	qRunes := []rune(strings.ToLower(lowerQ))
+	matchStartRune := indexRunesFold(runes, qRunes)
+	if matchStartRune == -1 {
+		if len(runes) > maxLen {
+			return string(runes[:maxLen]) + "..."
 		}
 		return compactLine
 	}
 
-	runes := []rune(compactLine)
-	qRunesLen := len([]rune(lowerQ))
-	matchStartRune := len([]rune(compactLine[:idx]))
-
+	qRunesLen := len(qRunes)
 	half := (maxLen - qRunesLen) / 2
+	if half < 0 {
+		half = 0
+	}
 	start := matchStartRune - half
 	prefix := "..."
 	if start <= 0 {

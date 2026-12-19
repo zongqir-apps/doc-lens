@@ -3,7 +3,9 @@ package main
 import (
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -14,9 +16,13 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 )
 
@@ -31,6 +37,147 @@ type App struct {
 	lq      *ListenQueueManager
 	sm      *ShareManager
 	cfgPath string
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeJSONError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+const maxAccessLogBytes = 10 * 1024 * 1024 // 10MB 自动轮转
+
+type rotatingLogWriter struct {
+	mu       sync.Mutex
+	path     string
+	maxBytes int64
+	file     *os.File
+	size     int64
+}
+
+func newRotatingLogWriter(path string, maxBytes int64) (*rotatingLogWriter, error) {
+	w := &rotatingLogWriter{path: path, maxBytes: maxBytes}
+	if err := w.openOrRotateLocked(); err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+func (w *rotatingLogWriter) openOrRotateLocked() error {
+	if info, err := os.Stat(w.path); err == nil && info.Size() >= w.maxBytes {
+		_ = os.Rename(w.path, w.path+".1")
+	}
+	f, err := os.OpenFile(w.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	var sz int64
+	if info, err := f.Stat(); err == nil {
+		sz = info.Size()
+	}
+	w.file = f
+	w.size = sz
+	return nil
+}
+
+func (w *rotatingLogWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.file == nil {
+		return 0, os.ErrClosed
+	}
+	if w.size+int64(len(p)) > w.maxBytes {
+		_ = w.file.Close()
+		_ = os.Rename(w.path, w.path+".1")
+		if err := w.openOrRotateLocked(); err != nil {
+			return 0, err
+		}
+	}
+	n, err := w.file.Write(p)
+	w.size += int64(n)
+	return n, err
+}
+
+func (w *rotatingLogWriter) Close() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.file != nil {
+		err := w.file.Close()
+		w.file = nil
+		return err
+	}
+	return nil
+}
+
+var indexAssetVersionRe = regexp.MustCompile(`(href|src)="(\/(?:css\/style\.css|js\/app\.js|js\/i18n\.js|favicon\.svg|favicon\.ico|manifest\.webmanifest))(?:\?v=[^"]*)?"`)
+
+func computeAppBuildVersion(webFS fs.FS) string {
+	h := sha256.New()
+	files := []string{
+		"index.html",
+		"css/style.css",
+		"js/app.js",
+		"js/i18n.js",
+		"sw.js",
+		"manifest.webmanifest",
+	}
+	for _, name := range files {
+		if data, err := fs.ReadFile(webFS, name); err == nil {
+			_, _ = h.Write([]byte(name))
+			_, _ = h.Write([]byte{0})
+			_, _ = h.Write(data)
+		}
+	}
+	// 混入当前可执行文件体积与编译修改时间：无论仅改 Go 后端还是前端重编译，都能被客户端秒级感知，且纯重启不误报
+	if exePath, err := os.Executable(); err == nil {
+		if info, err := os.Stat(exePath); err == nil {
+			_, _ = fmt.Fprintf(h, "|bin:%d:%d", info.Size(), info.ModTime().Unix())
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)[:6])
+}
+
+func buildVersionedIndexHTML(webFS fs.FS) ([]byte, string, error) {
+	raw, err := fs.ReadFile(webFS, "index.html")
+	if err != nil {
+		return nil, "", err
+	}
+	appVersion := computeAppBuildVersion(webFS)
+	hashes := make(map[string]string)
+	for _, asset := range []string{"/css/style.css", "/js/app.js", "/js/i18n.js", "/favicon.svg", "/favicon.ico", "/manifest.webmanifest"} {
+		data, err := fs.ReadFile(webFS, strings.TrimPrefix(asset, "/"))
+		if err != nil {
+			continue
+		}
+		sum := sha256.Sum256(data)
+		hashes[asset] = hex.EncodeToString(sum[:4])
+	}
+	out := indexAssetVersionRe.ReplaceAllFunc(raw, func(match []byte) []byte {
+		sub := indexAssetVersionRe.FindSubmatch(match)
+		if len(sub) != 3 {
+			return match
+		}
+		attr := string(sub[1])
+		assetPath := string(sub[2])
+		if h, ok := hashes[assetPath]; ok {
+			return []byte(fmt.Sprintf(`%s="%s?v=%s"`, attr, assetPath, h))
+		}
+		return match
+	})
+	out = []byte(strings.ReplaceAll(string(out), "__DOCLENS_VERSION__", appVersion))
+	return out, appVersion, nil
+}
+
+func buildVersionedServiceWorker(webFS fs.FS, appVersion string) ([]byte, error) {
+	raw, err := fs.ReadFile(webFS, "sw.js")
+	if err != nil {
+		return nil, err
+	}
+	return []byte(strings.ReplaceAll(string(raw), "__DOCLENS_VERSION__", appVersion)), nil
 }
 
 func resolveConfigPath(flagPath string) string {
@@ -63,17 +210,19 @@ func main() {
 	if err != nil {
 		log.Fatalf("Fatal: failed to load config: %v", err)
 	}
+	SetTrustedProxies(cfg.TrustedProxies)
 
 	rm := NewRepoManager(cfg.Repositories)
-	tts := NewTTSManager(cfg.StateDir)
+	tts := NewTTSManagerWithLimit(cfg.StateDir, cfg.AudioCacheMaxMB)
 	lq := NewListenQueueManager(cfg.StateDir, rm, tts)
 	tm := NewTaskManager(cfg, rm, tts)
 	sm := NewShareManager(cfg.StateDir)
 
 	_ = os.MkdirAll(cfg.StateDir, 0755)
-	logFile, err := os.OpenFile(filepath.Join(cfg.StateDir, "access.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	logWriter, err := newRotatingLogWriter(filepath.Join(cfg.StateDir, "access.log"), maxAccessLogBytes)
 	if err == nil {
-		log.SetOutput(io.MultiWriter(os.Stderr, logFile))
+		log.SetOutput(io.MultiWriter(os.Stderr, logWriter))
+		defer logWriter.Close()
 	}
 
 	app := &App{
@@ -100,8 +249,32 @@ func main() {
 		log.Printf("[doc-lens] Initial password is '%s' (please change in config.yaml)", cfg.Auth.InitialPass)
 	}
 
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("Server stopped: %v", err)
+	sigCtx, stopSig := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stopSig()
+
+	errCh := make(chan error, 1)
+	go func() {
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case err := <-errCh:
+		if err != nil {
+			sm.Close()
+			log.Fatalf("Server stopped: %v", err)
+		}
+	case <-sigCtx.Done():
+		log.Printf("[doc-lens] Shutdown signal received, draining connections...")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			log.Printf("[doc-lens] Graceful shutdown warning: %v", err)
+		}
+		sm.Close()
+		log.Printf("[doc-lens] Server exited cleanly.")
 	}
 }
 
@@ -152,70 +325,89 @@ func (a *App) routes() http.Handler {
 	if err != nil {
 		log.Fatalf("Failed to extract embedded web assets: %v", err)
 	}
+	indexHTMLBytes, appVersion, err := buildVersionedIndexHTML(webFS)
+	if err != nil {
+		log.Fatalf("Failed to load embedded index.html: %v", err)
+	}
+	swBytes, _ := buildVersionedServiceWorker(webFS, appVersion)
 	_ = mime.AddExtensionType(".svg", "image/svg+xml")
 	_ = mime.AddExtensionType(".ico", "image/x-icon")
 	_ = mime.AddExtensionType(".woff2", "font/woff2")
 	_ = mime.AddExtensionType(".woff", "font/woff")
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json; charset=utf-8")
 	fileServer := http.FileServer(http.FS(webFS))
+
+	// 5.1 PWA 服务端版本指纹探针（供前端切回前台时秒级感知服务端更新）
+	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		w.Header().Set("CDN-Cache-Control", "no-store")
+		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
+		writeJSON(w, http.StatusOK, map[string]string{
+			"version": appVersion,
+		})
+	})
+
+	// 5.2 Service Worker 根路径分发（动态注入版本指纹 + 强制禁止浏览器与 CDN 缓存）
+	mux.HandleFunc("/sw.js", func(w http.ResponseWriter, r *http.Request) {
+		if len(swBytes) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Header().Set("Service-Worker-Allowed", "/")
+		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		w.Header().Set("Pragma", "no-cache")
+		w.Header().Set("Expires", "0")
+		w.Header().Set("CDN-Cache-Control", "no-store")
+		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
+		_, _ = w.Write(swBytes)
+	})
+
+	setStaticCacheHeaders := func(w http.ResponseWriter, r *http.Request, path string) {
+		if strings.HasSuffix(path, ".woff2") || strings.HasSuffix(path, ".woff") || strings.Contains(path, "mermaid.min.js") || strings.Contains(path, "markdown-it.min.js") || strings.Contains(path, "prism.min.") || strings.Contains(path, "markmap.min.js") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else if strings.HasSuffix(path, "/app.js") || strings.HasSuffix(path, "/style.css") || strings.HasSuffix(path, "/i18n.js") || strings.HasSuffix(path, ".webmanifest") {
+			w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+			w.Header().Set("Pragma", "no-cache")
+			w.Header().Set("Expires", "0")
+			w.Header().Set("CDN-Cache-Control", "no-store")
+			w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
+		} else if strings.HasPrefix(path, "/icons/") || r.URL.RawQuery != "" {
+			w.Header().Set("Cache-Control", "public, max-age=604800")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=3600, must-revalidate")
+		}
+	}
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 
-		// 如果是明确的静态资源（包含扩展名如 .js, .css, .svg, .png, .ico, .woff2）
-		if strings.HasPrefix(path, "/js/") || strings.HasPrefix(path, "/css/") || strings.HasPrefix(path, "/fonts/") || strings.HasPrefix(path, "/assets/") || strings.HasSuffix(path, ".ico") || strings.HasSuffix(path, ".svg") || strings.HasSuffix(path, ".png") || strings.HasSuffix(path, ".woff2") || strings.HasSuffix(path, ".woff") {
-			if strings.HasSuffix(path, ".woff2") || strings.HasSuffix(path, ".woff") || strings.Contains(path, "mermaid.min.js") || strings.Contains(path, "markdown-it.min.js") || strings.Contains(path, "prism.min.") {
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			} else if strings.HasSuffix(path, "/app.js") || strings.HasSuffix(path, "/style.css") {
-				w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-				w.Header().Set("Pragma", "no-cache")
-				w.Header().Set("Expires", "0")
-				w.Header().Set("CDN-Cache-Control", "no-store")
-				w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
-			} else if r.URL.RawQuery != "" {
-				w.Header().Set("Cache-Control", "public, max-age=604800")
-			} else {
-				w.Header().Set("Cache-Control", "public, max-age=3600, must-revalidate")
-			}
+		// 如果是明确的静态资源（包含扩展名如 .js, .css, .svg, .png, .ico, .woff2, .webmanifest）
+		if strings.HasPrefix(path, "/js/") || strings.HasPrefix(path, "/css/") || strings.HasPrefix(path, "/fonts/") || strings.HasPrefix(path, "/icons/") || strings.HasPrefix(path, "/assets/") || strings.HasSuffix(path, ".ico") || strings.HasSuffix(path, ".svg") || strings.HasSuffix(path, ".png") || strings.HasSuffix(path, ".woff2") || strings.HasSuffix(path, ".woff") || strings.HasSuffix(path, ".webmanifest") {
+			setStaticCacheHeaders(w, r, path)
 			fileServer.ServeHTTP(w, r)
 			return
 		}
 
 		// 检查静态文件是否存在
-		f, err := webFS.Open(strings.TrimPrefix(path, "/"))
-		if err == nil {
-			f.Close()
-			if strings.Contains(path, "mermaid.min.js") || strings.Contains(path, "markdown-it.min.js") || strings.Contains(path, "prism.min.") {
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			} else if strings.HasSuffix(path, "/app.js") || strings.HasSuffix(path, "/style.css") {
-				w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-				w.Header().Set("Pragma", "no-cache")
-				w.Header().Set("Expires", "0")
-				w.Header().Set("CDN-Cache-Control", "no-store")
-				w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
-			} else if r.URL.RawQuery != "" {
-				w.Header().Set("Cache-Control", "public, max-age=604800")
-			} else {
-				w.Header().Set("Cache-Control", "public, max-age=3600, must-revalidate")
+		cleanPath := strings.TrimPrefix(path, "/")
+		if cleanPath != "" && cleanPath != "index.html" {
+			if f, err := webFS.Open(cleanPath); err == nil {
+				f.Close()
+				setStaticCacheHeaders(w, r, path)
+				fileServer.ServeHTTP(w, r)
+				return
 			}
-			fileServer.ServeHTTP(w, r)
-			return
 		}
 
-		// 其余所有路由（例如 /files/os/career/xxx.md 或 /）全部返回 index.html（SPA 路由处理）
-		indexFile, err := webFS.Open("index.html")
-		if err != nil {
-			http.Error(w, "index.html missing", http.StatusInternalServerError)
-			return
-		}
-		defer indexFile.Close()
-
+		// 其余所有路由（例如 /files/os/career/xxx.md 或 /）全部返回带自动版本哈希的 index.html
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 		w.Header().Set("Pragma", "no-cache")
 		w.Header().Set("Expires", "0")
 		w.Header().Set("CDN-Cache-Control", "no-store")
 		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
-		_, _ = io.Copy(w, indexFile)
+		_, _ = w.Write(indexHTMLBytes)
 	})
 
 	return a.loggerMiddleware(a.gzipMiddleware(a.corsAndSecurityMiddleware(a.apiRateLimitMiddleware(mux))))
@@ -248,10 +440,17 @@ func (a *App) loggerMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+var gzipWriterPool = sync.Pool{
+	New: func() any {
+		return gzip.NewWriter(io.Discard)
+	},
+}
+
 type gzipResponseWriter struct {
 	http.ResponseWriter
 	gz          *gzip.Writer
 	wroteHeader bool
+	compressed  bool
 	statusCode  int
 }
 
@@ -260,59 +459,88 @@ func (w *gzipResponseWriter) WriteHeader(code int) {
 		return
 	}
 	w.statusCode = code
-	w.wroteHeader = true
-	// 304 Not Modified 与 204 No Content 禁止包含 Content-Encoding 及 body
+	// 延迟真正写出响应头到首次 Write 或 Close，避免空响应体（如 405/204/304）误带 Content-Encoding: gzip
 	if code == http.StatusNotModified || code == http.StatusNoContent {
+		w.wroteHeader = true
 		w.Header().Del("Content-Encoding")
 		w.ResponseWriter.WriteHeader(code)
-		return
 	}
-	// 关键修复：开启 gzip 后原有的 Content-Length 不再准确，必须立即删除！
-	// 否则 HTTP/2 客户端（浏览器/反向代理）发现实际接收字节与 Content-Length 不符时，会报 net::ERR_HTTP2_PROTOCOL_ERROR
-	w.Header().Del("Content-Length")
-	w.Header().Set("Content-Encoding", "gzip")
-	w.ResponseWriter.WriteHeader(code)
 }
 
 func (w *gzipResponseWriter) Write(b []byte) (int, error) {
-	if !w.wroteHeader {
-		w.WriteHeader(http.StatusOK)
-	}
 	if w.statusCode == http.StatusNotModified || w.statusCode == http.StatusNoContent {
 		return 0, nil
 	}
-	if w.gz == nil {
-		w.gz = gzip.NewWriter(w.ResponseWriter)
+	if !w.wroteHeader {
+		w.wroteHeader = true
+		if w.statusCode == 0 {
+			w.statusCode = http.StatusOK
+		}
+		if len(b) > 0 && w.Header().Get("Content-Encoding") == "" {
+			w.Header().Del("Content-Length")
+			w.Header().Set("Content-Encoding", "gzip")
+			w.compressed = true
+			gz := gzipWriterPool.Get().(*gzip.Writer)
+			gz.Reset(w.ResponseWriter)
+			w.gz = gz
+		}
+		w.ResponseWriter.WriteHeader(w.statusCode)
 	}
-	return w.gz.Write(b)
+	if w.compressed && w.gz != nil {
+		return w.gz.Write(b)
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *gzipResponseWriter) Flush() {
+	if w.gz != nil {
+		_ = w.gz.Flush()
+	}
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *gzipResponseWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }
 
 func (w *gzipResponseWriter) Close() error {
+	if !w.wroteHeader && w.statusCode != 0 {
+		w.wroteHeader = true
+		w.Header().Del("Content-Encoding")
+		w.ResponseWriter.WriteHeader(w.statusCode)
+	}
 	if w.gz != nil {
-		return w.gz.Close()
+		err := w.gz.Close()
+		w.gz.Reset(io.Discard)
+		gzipWriterPool.Put(w.gz)
+		w.gz = nil
+		return err
 	}
 	return nil
 }
 
 func (a *App) gzipMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// HEAD 请求无响应体，或不支持 gzip 的请求直接放行
-		if r.Method == http.MethodHead || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		// 音频流、/raw/ 直读与大媒体文件跳过 gzip，避免 Range 协商冲突与无谓压缩开销
+		if strings.HasPrefix(r.URL.Path, "/api/audio") || strings.HasPrefix(r.URL.Path, "/api/share/raw") || strings.HasPrefix(r.URL.Path, "/raw/") || r.URL.Path == "/api/share/audio.mp3" {
 			next.ServeHTTP(w, r)
 			return
 		}
-		// 音频流与大媒体文件跳过 gzip 避免无谓开销及 Range 协商冲突
-		if strings.HasPrefix(r.URL.Path, "/api/audio") || strings.HasPrefix(r.URL.Path, "/api/share/raw") || r.URL.Path == "/api/share/audio.mp3" {
-			next.ServeHTTP(w, r)
-			return
-		}
-		// 常见二进制/字体/图像资源本身已具备高压缩率，跳过 gzip 避免无谓开销
 		ext := strings.ToLower(filepath.Ext(r.URL.Path))
 		if ext == ".woff2" || ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" || ext == ".ico" || ext == ".webp" || ext == ".mp3" || ext == ".wav" {
 			next.ServeHTTP(w, r)
 			return
 		}
-		gzw := &gzipResponseWriter{ResponseWriter: w, statusCode: http.StatusOK}
+
+		// 凡支持内容协商的端点必须始终附带 Vary: Accept-Encoding，防止 CDN 混淆压缩与明文缓存
+		w.Header().Add("Vary", "Accept-Encoding")
+		if r.Method == http.MethodHead || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		gzw := &gzipResponseWriter{ResponseWriter: w}
 		defer gzw.Close()
 		next.ServeHTTP(gzw, r)
 	})
@@ -406,12 +634,15 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	SetAuthCookie(w, r, token, a.cfg.Auth.SessionDays)
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	resp := map[string]any{
 		"success": true,
 		"token":   token,
 		"expires": a.cfg.Auth.SessionDays,
-	})
+	}
+	if len(a.cfg.ShareChannels) > 0 {
+		resp["share_channels"] = a.cfg.ShareChannels
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -426,11 +657,14 @@ func (a *App) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	if a.cfg.AI.Enabled != nil {
 		aiEnabled = *a.cfg.AI.Enabled
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	resp := map[string]any{
 		"authenticated": authed,
 		"ai_enabled":    aiEnabled,
-	})
+	}
+	if authed && len(a.cfg.ShareChannels) > 0 {
+		resp["share_channels"] = a.cfg.ShareChannels
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (a *App) handleRepos(w http.ResponseWriter, r *http.Request) {
@@ -448,7 +682,7 @@ func (a *App) handleTree(w http.ResponseWriter, r *http.Request) {
 
 	cached, err := a.rm.GetCachedTree(repoID, refresh)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "repository not found")
 		return
 	}
 
@@ -483,7 +717,7 @@ func (a *App) handleRecent(w http.ResponseWriter, r *http.Request) {
 
 	recentFiles, err := a.rm.GetRecentFiles(repoID, limit)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "failed to load recent files")
 		return
 	}
 
@@ -503,7 +737,7 @@ func (a *App) handleContent(w http.ResponseWriter, r *http.Request) {
 	if repoID != "" {
 		repo, err = a.rm.GetRepoByID(repoID)
 		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "repository not found")
 			return
 		}
 		relPath = queryPath
@@ -511,14 +745,14 @@ func (a *App) handleContent(w http.ResponseWriter, r *http.Request) {
 		// 根据 URL 路径智能匹配仓库
 		repo, relPath, err = a.rm.FindRepoByRoute(queryPath)
 		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "repository not found")
 			return
 		}
 	}
 
 	cachedDoc, err := a.rm.GetCachedFile(repo, relPath)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "document not found")
 		return
 	}
 
@@ -558,7 +792,7 @@ func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
 
 	results, err := a.rm.Search(repoID, q, mode, limit)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "search failed")
 		return
 	}
 
@@ -679,16 +913,15 @@ func (a *App) handleTasks(w http.ResponseWriter, r *http.Request) {
 
 		task, err := a.tm.SubmitTask(req.Type, req.RepoID, req.TargetFile, req.Prompt)
 		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(task)
+		writeJSON(w, http.StatusOK, task)
 		return
 	}
 
-	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 }
 
 func (a *App) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
@@ -708,7 +941,7 @@ func (a *App) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		logContent, err := a.tm.ReadTaskLog(taskID, tailBytes)
 		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusNotFound)
+			writeJSONError(w, http.StatusNotFound, "task log not found")
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -718,27 +951,38 @@ func (a *App) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 
 	if len(parts) > 1 && parts[1] == "retry" {
 		if r.Method != http.MethodPost {
-			http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 			return
 		}
 		newTask, err := a.tm.RetryTask(taskID)
 		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(newTask)
+		writeJSON(w, http.StatusOK, newTask)
+		return
+	}
+
+	if len(parts) > 1 && parts[1] == "cancel" {
+		if r.Method != http.MethodPost {
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		if err := a.tm.CancelTask(taskID); err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"success": true})
 		return
 	}
 
 	task := a.tm.GetTask(taskID)
 	if task == nil {
-		http.Error(w, `{"error":"task not found"}`, http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "task not found")
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(task)
+	writeJSON(w, http.StatusOK, task)
 }
 
 func (a *App) handleAudioVoices(w http.ResponseWriter, r *http.Request) {
@@ -766,26 +1010,27 @@ type AudioGenReq struct {
 
 func (a *App) handleAudioGenerate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
 	var req AudioGenReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, `{"error":"invalid json body"}`, http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "invalid json body")
 		return
 	}
 
 	repo, err := a.rm.GetRepoByID(req.RepoID)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"repo not found: %s"}`, err.Error()), http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "repo not found")
 		return
 	}
 
 	cleanPath := cleanDocRelPath(repo, req.Path)
 	cachedDoc, err := a.rm.GetCachedFile(repo, cleanPath)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"file not found: %s"}`, err.Error()), http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "file not found")
 		return
 	}
 
@@ -794,15 +1039,18 @@ func (a *App) handleAudioGenerate(w http.ResponseWriter, r *http.Request) {
 
 	cacheFile, err := a.tts.Synthesize(ctx, req.RepoID, cleanPath, req.Voice, cachedDoc.ModTime, cachedDoc.Resp.Content)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "audio synthesis failed")
 		return
 	}
 
 	fi, _ := os.Stat(cacheFile)
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	var size int64
+	if fi != nil {
+		size = fi.Size()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ready",
-		"size":   fi.Size(),
+		"size":   size,
 		"voice":  req.Voice,
 		"url":    fmt.Sprintf("/api/audio.mp3?repo=%s&path=%s&voice=%s", req.RepoID, cleanPath, req.Voice),
 	})
@@ -820,14 +1068,14 @@ func (a *App) handleAudio(w http.ResponseWriter, r *http.Request) {
 
 	repo, err := a.rm.GetRepoByID(repoID)
 	if err != nil {
-		http.Error(w, `{"error":"repo not found"}`, http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "repo not found")
 		return
 	}
 
 	cleanPath := cleanDocRelPath(repo, relPath)
 	cachedDoc, err := a.rm.GetCachedFile(repo, cleanPath)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"file not found: %s"}`, err.Error()), http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "file not found")
 		return
 	}
 
@@ -836,12 +1084,11 @@ func (a *App) handleAudio(w http.ResponseWriter, r *http.Request) {
 	cached := err == nil && fi.Size() > 1024
 
 	if checkOnly {
-		w.Header().Set("Content-Type", "application/json")
 		var sz int64
 		if cached {
 			sz = fi.Size()
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		writeJSON(w, http.StatusOK, map[string]any{
 			"cached": cached,
 			"size":   sz,
 			"voice":  voice,
@@ -855,7 +1102,7 @@ func (a *App) handleAudio(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		cacheFile, err = a.tts.Synthesize(ctx, repoID, cleanPath, voice, cachedDoc.ModTime, cachedDoc.Resp.Content)
 		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+			writeJSONError(w, http.StatusInternalServerError, "audio synthesis failed")
 			return
 		}
 	}
@@ -882,6 +1129,7 @@ func (a *App) handleShares(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Method == http.MethodPost {
+		r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
 		var req struct {
 			RepoID     string `json:"repo_id"`
 			RelPath    string `json:"rel_path"`
@@ -891,17 +1139,17 @@ func (a *App) handleShares(w http.ResponseWriter, r *http.Request) {
 			Type       string `json:"type"` // "doc" (默认) 或 "folder" (专栏目录)
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "invalid json")
 			return
 		}
 		if req.RepoID == "" || req.RelPath == "" {
-			http.Error(w, `{"error":"repo_id and rel_path are required"}`, http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "repo_id and rel_path are required")
 			return
 		}
 
 		repo, err := a.rm.GetRepoByID(req.RepoID)
 		if err != nil {
-			http.Error(w, `{"error":"repo not found"}`, http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "repo not found")
 			return
 		}
 		cleanRel := cleanDocRelPath(repo, req.RelPath)
@@ -913,17 +1161,17 @@ func (a *App) handleShares(w http.ResponseWriter, r *http.Request) {
 		if targetType == "folder" {
 			absPath, err := a.rm.SafeResolve(repo, cleanRel)
 			if err != nil {
-				http.Error(w, fmt.Sprintf(`{"error":"directory not found: %s"}`, err.Error()), http.StatusNotFound)
+				writeJSONError(w, http.StatusNotFound, "directory not found")
 				return
 			}
 			info, err := os.Stat(absPath)
 			if err != nil || !info.IsDir() {
-				http.Error(w, `{"error":"target is not a directory"}`, http.StatusBadRequest)
+				writeJSONError(w, http.StatusBadRequest, "target is not a directory")
 				return
 			}
 		} else {
 			if _, err := a.rm.GetCachedFile(repo, cleanRel); err != nil {
-				http.Error(w, fmt.Sprintf(`{"error":"target doc not found: %s"}`, err.Error()), http.StatusNotFound)
+				writeJSONError(w, http.StatusNotFound, "target doc not found")
 				return
 			}
 		}
@@ -935,12 +1183,11 @@ func (a *App) handleShares(w http.ResponseWriter, r *http.Request) {
 
 		item, err := a.sm.CreateShare(req.RepoID, cleanRel, docTitle, req.ExpireDays, req.Passcode, targetType)
 		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+			writeJSONError(w, http.StatusInternalServerError, "failed to create share")
 			return
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		writeJSON(w, http.StatusOK, map[string]any{
 			"share":    item,
 			"url":      "/s/" + item.ID,
 			"share_id": item.ID,
@@ -949,6 +1196,7 @@ func (a *App) handleShares(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Method == http.MethodPut {
+		r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
 		var req struct {
 			ShareID    string  `json:"share_id"`
 			ExpireDays *int    `json:"expire_days"`
@@ -956,20 +1204,19 @@ func (a *App) handleShares(w http.ResponseWriter, r *http.Request) {
 			Disabled   *bool   `json:"disabled"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "invalid json")
 			return
 		}
 		if req.ShareID == "" {
-			http.Error(w, `{"error":"share_id is required"}`, http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "share_id is required")
 			return
 		}
 		item, err := a.sm.UpdateShare(req.ShareID, req.ExpireDays, req.Passcode, req.Disabled)
 		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "failed to update share")
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		writeJSON(w, http.StatusOK, map[string]any{
 			"share":    item,
 			"url":      "/s/" + item.ID,
 			"share_id": item.ID,
@@ -977,32 +1224,31 @@ func (a *App) handleShares(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 }
 
 func (a *App) handleShareItem(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodDelete {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	id := strings.TrimPrefix(r.URL.Path, "/api/shares/")
 	id = strings.TrimSpace(id)
 	if id == "" {
-		http.Error(w, `{"error":"missing share id"}`, http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "missing share id")
 		return
 	}
 
 	if err := a.sm.DeleteShare(id); err != nil {
 		if errors.Is(err, ErrShareNotFound) {
-			http.Error(w, `{"error":"share not found"}`, http.StatusNotFound)
+			writeJSONError(w, http.StatusNotFound, "share not found")
 			return
 		}
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "failed to delete share")
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
+	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }
 
 type SharedFolderNode struct {
@@ -1075,34 +1321,101 @@ func findFirstFileSubpath(node *SharedFolderNode) string {
 	return ""
 }
 
+// 分享附件后缀白名单：绝不放行 .md/.markdown/.txt/.json 等文档源码，彻底杜绝单篇分享读取同目录/全库隐私文档
+var allowedShareMediaExtensions = map[string]bool{
+	".png":  true,
+	".jpg":  true,
+	".jpeg": true,
+	".gif":  true,
+	".webp": true,
+	".ico":  true,
+	".svg":  true,
+}
+
+var allowedShareWebExtensions = map[string]bool{
+	".html": true,
+	".htm":  true,
+	".css":  true,
+	".js":   true,
+}
+
+func isAllowedShareRawExt(item *ShareItem, ext string) bool {
+	if allowedShareMediaExtensions[ext] {
+		return true
+	}
+	if allowedShareWebExtensions[ext] {
+		if item.Type == "folder" {
+			return true
+		}
+		docExt := strings.ToLower(filepath.Ext(item.RelPath))
+		return docExt == ".html" || docExt == ".htm"
+	}
+	return false
+}
+
+// verifySharePasscode 统一校验分享提取码并实施单分享+IP 防爆破锁定与常量时间比对
+func (a *App) verifySharePasscode(w http.ResponseWriter, r *http.Request, item *ShareItem, passcode string, detailedJSON bool) bool {
+	if item.Passcode == "" {
+		return true
+	}
+	limitKey := GetClientIP(r) + ":" + item.ID
+	if !sharePassLimiter.Allow(limitKey) {
+		w.Header().Set("Retry-After", "900")
+		writeJSONError(w, http.StatusTooManyRequests, "too many passcode attempts, locked for 15 minutes")
+		return false
+	}
+	if !ValidateSharePasscode(item.Passcode, passcode) {
+		// 仅在访客实际提交了错误密码时计入失败次数（首次空白请求触发密码弹窗不计数）
+		if strings.TrimSpace(passcode) != "" {
+			sharePassLimiter.RecordFail(limitKey)
+		}
+		if detailedJSON {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{
+				"error":      "need_passcode",
+				"title":      item.DocTitle,
+				"created_at": item.CreatedAt,
+				"has_pass":   true,
+			})
+		} else {
+			writeJSONError(w, http.StatusUnauthorized, "invalid passcode")
+		}
+		return false
+	}
+	sharePassLimiter.Reset(limitKey)
+	return true
+}
+
+func setShareCacheControl(w http.ResponseWriter, item *ShareItem, publicHeader string) {
+	if item.Passcode != "" {
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Add("Vary", "X-DocLens-Passcode")
+		return
+	}
+	w.Header().Set("Cache-Control", publicHeader)
+}
+
 func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 	shareID := r.URL.Query().Get("id")
 	if shareID == "" {
-		http.Error(w, `{"error":"missing share id"}`, http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "missing share id")
 		return
 	}
 
 	item, err := a.sm.GetShare(shareID)
 	if err != nil {
 		if errors.Is(err, ErrShareDisabled) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusForbidden)
 			title := ""
 			if item != nil {
 				title = item.DocTitle
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"error": "disabled", "title": title})
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "disabled", "title": title})
 			return
 		}
 		if errors.Is(err, ErrShareExpired) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusGone)
-			_ = json.NewEncoder(w).Encode(map[string]any{"error": "expired"})
+			writeJSON(w, http.StatusGone, map[string]any{"error": "expired"})
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": "not_found"})
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not_found"})
 		return
 	}
 
@@ -1111,15 +1424,7 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 		passcode = r.Header.Get("X-DocLens-Passcode")
 	}
 
-	if item.Passcode != "" && passcode != item.Passcode {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusUnauthorized)
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"error":      "need_passcode",
-			"title":      item.DocTitle,
-			"created_at": item.CreatedAt,
-			"has_pass":   true,
-		})
+	if !a.verifySharePasscode(w, r, item, passcode, true) {
 		return
 	}
 
@@ -1128,7 +1433,7 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 
 	repo, err := a.rm.GetRepoByID(item.RepoID)
 	if err != nil {
-		http.Error(w, `{"error":"repo not found"}`, http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "repo not found")
 		return
 	}
 
@@ -1136,12 +1441,12 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 	if item.Type == "folder" {
 		fullTree, err := a.rm.GetTree(item.RepoID, false)
 		if err != nil {
-			http.Error(w, `{"error":"failed to load tree"}`, http.StatusInternalServerError)
+			writeJSONError(w, http.StatusInternalServerError, "failed to load tree")
 			return
 		}
 		rawFolderNode := findTreeNodeByRel(fullTree, item.RelPath)
 		if rawFolderNode == nil {
-			http.Error(w, `{"error":"shared folder not found"}`, http.StatusNotFound)
+			writeJSONError(w, http.StatusNotFound, "shared folder not found")
 			return
 		}
 
@@ -1160,7 +1465,7 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 
 		// 安全防穿透：禁止以 .. 开头
 		if strings.HasPrefix(requestedSubpath, "..") {
-			http.Error(w, `{"error":"forbidden path traversal"}`, http.StatusForbidden)
+			writeJSONError(w, http.StatusForbidden, "forbidden path traversal")
 			return
 		}
 
@@ -1185,12 +1490,12 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 			targetRel := filepath.ToSlash(filepath.Clean(filepath.Join(item.RelPath, activeSubpath)))
 			folderNorm := filepath.ToSlash(filepath.Clean(item.RelPath))
 			if targetRel != folderNorm && !strings.HasPrefix(targetRel, folderNorm+"/") {
-				http.Error(w, `{"error":"forbidden path"}`, http.StatusForbidden)
+				writeJSONError(w, http.StatusForbidden, "forbidden path")
 				return
 			}
 			doc, err := a.rm.GetCachedFile(repo, targetRel)
 			if err != nil {
-				http.Error(w, fmt.Sprintf(`{"error":"file not found: %s"}`, err.Error()), http.StatusNotFound)
+				writeJSONError(w, http.StatusNotFound, "file not found")
 				return
 			}
 			cachedDoc = doc
@@ -1228,15 +1533,14 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 			resp["mod_time"] = item.CreatedAt.Unix()
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "public, max-age=60, stale-while-revalidate=300")
-		_ = json.NewEncoder(w).Encode(resp)
+		setShareCacheControl(w, item, "public, max-age=60, stale-while-revalidate=300")
+		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 
 	cachedDoc, err := a.rm.GetCachedFile(repo, item.RelPath)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"file not found: %s"}`, err.Error()), http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "file not found")
 		return
 	}
 
@@ -1258,44 +1562,45 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 		"has_passcode": item.Passcode != "",
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "public, max-age=60, stale-while-revalidate=300")
-	_ = json.NewEncoder(w).Encode(resp)
+	setShareCacheControl(w, item, "public, max-age=60, stale-while-revalidate=300")
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (a *App) handleShareAudio(w http.ResponseWriter, r *http.Request) {
 	item, err := a.sm.GetShare(r.URL.Query().Get("id"))
 	if err != nil {
-		http.Error(w, "share not found or expired", http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "share not found or expired")
 		return
 	}
 	passcode := r.URL.Query().Get("passcode")
-	if item.Passcode != "" && passcode != item.Passcode {
-		http.Error(w, "invalid passcode", http.StatusUnauthorized)
+	if passcode == "" {
+		passcode = r.Header.Get("X-DocLens-Passcode")
+	}
+	if !a.verifySharePasscode(w, r, item, passcode, false) {
 		return
 	}
 	repo, err := a.rm.GetRepoByID(item.RepoID)
 	if err != nil {
-		http.Error(w, "repo not found", http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "repo not found")
 		return
 	}
 	relPath := item.RelPath
 	if item.Type == "folder" {
 		subpath := strings.Trim(r.URL.Query().Get("subpath"), "/")
 		if subpath == "" {
-			http.Error(w, "missing chapter", http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "missing chapter")
 			return
 		}
 		relPath = filepath.ToSlash(filepath.Clean(filepath.Join(item.RelPath, subpath)))
 		folder := filepath.ToSlash(filepath.Clean(item.RelPath))
 		if !strings.HasPrefix(relPath, folder+"/") {
-			http.Error(w, "chapter outside shared folder", http.StatusForbidden)
+			writeJSONError(w, http.StatusForbidden, "chapter outside shared folder")
 			return
 		}
 	}
 	doc, err := a.rm.GetCachedFile(repo, relPath)
 	if err != nil || doc.Resp.Type != "markdown" {
-		http.Error(w, "shared article not found", http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "shared article not found")
 		return
 	}
 	voice := r.URL.Query().Get("voice")
@@ -1310,19 +1615,40 @@ func (a *App) handleShareAudio(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !validVoice {
-		http.Error(w, "invalid voice", http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "invalid voice")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
-	defer cancel()
-	cacheFile, err := a.tts.Synthesize(ctx, item.RepoID, relPath, voice, doc.ModTime, doc.Resp.Content)
-	if err != nil {
-		http.Error(w, "audio unavailable", http.StatusInternalServerError)
-		return
+	cacheFile := a.tts.getAudioCachePath(item.RepoID, relPath, voice, doc.ModTime)
+	if fi, sErr := os.Stat(cacheFile); sErr != nil || fi.Size() <= 1024 {
+		// 对未命中缓存的免登音频合成限流，防止恶意刷盘/刷进程
+		if !globalShareTTSLimiter.Allow(GetClientIP(r), 0.2, 3.0) {
+			w.Header().Set("Retry-After", "10")
+			writeJSONError(w, http.StatusTooManyRequests, "audio synthesis rate limit exceeded")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+		defer cancel()
+		cacheFile, err = a.tts.Synthesize(ctx, item.RepoID, relPath, voice, doc.ModTime, doc.Resp.Content)
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "audio unavailable")
+			return
+		}
 	}
 	w.Header().Set("Content-Type", "audio/mpeg")
 	w.Header().Set("Cache-Control", "private, no-store")
 	http.ServeFile(w, r, cacheFile)
+}
+
+func isWithinSubtree(target, base string) bool {
+	targetNorm := strings.Trim(filepath.ToSlash(filepath.Clean(target)), "/")
+	baseNorm := strings.Trim(filepath.ToSlash(filepath.Clean(base)), "/")
+	if targetNorm == "." || strings.HasPrefix(targetNorm, "..") {
+		return false
+	}
+	if baseNorm == "" || baseNorm == "." {
+		return !strings.HasPrefix(targetNorm, "..")
+	}
+	return targetNorm == baseNorm || strings.HasPrefix(targetNorm, baseNorm+"/")
 }
 
 func (a *App) handleShareRaw(w http.ResponseWriter, r *http.Request) {
@@ -1335,94 +1661,104 @@ func (a *App) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if shareID == "" || file == "" {
-		http.Error(w, "missing parameters", http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "missing parameters")
 		return
 	}
 
 	item, err := a.sm.GetShare(shareID)
 	if err != nil {
-		http.Error(w, "share not found or expired", http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "share not found or expired")
 		return
 	}
 
-	if item.Passcode != "" && passcode != item.Passcode {
-		http.Error(w, "invalid passcode", http.StatusUnauthorized)
+	if !a.verifySharePasscode(w, r, item, passcode, false) {
 		return
 	}
 
 	repo, err := a.rm.GetRepoByID(item.RepoID)
 	if err != nil {
-		http.Error(w, "repo not found", http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "repo not found")
 		return
 	}
 
-	cleanFile := filepath.Clean(filepath.ToSlash(file))
+	cleanFile := filepath.ToSlash(filepath.Clean(filepath.FromSlash(file)))
 	cleanFile = strings.TrimPrefix(cleanFile, "/")
+	if cleanFile == "" || cleanFile == "." {
+		writeJSONError(w, http.StatusForbidden, "forbidden path")
+		return
+	}
 
 	var absPath string
 	if item.Type == "folder" {
-		folderDir := item.RelPath
+		folderDir := filepath.ToSlash(filepath.Clean(item.RelPath))
 		var targetRel string
 		if subpath != "" {
-			docSubDir := filepath.Dir(filepath.Clean(filepath.ToSlash(subpath)))
+			cleanSub := filepath.ToSlash(filepath.Clean(filepath.FromSlash(subpath)))
+			if strings.HasPrefix(cleanSub, "..") {
+				writeJSONError(w, http.StatusForbidden, "forbidden subpath")
+				return
+			}
+			docSubDir := filepath.ToSlash(filepath.Dir(cleanSub))
 			if docSubDir != "." && docSubDir != "/" {
-				targetRel = filepath.Clean(filepath.Join(folderDir, docSubDir, cleanFile))
+				targetRel = filepath.ToSlash(filepath.Clean(filepath.Join(folderDir, docSubDir, cleanFile)))
 			}
 		}
 		if targetRel == "" {
-			targetRel = filepath.Clean(filepath.Join(folderDir, cleanFile))
+			targetRel = filepath.ToSlash(filepath.Clean(filepath.Join(folderDir, cleanFile)))
 		}
 
-		folderNorm := filepath.ToSlash(filepath.Clean(folderDir))
-		targetNorm := filepath.ToSlash(targetRel)
-		if targetNorm != folderNorm && !strings.HasPrefix(targetNorm, folderNorm+"/") {
-			http.Error(w, "forbidden: path traversal outside shared folder", http.StatusForbidden)
+		if !isWithinSubtree(targetRel, folderDir) {
+			writeJSONError(w, http.StatusForbidden, "forbidden: path traversal outside shared folder")
 			return
 		}
 
 		if resolved, err := a.rm.SafeResolve(repo, targetRel); err == nil {
-			if _, sErr := os.Stat(resolved); sErr == nil {
+			if st, sErr := os.Stat(resolved); sErr == nil && !st.IsDir() {
 				absPath = resolved
 			}
 		}
-		if absPath == "" {
-			// 回退检查：直接在 folderDir 下查找
-			fbRel := filepath.Clean(filepath.Join(folderDir, cleanFile))
-			if fbAbs, err := a.rm.SafeResolve(repo, fbRel); err == nil {
-				if _, sErr := os.Stat(fbAbs); sErr == nil {
-					absPath = fbAbs
+		if absPath == "" && !strings.HasPrefix(cleanFile, "..") {
+			// 回退检查：仅允许在 folderDir 内部查找，强制复查子树边界
+			fbRel := filepath.ToSlash(filepath.Clean(filepath.Join(folderDir, cleanFile)))
+			if isWithinSubtree(fbRel, folderDir) {
+				if fbAbs, err := a.rm.SafeResolve(repo, fbRel); err == nil {
+					if st, sErr := os.Stat(fbAbs); sErr == nil && !st.IsDir() {
+						absPath = fbAbs
+					}
 				}
 			}
 		}
 	} else {
-		docDir := filepath.Dir(item.RelPath)
-		targetRel := filepath.Clean(filepath.Join(docDir, cleanFile))
+		// 单篇文档分享：严格锁定在当前文档所在目录（docDir）内，绝不回退至整个仓库根目录
+		if strings.HasPrefix(cleanFile, "..") {
+			writeJSONError(w, http.StatusForbidden, "forbidden: path outside shared document scope")
+			return
+		}
+		docDir := filepath.ToSlash(filepath.Clean(filepath.Dir(item.RelPath)))
+		targetRel := filepath.ToSlash(filepath.Clean(filepath.Join(docDir, cleanFile)))
+		if !isWithinSubtree(targetRel, docDir) {
+			writeJSONError(w, http.StatusForbidden, "forbidden: path outside shared document scope")
+			return
+		}
 
 		resolved, err := a.rm.SafeResolve(repo, targetRel)
 		if err != nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
+			writeJSONError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		absPath = resolved
-
-		if _, sErr := os.Stat(absPath); sErr != nil {
-			// 备用尝试：若相对文档目录未找到，尝试直接相对仓库根目录查找
-			if fbAbs, fErr := a.rm.SafeResolve(repo, cleanFile); fErr == nil {
-				if _, fbStat := os.Stat(fbAbs); fbStat == nil {
-					absPath = fbAbs
-				}
-			}
+		if st, sErr := os.Stat(resolved); sErr == nil && !st.IsDir() {
+			absPath = resolved
 		}
 	}
 
 	if absPath == "" {
-		http.Error(w, "file not found", http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "file not found")
 		return
 	}
 
 	ext := strings.ToLower(filepath.Ext(absPath))
-	if !allowedRawExtensions[ext] {
-		http.Error(w, "forbidden file extension", http.StatusForbidden)
+	if !isAllowedShareRawExt(item, ext) {
+		writeJSONError(w, http.StatusForbidden, "forbidden file extension")
 		return
 	}
 
@@ -1434,13 +1770,15 @@ func (a *App) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 	}
 
-	w.Header().Set("Cache-Control", "public, max-age=86400")
+	setShareCacheControl(w, item, "public, max-age=3600")
 	http.ServeFile(w, r, absPath)
 }
 
 type diagramD2Request struct {
-	Code string `json:"code"`
-	Dark bool   `json:"dark"`
+	Code     string `json:"code"`
+	Dark     bool   `json:"dark"`
+	ShareID  string `json:"share_id,omitempty"`
+	Passcode string `json:"passcode,omitempty"`
 }
 
 type diagramD2Response struct {
@@ -1457,12 +1795,46 @@ func (a *App) handleDiagramD2(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req diagramD2Request
-	r.Body = http.MaxBytesReader(w, r.Body, 512*1024)
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "invalid json request: " + err.Error()})
+	ip := GetClientIP(r)
+	if !globalD2Limiter.Allow(ip, 1.0, 10.0) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "too many diagram requests"})
 		return
+	}
+
+	var req diagramD2Request
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "invalid json request"})
+		return
+	}
+
+	// 访问门禁：要求已登录会话，或携带有效的活跃分享凭据（杜绝公网匿名 DDoS 锁死 D2 编译器）
+	if a.cfg != nil && !IsAuthenticated(r, a.cfg.Auth.SessionSecret) {
+		shareID := strings.TrimSpace(req.ShareID)
+		if shareID == "" {
+			shareID = strings.TrimSpace(r.Header.Get("X-DocLens-Share-ID"))
+		}
+		if shareID == "" || a.sm == nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "unauthorized"})
+			return
+		}
+		item, err := a.sm.GetShare(shareID)
+		if err != nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "invalid share"})
+			return
+		}
+		pass := req.Passcode
+		if pass == "" {
+			pass = r.Header.Get("X-DocLens-Passcode")
+		}
+		if !a.verifySharePasscode(w, r, item, pass, false) {
+			return
+		}
 	}
 
 	req.Code = strings.TrimSpace(req.Code)
@@ -1475,7 +1847,7 @@ func (a *App) handleDiagramD2(w http.ResponseWriter, r *http.Request) {
 	engine, err := GetD2Engine()
 	if err != nil {
 		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "D2 engine init failed: " + err.Error()})
+		_ = json.NewEncoder(w).Encode(diagramD2Response{Success: false, Error: "D2 engine init failed"})
 		return
 	}
 

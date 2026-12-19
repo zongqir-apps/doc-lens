@@ -29,10 +29,14 @@ type ShareItem struct {
 }
 
 type ShareManager struct {
-	stateDir string
-	filePath string
-	mu       sync.RWMutex
-	shares   map[string]*ShareItem
+	stateDir     string
+	filePath     string
+	mu           sync.RWMutex
+	shares       map[string]*ShareItem
+	dirty        bool
+	lastViewSave time.Time
+	stopCh       chan struct{}
+	closeOnce    sync.Once
 }
 
 var (
@@ -62,10 +66,43 @@ func NewShareManager(stateDir string) *ShareManager {
 		stateDir: stateDir,
 		filePath: filepath.Join(stateDir, "shares.json"),
 		shares:   make(map[string]*ShareItem),
+		stopCh:   make(chan struct{}),
 	}
 	_ = os.MkdirAll(stateDir, 0755)
 	sm.loadShares()
+	go sm.flushLoop()
 	return sm
+}
+
+func (sm *ShareManager) flushLoop() {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			sm.Flush()
+		case <-sm.stopCh:
+			sm.Flush()
+			return
+		}
+	}
+}
+
+func (sm *ShareManager) Flush() {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	if sm.dirty {
+		sm.saveShares()
+		sm.dirty = false
+		sm.lastViewSave = time.Now()
+	}
+}
+
+func (sm *ShareManager) Close() {
+	sm.closeOnce.Do(func() {
+		close(sm.stopCh)
+	})
+	sm.Flush()
 }
 
 func (sm *ShareManager) loadShares() {
@@ -185,6 +222,7 @@ func (sm *ShareManager) CreateShare(repoID, relPath, docTitle string, expireDays
 
 	sm.shares[newID] = item
 	sm.saveShares()
+	sm.dirty = false
 
 	copyItem := *item
 	return &copyItem, nil
@@ -232,6 +270,7 @@ func (sm *ShareManager) UpdateShare(id string, expireDays *int, passcode *string
 	}
 	item.UpdatedAt = time.Now()
 	sm.saveShares()
+	sm.dirty = false
 
 	copyItem := *item
 	return &copyItem, nil
@@ -260,14 +299,21 @@ func (sm *ShareManager) GetShare(id string) (*ShareItem, error) {
 	return &copyItem, nil
 }
 
-// IncrementViewCount 递增阅读计数
+// IncrementViewCount 递增阅读计数（节流写盘：突发流量批量落盘，低频访问即时持久化）
 func (sm *ShareManager) IncrementViewCount(id string) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 
 	if item, exists := sm.shares[id]; exists {
 		item.ViewCount++
-		sm.saveShares()
+		now := time.Now()
+		if sm.lastViewSave.IsZero() || now.Sub(sm.lastViewSave) >= 3*time.Second {
+			sm.saveShares()
+			sm.dirty = false
+			sm.lastViewSave = now
+		} else {
+			sm.dirty = true
+		}
 	}
 }
 
@@ -282,6 +328,7 @@ func (sm *ShareManager) DeleteShare(id string) error {
 
 	delete(sm.shares, id)
 	sm.saveShares()
+	sm.dirty = false
 	return nil
 }
 
