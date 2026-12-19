@@ -1,44 +1,50 @@
 import { openModal } from './preferences.js';
 
 // ==========================================================================
-// 全屏 Mermaid 架构图高清视窗 (自由缩放与平移拖拽控制器)
+// 全屏架构图 / 图片高清视窗（基于 @panzoom/panzoom 4.6 统一 Pointer Events 缩放与拖拽）
 // ==========================================================================
-const mermaidZoomState = {
-  scale: 1,
-  translateX: 0,
-  translateY: 0,
-  minScale: 0.15,
-  maxScale: 6.0,
-  svgWidth: 0,
-  svgHeight: 0,
-  isDragging: false,
-  startX: 0,
-  startY: 0,
-  startTranslateX: 0,
-  startTranslateY: 0
-};
+let panzoomInstance = null;
+let contentWidth = 0;
+let contentHeight = 0;
+let eventsInitialized = false;
 
-function applyMermaidTransform(smooth = false) {
-  const canvas = document.getElementById('mermaidCanvas');
+function updateZoomLabel(scale) {
   const label = document.getElementById('mermaidZoomLabel');
-  if (!canvas) return;
-
-  if (smooth) {
-    canvas.style.transition = 'transform 0.18s cubic-bezier(0.16, 1, 0.3, 1)';
-  } else {
-    canvas.style.transition = 'none';
-  }
-
-  canvas.style.transform = `translate3d(${mermaidZoomState.translateX}px, ${mermaidZoomState.translateY}px, 0) scale(${mermaidZoomState.scale})`;
-
-  if (label) {
-    label.textContent = `${Math.round(mermaidZoomState.scale * 100)}%`;
+  if (label && Number.isFinite(scale)) {
+    label.textContent = `${Math.round(scale * 100)}%`;
   }
 }
 
-function fitMermaidDiagram(isInitial = false) {
+function ensurePanzoomInstance() {
+  const canvas = document.getElementById('mermaidCanvas');
   const viewport = document.getElementById('mermaidViewport');
-  if (!viewport || !mermaidZoomState.svgWidth || !mermaidZoomState.svgHeight) return;
+  if (!canvas || !viewport || typeof window === 'undefined' || typeof window.Panzoom !== 'function') {
+    return null;
+  }
+  if (panzoomInstance) return panzoomInstance;
+
+  panzoomInstance = window.Panzoom(canvas, {
+    origin: '0 0',
+    minScale: 0.15,
+    maxScale: 6.0,
+    step: 0.25,
+    canvas: true,
+    cursor: 'grab'
+  });
+
+  canvas.addEventListener('panzoomchange', (e) => {
+    if (e && e.detail) updateZoomLabel(e.detail.scale);
+  });
+  canvas.addEventListener('panzoomstart', () => viewport.classList.add('grabbing'));
+  canvas.addEventListener('panzoomend', () => viewport.classList.remove('grabbing'));
+
+  return panzoomInstance;
+}
+
+function fitLightboxContent(isInitial = false) {
+  const viewport = document.getElementById('mermaidViewport');
+  const pz = ensurePanzoomInstance();
+  if (!viewport || !pz || !contentWidth || !contentHeight) return;
 
   const vW = viewport.clientWidth;
   const vH = viewport.clientHeight;
@@ -48,45 +54,23 @@ function fitMermaidDiagram(isInitial = false) {
   const availableW = Math.max(vW - padding * 2, 100);
   const availableH = Math.max(vH - padding * 2, 100);
 
-  const scaleW = availableW / mermaidZoomState.svgWidth;
-  const scaleH = availableH / mermaidZoomState.svgHeight;
-  let targetScale = Math.min(scaleW, scaleH);
-
+  let targetScale = Math.min(availableW / contentWidth, availableH / contentHeight);
   if (isInitial) {
-    // 彻底解决全屏后图表依然很小的问题：
-    // 如果图表内容较为精炼，将其放大至舒适易读的黄金视觉尺寸 (1.2x ~ 2.0x)，绝不让全屏显得空旷冷清！
     if (targetScale < 1.0) {
-      targetScale = Math.max(targetScale, 0.4);
+      targetScale = Math.max(targetScale, 0.35);
     } else {
-      targetScale = Math.min(targetScale * 1.25, 2.0);
+      targetScale = Math.min(targetScale * 1.2, 2.0);
     }
   }
+  targetScale = Math.max(0.15, Math.min(6.0, targetScale));
 
-  mermaidZoomState.scale = Math.max(mermaidZoomState.minScale, Math.min(mermaidZoomState.maxScale, targetScale));
-  mermaidZoomState.translateX = (vW - mermaidZoomState.svgWidth * mermaidZoomState.scale) / 2;
-  mermaidZoomState.translateY = (vH - mermaidZoomState.svgHeight * mermaidZoomState.scale) / 2;
+  // Panzoom 采用 scale(s) translate(tx, ty) 且 origin: 0 0，故平移坐标需除以目标缩放倍率
+  const panX = (vW - contentWidth * targetScale) / (2 * targetScale);
+  const panY = (vH - contentHeight * targetScale) / (2 * targetScale);
 
-  applyMermaidTransform(true);
-}
-
-function zoomMermaid(factor, clientX = null, clientY = null) {
-  const viewport = document.getElementById('mermaidViewport');
-  if (!viewport) return;
-
-  const rect = viewport.getBoundingClientRect();
-  const originX = clientX !== null ? clientX - rect.left : rect.width / 2;
-  const originY = clientY !== null ? clientY - rect.top : rect.height / 2;
-
-  const oldScale = mermaidZoomState.scale;
-  const newScale = Math.max(mermaidZoomState.minScale, Math.min(mermaidZoomState.maxScale, oldScale * factor));
-  if (newScale === oldScale) return;
-
-  const ratio = newScale / oldScale;
-  mermaidZoomState.translateX = originX - (originX - mermaidZoomState.translateX) * ratio;
-  mermaidZoomState.translateY = originY - (originY - mermaidZoomState.translateY) * ratio;
-  mermaidZoomState.scale = newScale;
-
-  applyMermaidTransform(clientX === null);
+  pz.zoom(targetScale, { animate: !isInitial, force: true });
+  pz.pan(panX, panY, { animate: !isInitial, force: true });
+  updateZoomLabel(targetScale);
 }
 
 export function openMermaidLightbox(rawSvgString) {
@@ -99,8 +83,8 @@ export function openMermaidLightbox(rawSvgString) {
   const svg = canvas.querySelector('svg');
   if (!svg) return;
 
-  // 解析并提取真实无损尺寸
-  let vbW = 600, vbH = 400;
+  let vbW = 600;
+  let vbH = 400;
   const vbAttr = svg.getAttribute('viewBox');
   if (vbAttr) {
     const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
@@ -114,26 +98,64 @@ export function openMermaidLightbox(rawSvgString) {
     vbH = b.height || 400;
   }
 
-  mermaidZoomState.svgWidth = vbW;
-  mermaidZoomState.svgHeight = vbH;
+  contentWidth = vbW;
+  contentHeight = vbH;
 
-  // 移除限制宽度的内联样式，使 SVG 能够按真实高分屏无损矢量放大
   svg.style.maxWidth = 'none';
   svg.style.maxHeight = 'none';
   svg.style.width = `${vbW}px`;
   svg.style.height = `${vbH}px`;
-  svg.setAttribute('width', vbW);
-  svg.setAttribute('height', vbH);
+  svg.setAttribute('width', String(vbW));
+  svg.setAttribute('height', String(vbH));
 
   openModal(modal);
+  ensurePanzoomInstance();
+  setTimeout(() => fitLightboxContent(true), 60);
+}
 
-  // 待浮层打开展开后，计算并应用最佳可视缩放与居中
-  setTimeout(() => {
-    fitMermaidDiagram(true);
-  }, 60);
+export function openImageLightbox(src, alt = '') {
+  if (!src) return;
+  const modal = document.getElementById('mermaidModal');
+  const canvas = document.getElementById('mermaidCanvas');
+  const viewport = document.getElementById('mermaidViewport');
+  if (!modal || !canvas || !viewport) {
+    window.open(src, '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  canvas.innerHTML = '';
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = alt || '';
+  img.draggable = false;
+  img.style.display = 'block';
+  img.style.maxWidth = 'none';
+  img.style.maxHeight = 'none';
+  img.style.userSelect = 'none';
+  img.style.borderRadius = '6px';
+  canvas.appendChild(img);
+
+  const applyImageFit = () => {
+    contentWidth = img.naturalWidth || img.width || 800;
+    contentHeight = img.naturalHeight || img.height || 600;
+    img.style.width = `${contentWidth}px`;
+    img.style.height = `${contentHeight}px`;
+    fitLightboxContent(true);
+  };
+
+  openModal(modal);
+  ensurePanzoomInstance();
+  if (img.complete && img.naturalWidth > 0) {
+    setTimeout(applyImageFit, 60);
+  } else {
+    img.addEventListener('load', () => setTimeout(applyImageFit, 30), { once: true });
+  }
 }
 
 export function initMermaidLightboxEvents() {
+  if (eventsInitialized) return;
+  eventsInitialized = true;
+
   const viewport = document.getElementById('mermaidViewport');
   const zoomInBtn = document.getElementById('mermaidZoomInBtn');
   const zoomOutBtn = document.getElementById('mermaidZoomOutBtn');
@@ -141,105 +163,50 @@ export function initMermaidLightboxEvents() {
   const zoomLabel = document.getElementById('mermaidZoomLabel');
 
   if (zoomInBtn) {
-    zoomInBtn.addEventListener('click', () => zoomMermaid(1.25));
+    zoomInBtn.addEventListener('click', () => {
+      const pz = ensurePanzoomInstance();
+      if (pz) pz.zoomIn({ animate: true });
+    });
   }
   if (zoomOutBtn) {
-    zoomOutBtn.addEventListener('click', () => zoomMermaid(0.8));
+    zoomOutBtn.addEventListener('click', () => {
+      const pz = ensurePanzoomInstance();
+      if (pz) pz.zoomOut({ animate: true });
+    });
   }
   if (fitBtn) {
-    fitBtn.addEventListener('click', () => fitMermaidDiagram(false));
+    fitBtn.addEventListener('click', () => fitLightboxContent(false));
   }
   if (zoomLabel) {
     zoomLabel.addEventListener('click', () => {
-      zoomMermaid(1.0 / mermaidZoomState.scale);
+      const pz = ensurePanzoomInstance();
+      if (pz) {
+        pz.zoom(1.0, { animate: true });
+        updateZoomLabel(1.0);
+      }
     });
   }
 
   if (!viewport) return;
 
-  // 鼠标滚轮缩放
+  // 鼠标滚轮以指针为焦点无级缩放
   viewport.addEventListener('wheel', (e) => {
+    const pz = ensurePanzoomInstance();
+    if (!pz) return;
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.15 : 0.87;
-    zoomMermaid(factor, e.clientX, e.clientY);
+    pz.zoomWithWheel(e);
   }, { passive: false });
 
-  // 鼠标拖拽平移
-  viewport.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return;
-    mermaidZoomState.isDragging = true;
-    mermaidZoomState.startX = e.clientX;
-    mermaidZoomState.startY = e.clientY;
-    mermaidZoomState.startTranslateX = mermaidZoomState.translateX;
-    mermaidZoomState.startTranslateY = mermaidZoomState.translateY;
-    viewport.classList.add('grabbing');
-  });
-
-  window.addEventListener('mousemove', (e) => {
-    if (!mermaidZoomState.isDragging) return;
-    mermaidZoomState.translateX = mermaidZoomState.startTranslateX + (e.clientX - mermaidZoomState.startX);
-    mermaidZoomState.translateY = mermaidZoomState.startTranslateY + (e.clientY - mermaidZoomState.startY);
-    applyMermaidTransform(false);
-  });
-
-  window.addEventListener('mouseup', () => {
-    if (mermaidZoomState.isDragging) {
-      mermaidZoomState.isDragging = false;
-      viewport.classList.remove('grabbing');
-    }
-  });
-
-  // 双击居中适配
+  // 双击居中适配视野
   viewport.addEventListener('dblclick', (e) => {
     if (e.target.closest('.btn')) return;
-    fitMermaidDiagram(false);
-  });
-
-  // 触控单指平移与双指捏合缩放
-  let touchStartDist = 0;
-  viewport.addEventListener('touchstart', (e) => {
-    if (e.touches.length === 1) {
-      mermaidZoomState.isDragging = true;
-      mermaidZoomState.startX = e.touches[0].clientX;
-      mermaidZoomState.startY = e.touches[0].clientY;
-      mermaidZoomState.startTranslateX = mermaidZoomState.translateX;
-      mermaidZoomState.startTranslateY = mermaidZoomState.translateY;
-    } else if (e.touches.length === 2) {
-      mermaidZoomState.isDragging = false;
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      touchStartDist = Math.hypot(dx, dy);
-    }
-  }, { passive: true });
-
-  viewport.addEventListener('touchmove', (e) => {
-    if (e.touches.length === 1 && mermaidZoomState.isDragging) {
-      mermaidZoomState.translateX = mermaidZoomState.startTranslateX + (e.touches[0].clientX - mermaidZoomState.startX);
-      mermaidZoomState.translateY = mermaidZoomState.startTranslateY + (e.touches[0].clientY - mermaidZoomState.startY);
-      applyMermaidTransform(false);
-    } else if (e.touches.length === 2 && touchStartDist > 0) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const currentDist = Math.hypot(dx, dy);
-      const factor = currentDist / touchStartDist;
-      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-      zoomMermaid(factor, midX, midY);
-      touchStartDist = currentDist;
-    }
-  }, { passive: true });
-
-  viewport.addEventListener('touchend', (e) => {
-    if (e.touches.length === 0) {
-      mermaidZoomState.isDragging = false;
-      touchStartDist = 0;
-    }
+    fitLightboxContent(false);
   });
 
   window.addEventListener('resize', () => {
     const modal = document.getElementById('mermaidModal');
     if (modal && modal.classList.contains('open')) {
-      fitMermaidDiagram(false);
+      fitLightboxContent(false);
     }
   });
 }

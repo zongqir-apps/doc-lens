@@ -35,6 +35,9 @@ function isImmutableStaticPath(pathname) {
     pathname.includes('mermaid.min.js') ||
     pathname.includes('markmap.min.js') ||
     pathname.includes('markdown-it.min.js') ||
+    pathname.includes('markdown-it-task-lists.min.js') ||
+    pathname.includes('purify.min.js') ||
+    pathname.includes('panzoom.min.js') ||
     pathname.includes('prism.min.') ||
     pathname.includes('katex.min.')
   );

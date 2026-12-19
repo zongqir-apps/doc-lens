@@ -12,7 +12,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hashicorp/golang-lru/v2/simplelru"
 	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/time/rate"
 )
 
 type SessionPayload struct {
@@ -177,95 +179,46 @@ func (r *RateLimiter) Reset(key string) {
 	delete(r.attempts, key)
 }
 
-// GlobalAPILimiter 全局与分 IP 令牌桶限流器
+// GlobalAPILimiter 基于官方 golang.org/x/time/rate 与有界 LRU 的分 IP 令牌桶限流器（零后台协程）
 type GlobalAPILimiter struct {
 	mu      sync.Mutex
-	clients map[string]*clientBucket
-	stopCh  chan struct{}
-}
-
-type clientBucket struct {
-	tokens     float64
-	lastUpdate time.Time
-	lastSeen   time.Time
+	clients *simplelru.LRU[string, *rate.Limiter]
 }
 
 func NewGlobalAPILimiter() *GlobalAPILimiter {
-	l := &GlobalAPILimiter{
-		clients: make(map[string]*clientBucket),
-		stopCh:  make(chan struct{}),
-	}
-	// 定期清理闲置超过 10 分钟的客户端记录，杜绝内存泄漏
-	go func() {
-		ticker := time.NewTicker(5 * time.Minute)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				l.mu.Lock()
-				now := time.Now()
-				for ip, b := range l.clients {
-					if now.Sub(b.lastSeen) > 10*time.Minute {
-						delete(l.clients, ip)
-					}
-				}
-				l.mu.Unlock()
-			case <-l.stopCh:
-				return
-			}
-		}
-	}()
-	return l
+	cache, _ := simplelru.NewLRU[string, *rate.Limiter](maxAPILimiterEntries, nil)
+	return &GlobalAPILimiter{clients: cache}
 }
 
 func (l *GlobalAPILimiter) Stop() {
-	select {
-	case <-l.stopCh:
-	default:
-		close(l.stopCh)
-	}
+	l.mu.Lock()
+	l.clients.Purge()
+	l.mu.Unlock()
 }
 
-func (l *GlobalAPILimiter) Allow(key string, rate float64, burst float64) bool {
+func (l *GlobalAPILimiter) Allow(key string, ratePerSec float64, burst float64) bool {
+	b := int(burst)
+	if b < 1 {
+		b = 1
+	}
+	limRate := rate.Limit(ratePerSec)
+
 	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	now := time.Now()
-	b, exists := l.clients[key]
-	if !exists {
-		if len(l.clients) >= maxAPILimiterEntries {
-			for k, cb := range l.clients {
-				if now.Sub(cb.lastSeen) > 2*time.Minute {
-					delete(l.clients, k)
-				}
-			}
-			if len(l.clients) >= maxAPILimiterEntries {
-				return false
-			}
+	lim, ok := l.clients.Get(key)
+	if !ok {
+		lim = rate.NewLimiter(limRate, b)
+		l.clients.Add(key, lim)
+	} else {
+		if lim.Limit() != limRate {
+			lim.SetLimit(limRate)
 		}
-		l.clients[key] = &clientBucket{
-			tokens:     burst - 1,
-			lastUpdate: now,
-			lastSeen:   now,
+		if lim.Burst() != b {
+			lim.SetBurst(b)
 		}
-		return true
 	}
+	l.mu.Unlock()
 
-	b.lastSeen = now
-	elapsed := now.Sub(b.lastUpdate).Seconds()
-	b.lastUpdate = now
-
-	b.tokens += elapsed * rate
-	if b.tokens > burst {
-		b.tokens = burst
-	}
-
-	if b.tokens >= 1.0 {
-		b.tokens -= 1.0
-		return true
-	}
-
-	return false
+	return lim.Allow()
 }
 
 var (

@@ -17,9 +17,9 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`handlers_repo.go`** | 仓库列表、目录树、最近更新、文档内容、搜索与 `/raw/` 沙箱直读 |
 | **`handlers_audio.go`** | 语音音色列表、TTS 合成接口、安全 URL 编码与音频流服务 |
 | **`handlers_share.go`** | 分享 CRUD、专栏目录树投影、提取码请求头 + HttpOnly 限域 Cookie 校验、`isWithinSubtree` 隔离与访客音文/附件接口 |
-| **`repo.go` / `search.go`** | 目录扫描（禁软链）、`SafeResolve`、64MB 有界文档缓存、跨库去重搜索（强制 `SafeResolve` 复检） |
-| **`auth.go` / `config.go`** | bcrypt 密码验证、HMAC Session 与 Share Unlock Cookie、限流器、配置加载与脱敏持久化 |
-| **`share.go` / `tts.go` / `listen.go`** | 分享持久化（`0600`）、Edge-TTS 单飞合成与近似 LRU 清理、稍后听队列持久化 |
+| **`repo.go` / `frontmatter.go` / `search.go`** | 目录扫描（禁软链）、`SafeResolve`、基于 `golang-lru/v2` 的 64MB 真 LRU 文档缓存、`yaml.v3` Frontmatter 解析、跨库去重 + `sahilm/fuzzy` 模糊标题搜索 |
+| **`auth.go` / `config.go`** | bcrypt 密码验证、HMAC Session 与 Share Unlock Cookie、基于 `golang.org/x/time/rate` + 有界 LRU 的零协程限流器、配置加载与脱敏持久化 |
+| **`share.go` / `tts.go` / `listen.go`** | 分享持久化（`0600`）、Edge-TTS 单飞合成 + `yuin/goldmark` AST 口语文本提取与近似 LRU 清理、稍后听队列持久化 |
 
 ### 前端模块 (`web/`)
 所有前端文件在编译时通过 `//go:embed web/*` 嵌入二进制，修改后必须重新编译并重启服务。前端坚持**零构建工具（No Node/Webpack/Vite）**，使用浏览器原生 ES Modules（服务端自动生成带 `?v=` 哈希的 `importmap`、`modulepreload` 与 SW 预缓存清单）。
@@ -30,11 +30,11 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`web/js/theme-boot.js`** | 同步首屏主题防闪烁脚本 |
 | **`web/js/app.js`** | ES Module 入口：`initApp()`、DOM 绑定、URL `?pwd=` 清理与路由编排 |
 | **`web/js/modules/icons.js` / `state.js` / `utils.js`** | SVG 图标、全局状态容器、纯工具函数（`escapeHtml` 含单引号转义、路径归一化） |
-| **`web/js/modules/sanitize.js`** | **白名单 HTML 清洗器（防 mXSS）**、公式占位提取、强调修复与 Frontmatter 解析 |
+| **`web/js/modules/sanitize.js`** | 基于 **DOMPurify 3.5** 的严格 HTML 清洗（防 mXSS/DOM Clobbering）、Pandoc 货币安全公式提取、强调修复与 Frontmatter 剥离 |
 | **`web/js/modules/preferences.js`** | 主题/字体（按需懒加载）/字号/i18n、弹窗、侧边栏切换、快捷键与 FAB 悬浮球 |
 | **`web/js/modules/tree.js` / `favorites.js` / `search.js`** | 登录与仓库切换、惰性目录树（大树跳过 sessionStorage）、收藏/最近阅读、全局搜索弹窗 |
-| **`web/js/modules/reader.js` / `pagination.js` / `dashboard.js` / `markdown.js`** | 文档读取与 30 篇上限内存缓存、安全沙箱预览、WeakMap 扁平翻页、首页全景仪表盘、Markdown/KaTeX/Prism 渲染 |
-| **`web/js/modules/mermaid.js` / `mermaid-engine.js` / `mermaid-lightbox.js`** | Mermaid 懒渲染调度、无 DOM 纯算法引擎（语法自愈/拓扑分析/智能选向/软折行）、全屏缩放拖拽视窗 |
+| **`web/js/modules/reader.js` / `pagination.js` / `dashboard.js` / `markdown.js`** | 文档读取与 30 篇上限内存缓存、安全沙箱预览、WeakMap 扁平翻页、首页全景仪表盘、Markdown（`markdown-it-github-alerts` + `markdown-it-task-lists`）/KaTeX/Prism 渲染 |
+| **`web/js/modules/mermaid.js` / `mermaid-engine.js` / `mermaid-lightbox.js`** | Mermaid 懒渲染调度、无 DOM 纯算法引擎（语法自愈/拓扑分析/智能选向/软折行）、基于 **@panzoom/panzoom** 的全屏架构图与图片缩放视窗 |
 | **`web/js/modules/mindmap.js` / `toc.js`** | Markmap 思维导图钻取、桌面与移动 TOC 大纲导轨 |
 | **`web/js/modules/audio.js` / `listen-queue.js`** | 底层语音播放条/TTS 合成/MediaSession；稍后听队列 CRUD、当前文档听书卡片、全屏播客卡片与睡前定时关闭 |
 | **`web/js/modules/share-admin.js` / `share-hub.js` / `share-reader.js`** | 单篇文档分享弹窗与多通道配置；全局公开分享管理中心 Hub；访客阅读模式（`X-DocLens-Passcode` 头 + Cookie 免 URL 明文密码） |
@@ -72,8 +72,14 @@ systemctl --user is-active doc-lens
 ## 3. Agent 行为准则 (Rules for AI)
 
 1. **按模块直达**：修改逻辑时直接定位对应 `handlers_*.go`、`web/js/modules/*.js` 或 `web/css/0*.css`，禁止全盘盲搜。
-2. **保持轻量与零构建**：前端坚持纯原生 ES Modules，修改模块文件后无需手改 `sw.js` 或 `importmap`（`server.go` 启动时自动哈希并注入）。
-3. **改完即闭环**：修改前后端代码后，必须完成「测试 -> 编译 -> 重启服务 -> 校验端口与真实响应」。
+2. **单文件行数红线**：新增或修改前端手写 JS/CSS 模块原则上不超过 **800 行**，超出前先按职责边界拆分。
+3. **选库与自研分层准绳**：遇到**安全对抗（XSS/mXSS）、完整语法规范（YAML/CommonMark/GFM）、跨端物理手势、经典数据结构（LRU/令牌桶）**，优先引入成熟单文件库而非手写脆弱正则或状态机；但需遵守分层预算：
+   - **前端首屏主路径**：单库 `≤ 40 KB gzip`、总量 `≤ 150 KB gzip`，必须为单文件自包含 ESM/UMD、零 `eval`/`new Function`、零外链 CDN（符合严格 CSP）。
+   - **前端按需懒加载**：放宽至 `≤ 1 MB`（如 Mermaid / Markmap / KaTeX）。
+   - **Go 后端**：纯 Go 零 CGO 库放宽至 `≤ 2–3 MB`，拒绝引入重 Web 框架或 CGO 依赖。
+   - **高业务耦合能力坚持自研**：如 `mermaid-engine.js` 的中文 LLM 语法自愈与竖屏选向、多仓库内链解析与 `/raw/` 沙箱路由。
+4. **保持轻量与零构建**：前端坚持纯原生 ES Modules，修改模块文件后无需手改 `sw.js` 或 `importmap`（`server.go` 启动时自动哈希并注入）。
+5. **改完即闭环**：修改前后端代码后，必须完成「测试 -> 编译 -> 重启服务 -> 校验端口与真实响应」。
 
 ---
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 
 import {
   escapeHtml,
@@ -7,25 +8,33 @@ import {
   safeDecodeURIComponent,
   normalizePath,
   mergeOverlappingPaths,
-  cleanDocTitle
+  cleanDocTitle,
+  formatTimeAgo
 } from '../../web/js/modules/utils.js';
 
 import {
+  DOMPURIFY_CONFIG,
+  configureDomPurifyInstance,
   isSafeHtmlUrl,
   sanitizeRenderedHtml,
   extractMathPlaceholders,
   fixBrokenEmphasis,
+  stripFrontmatterBlock,
   parseYamlFrontmatter
 } from '../../web/js/modules/sanitize.js';
 
+import MarkdownItGitHubAlerts from '../../web/js/modules/markdown-it-github-alerts.js';
 import { SVG_ICONS } from '../../web/js/modules/icons.js';
 import { state, el, audioState } from '../../web/js/modules/state.js';
+
+const require = createRequire(import.meta.url);
 
 test('core leaf modules load cleanly in Node without DOM/localStorage crashes', () => {
   assert.ok(SVG_ICONS.folder.includes('<svg'));
   assert.equal(state.authenticated, false);
   assert.equal(typeof el, 'object');
   assert.equal(audioState.voice, 'zh-CN-YunyangNeural');
+  assert.ok(typeof formatTimeAgo(Date.now() - 5 * 60 * 1000) === 'string');
 });
 
 test('escapeHtml and unescapeHtml handle single quotes and HTML entities', () => {
@@ -44,7 +53,6 @@ test('path helpers normalize traversal and deduplicate overlapping segments', ()
 });
 
 test('isSafeHtmlUrl blocks XSS protocols and allows safe URLs', () => {
-  // Blocked dangerous schemes
   assert.equal(isSafeHtmlUrl('javascript:alert(1)', 'href', 'a'), false);
   assert.equal(isSafeHtmlUrl('java\tscript:alert(1)', 'href', 'a'), false);
   assert.equal(isSafeHtmlUrl('  JaVaScRiPt:alert(1)', 'src', 'img'), false);
@@ -53,7 +61,6 @@ test('isSafeHtmlUrl blocks XSS protocols and allows safe URLs', () => {
   assert.equal(isSafeHtmlUrl('data:image/svg+xml;base64,PHN2Zz4=', 'src', 'img'), false);
   assert.equal(isSafeHtmlUrl('//evil.example/x.js', 'src', 'img'), false);
 
-  // Allowed safe URLs
   assert.equal(isSafeHtmlUrl('https://example.com/a?b=1', 'href', 'a'), true);
   assert.equal(isSafeHtmlUrl('mailto:test@example.com', 'href', 'a'), true);
   assert.equal(isSafeHtmlUrl('#section-1', 'href', 'a'), true);
@@ -63,115 +70,110 @@ test('isSafeHtmlUrl blocks XSS protocols and allows safe URLs', () => {
   assert.equal(isSafeHtmlUrl('data:image/png;base64,iVBORw0KGgo=', 'href', 'a'), false);
 });
 
-test('sanitizeRenderedHtml drops dangerous tags/mXSS vectors and enforces safe attributes', () => {
-  // Minimal DOM implementation to exercise the DOMParser branch deterministically in Node
-  class MockNode {
-    constructor(nodeType) {
-      this.nodeType = nodeType;
-      this.childNodes = [];
-    }
-    appendChild(child) {
-      if (child.nodeType === 11) {
-        for (const c of child.childNodes) this.childNodes.push(c);
-      } else {
-        this.childNodes.push(child);
-      }
-      return child;
-    }
-  }
-  class MockText extends MockNode {
-    constructor(val) { super(3); this.nodeValue = val; }
-  }
-  class MockFragment extends MockNode {
-    constructor() { super(11); }
-  }
-  class MockElement extends MockNode {
-    constructor(tag, attrs = []) {
-      super(1);
-      this.tagName = tag.toUpperCase();
-      this.attributes = attrs.map(([name, value]) => ({ name, value }));
-    }
-    getAttribute(name) {
-      const f = this.attributes.find(a => a.name.toLowerCase() === name.toLowerCase());
-      return f ? f.value : null;
-    }
-    setAttribute(name, value) {
-      const idx = this.attributes.findIndex(a => a.name.toLowerCase() === name.toLowerCase());
-      if (idx >= 0) this.attributes[idx].value = String(value);
-      else this.attributes.push({ name, value: String(value) });
-    }
-    get innerHTML() {
-      const ser = (n) => {
-        if (n.nodeType === 3) return escapeHtml(n.nodeValue);
-        const tag = n.tagName.toLowerCase();
-        const attrStr = n.attributes.map(a => ` ${a.name}="${escapeHtml(a.value)}"`).join('');
-        const inner = n.childNodes.map(ser).join('');
-        return `<${tag}${attrStr}>${inner}</${tag}>`;
-      };
-      return this.childNodes.map(ser).join('');
-    }
-  }
+test('DOMPurify config and security hooks enforce strict XSS/mXSS boundaries and fail closed', () => {
+  assert.equal(DOMPURIFY_CONFIG.ALLOW_DATA_ATTR, false);
+  assert.ok(DOMPURIFY_CONFIG.FORBID_TAGS.includes('svg'));
+  assert.ok(DOMPURIFY_CONFIG.FORBID_TAGS.includes('noscript'));
+  assert.ok(DOMPURIFY_CONFIG.FORBID_TAGS.includes('template'));
+  assert.ok(DOMPURIFY_CONFIG.FORBID_ATTR.includes('style'));
+  assert.ok(DOMPURIFY_CONFIG.ADD_ATTR.includes('data-math-key'));
 
-  class MockDOMParser {
-    parseFromString() {
-      const body = new MockElement('body');
-      // 1. <script>alert(1)</script>
-      const sc = new MockElement('script');
-      sc.appendChild(new MockText('alert(1)'));
-      body.appendChild(sc);
-      // 2. <noscript><p title="</noscript><img src=x onerror=alert(1)>"></p></noscript>
-      const ns = new MockElement('noscript');
-      ns.appendChild(new MockElement('p', [['title', '</noscript><img src=x onerror=alert(1)>']]));
-      body.appendChild(ns);
-      // 3. <svg onload="alert(1)"><script>x</script></svg>
-      body.appendChild(new MockElement('svg', [['onload', 'alert(1)']]));
-      // 4. <template><img src=x onerror=alert(1)></template>
-      body.appendChild(new MockElement('template'));
-      // 5. <a href="javascript:alert(1)" onclick="evil()" target="_blank">bad</a>
-      const badA = new MockElement('a', [['href', 'javascript:alert(1)'], ['onclick', 'evil()'], ['target', '_blank']]);
-      badA.appendChild(new MockText('bad'));
-      body.appendChild(badA);
-      // 6. <a href="https://example.com" target="_blank" style="position:fixed">good</a>
-      const goodA = new MockElement('a', [['href', 'https://example.com'], ['target', '_blank'], ['style', 'position:fixed']]);
-      goodA.appendChild(new MockText('good'));
-      body.appendChild(goodA);
-      // 7. GFM task checkbox <input type="checkbox" checked> vs <input type="text">
-      body.appendChild(new MockElement('input', [['type', 'checkbox'], ['checked', '']]));
-      body.appendChild(new MockElement('input', [['type', 'text'], ['value', 'phish']]));
+  // Fail-closed when DOMPurify is absent
+  const failClosed = sanitizeRenderedHtml('<script>alert(1)</script>');
+  assert.equal(failClosed, '&lt;script&gt;alert(1)&lt;/script&gt;');
 
-      const doc = {
-        body,
-        createElement: (tag) => new MockElement(tag),
-        createTextNode: (v) => new MockText(v),
-        createDocumentFragment: () => new MockFragment(),
-      };
-      doc.implementation = { createHTMLDocument: () => doc };
-      return doc;
+  // Exercise real hook registration and attribute/element enforcement
+  const hooks = {};
+  const fakePurify = {
+    addHook(name, fn) { hooks[name] = fn; },
+    sanitize(html, cfg) {
+      assert.equal(cfg, DOMPURIFY_CONFIG);
+      return html;
     }
-  }
+  };
+  configureDomPurifyInstance(fakePurify);
+  assert.equal(typeof hooks.uponSanitizeElement, 'function');
+  assert.equal(typeof hooks.afterSanitizeAttributes, 'function');
 
-  const clean = sanitizeRenderedHtml('<dummy>', MockDOMParser);
-  assert.ok(!clean.includes('<script'), 'script must be dropped');
-  assert.ok(!clean.includes('<noscript'), 'noscript mXSS vector must be dropped');
-  assert.ok(!clean.includes('<svg'), 'svg must be dropped');
-  assert.ok(!clean.includes('<template'), 'template must be dropped');
-  assert.ok(!clean.includes('javascript:'), 'javascript: URL must be stripped');
-  assert.ok(!clean.includes('onclick'), 'event handlers must be stripped');
-  assert.ok(!clean.includes('style='), 'inline style must be stripped');
-  assert.ok(!clean.includes('type="text"'), 'non-checkbox input must be dropped');
-  assert.ok(clean.includes('href="https://example.com"'), 'safe href must be preserved');
-  assert.ok(clean.includes('rel="noopener noreferrer"'), 'target=_blank must enforce noopener noreferrer');
-  assert.ok(clean.includes('type="checkbox"') && clean.includes('disabled=""'), 'GFM checkbox preserved as disabled');
+  // Hook 1: non-checkbox <input> must be detached
+  let removed = false;
+  const textInput = {
+    tagName: 'INPUT',
+    getAttribute: (k) => (k === 'type' ? 'text' : null),
+    parentNode: { removeChild: () => { removed = true; } }
+  };
+  hooks.uponSanitizeElement(textInput, { tagName: 'input' });
+  assert.equal(removed, true);
+
+  // Hook 2: checkbox <input> forced disabled, unsafe href removed, target=_blank enforces noopener noreferrer
+  const attrs = new Map([['href', '//evil.example/phish'], ['target', '_blank']]);
+  const anchorNode = {
+    tagName: 'A',
+    hasAttribute: (k) => attrs.has(k),
+    getAttribute: (k) => attrs.get(k) ?? null,
+    setAttribute: (k, v) => attrs.set(k, v),
+    removeAttribute: (k) => attrs.delete(k)
+  };
+  hooks.afterSanitizeAttributes(anchorNode);
+  assert.equal(attrs.has('href'), false, 'protocol-relative href must be removed');
+  assert.equal(attrs.get('rel'), 'noopener noreferrer');
+
+  const cbAttrs = new Map([['type', 'checkbox']]);
+  const cbNode = {
+    tagName: 'INPUT',
+    hasAttribute: (k) => cbAttrs.has(k),
+    getAttribute: (k) => cbAttrs.get(k) ?? null,
+    setAttribute: (k, v) => cbAttrs.set(k, v),
+    removeAttribute: (k) => cbAttrs.delete(k)
+  };
+  hooks.afterSanitizeAttributes(cbNode);
+  assert.equal(cbAttrs.get('disabled'), '');
 });
 
-test('extractMathPlaceholders, fixBrokenEmphasis, and parseYamlFrontmatter work cleanly', () => {
+test('markdown-it plugins render GitHub alerts & task lists without corrupting fenced code blocks', () => {
+  const MarkdownIt = require('../../web/js/markdown-it.min.js');
+  const taskLists = require('../../web/js/markdown-it-task-lists.min.js');
+
+  const md = new MarkdownIt({ html: true, breaks: true, linkify: true, typographer: false });
+  md.use(taskLists, { enabled: false });
+  md.use(MarkdownItGitHubAlerts, {
+    icons: {},
+    titles: { note: '', tip: '', important: '', warning: '', caution: '' }
+  });
+  md.renderer.rules.alert_open = (tokens, idx) => {
+    const { title, type } = tokens[idx].meta;
+    const inlineHeader = title ? `<p>${md.renderInline(title)}</p>` : '';
+    return `<div class="markdown-alert markdown-alert-${type}">${inlineHeader}`;
+  };
+
+  const sample = [
+    '> [!NOTE]',
+    '> 正常提示卡片',
+    '',
+    '```markdown',
+    '> [!WARNING] 代码块里的示例绝不能被解析成 alert div',
+    '```',
+    '',
+    '- [x] 完成项',
+    '- [ ] 待办项'
+  ].join('\n');
+
+  const out = md.render(sample);
+  assert.ok(out.includes('<div class="markdown-alert markdown-alert-note"><p>正常提示卡片</p>'), 'alert should render cleanly');
+  assert.ok(out.includes('&gt; [!WARNING] 代码块里的示例绝不能被解析成 alert div'), 'fenced code block alert must remain raw code');
+  assert.ok(!out.includes('markdown-alert-warning'), 'fenced code block must not produce warning alert div');
+  assert.ok(out.includes('class="task-list-item-checkbox"'), 'task list plugin should render GFM checkboxes');
+});
+
+test('extractMathPlaceholders, fixBrokenEmphasis, stripFrontmatterBlock, and parseYamlFrontmatter work cleanly', () => {
   const store = new Map();
-  const out = extractMathPlaceholders('Cost is $100 and $x^2 + y^2 = z^2$ inline.', store);
-  assert.ok(out.includes('$100'), 'currency $100 must not be treated as math');
+  const out = extractMathPlaceholders('Cost is $100 and $200, while $x^2 + y^2 = z^2$ inline.', store);
+  assert.ok(out.includes('$100') && out.includes('$200'), 'currency amounts must not be treated as math');
   assert.equal(store.size, 1);
   assert.equal(store.get('0').tex, 'x^2 + y^2 = z^2');
 
   assert.equal(fixBrokenEmphasis('** bold ** and * italic *'), '**bold** and *italic*');
+  assert.equal(stripFrontmatterBlock('---\ntitle: Test\n---\n# Hello').trim(), '# Hello');
   const parsed = parseYamlFrontmatter('---\ntitle: Test\ntags: [a, b]\n---\n# Hello');
   assert.equal(parsed.frontmatter.title, 'Test');
   assert.equal(parsed.body.trim(), '# Hello');

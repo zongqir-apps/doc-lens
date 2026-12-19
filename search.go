@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/sahilm/fuzzy"
 )
 
 type SearchResultItem struct {
@@ -56,11 +58,42 @@ func (rm *RepoManager) Search(repoID string, query string, mode string, limit in
 	return rm.searchTitlesAndPaths(targetRepos, q, limit)
 }
 
-// searchTitlesAndPaths 从内存缓存树中毫秒级检索标题与路径
+// searchTitlesAndPaths 从内存缓存树中毫秒级检索标题与路径（精确/前缀/包含优先 + sahilm/fuzzy 模糊回退）
 func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, limit int) ([]SearchResultItem, error) {
 	var results []SearchResultItem
 	lowerQ := strings.ToLower(query)
 	seenRealPaths := make(map[string]struct{})
+
+	type fuzzyCandidate struct {
+		item   SearchResultItem
+		target string
+	}
+	var fuzzyPool []fuzzyCandidate
+	enableFuzzy := len([]rune(lowerQ)) >= 2
+
+	buildItem := func(repo *RepoConfig, node *TreeNode, score int) SearchResultItem {
+		cleanPath := strings.TrimPrefix(filepath.ToSlash(node.Path), "/")
+		cleanPrefix := "/" + strings.Trim(repo.RoutePrefix, "/")
+		fullRoute := cleanPrefix + "/" + cleanPath
+		if cleanPrefix == "/" {
+			fullRoute = "/" + cleanPath
+		}
+		title := node.Name
+		ext := strings.ToLower(filepath.Ext(node.Name))
+		if ext != "" {
+			title = strings.TrimSuffix(node.Name, ext)
+		}
+		return SearchResultItem{
+			RepoID:    repo.ID,
+			RepoName:  repo.Name,
+			Path:      cleanPath,
+			FullRoute: fullRoute,
+			Title:     title,
+			Ext:       ext,
+			ModTime:   node.ModTime,
+			Score:     score,
+		}
+	}
 
 	for _, repo := range repos {
 		cached, err := rm.GetCachedTree(repo.ID, false)
@@ -78,45 +111,29 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 				if _, dup := seenRealPaths[realKey]; dup {
 					return
 				}
+				seenRealPaths[realKey] = struct{}{}
+
 				nameLower := strings.ToLower(node.Name)
 				pathLower := strings.ToLower(node.Path)
 
 				score := 0
 				if nameLower == lowerQ {
-					score = 100 // 文件名完全一致
+					score = 1000 // 文件名完全一致
 				} else if strings.HasPrefix(nameLower, lowerQ) {
-					score = 80 // 文件名前缀匹配
+					score = 800 // 文件名前缀匹配
 				} else if strings.Contains(nameLower, lowerQ) {
-					score = 60 // 文件名包含
+					score = 600 // 文件名包含
 				} else if strings.Contains(pathLower, lowerQ) {
-					score = 30 // 路径包含
+					score = 300 // 路径包含
 				}
 
 				if score > 0 {
-					seenRealPaths[realKey] = struct{}{}
-					cleanPath := strings.TrimPrefix(filepath.ToSlash(node.Path), "/")
-					cleanPrefix := "/" + strings.Trim(repo.RoutePrefix, "/")
-					fullRoute := cleanPrefix + "/" + cleanPath
-					if cleanPrefix == "/" {
-						fullRoute = "/" + cleanPath
-					}
-
-					// 尝试从文件名推导易读标题
-					title := node.Name
-					ext := strings.ToLower(filepath.Ext(node.Name))
-					if ext != "" {
-						title = strings.TrimSuffix(node.Name, ext)
-					}
-
-					results = append(results, SearchResultItem{
-						RepoID:     repo.ID,
-						RepoName:   repo.Name,
-						Path:       cleanPath,
-						FullRoute:  fullRoute,
-						Title:      title,
-						Ext:        ext,
-						ModTime:    node.ModTime,
-						Score:      score,
+					results = append(results, buildItem(repo, node, score))
+				} else if enableFuzzy {
+					item := buildItem(repo, node, 0)
+					fuzzyPool = append(fuzzyPool, fuzzyCandidate{
+						item:   item,
+						target: item.Title + " " + item.Path,
 					})
 				}
 			}
@@ -127,6 +144,26 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 		}
 
 		collect(cached.Root)
+	}
+
+	if enableFuzzy && len(fuzzyPool) > 0 && len(results) < limit {
+		targets := make([]string, len(fuzzyPool))
+		for i, c := range fuzzyPool {
+			targets[i] = c.target
+		}
+		matches := fuzzy.Find(query, targets)
+		for _, m := range matches {
+			sc := 100 + m.Score
+			if sc < 10 {
+				sc = 10
+			}
+			if sc > 250 {
+				sc = 250
+			}
+			item := fuzzyPool[m.Index].item
+			item.Score = sc
+			results = append(results, item)
+		}
 	}
 
 	// 按相关度降序、修改时间降序排序

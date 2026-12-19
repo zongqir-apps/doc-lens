@@ -1,8 +1,10 @@
 import { SVG_ICONS } from './icons.js';
+import MarkdownItGitHubAlerts from './markdown-it-github-alerts.js';
 import { setupLazyMermaidObserver } from './mermaid.js';
+import { openImageLightbox } from './mermaid-lightbox.js';
 import { getFlattenedDocList } from './pagination.js';
 import { routeTo } from './reader.js';
-import { extractMathPlaceholders, fixBrokenEmphasis, parseYamlFrontmatter, sanitizeRenderedHtml } from './sanitize.js';
+import { extractMathPlaceholders, fixBrokenEmphasis, parseYamlFrontmatter, sanitizeRenderedHtml, stripFrontmatterBlock } from './sanitize.js';
 import { el, mathStore, mermaidStore, state } from './state.js';
 import { generateTOC } from './toc.js';
 import { copyTextToClipboard, escapeHtml, mergeOverlappingPaths, normalizePath, unescapeHtml } from './utils.js';
@@ -19,6 +21,18 @@ export function initMarkdownParser() {
       linkify: true,
       typographer: false
     });
+    if (typeof window.markdownitTaskLists === 'function') {
+      mdParser.use(window.markdownitTaskLists, { enabled: false });
+    }
+    mdParser.use(MarkdownItGitHubAlerts, {
+      icons: {},
+      titles: { note: '', tip: '', important: '', warning: '', caution: '' }
+    });
+    mdParser.renderer.rules.alert_open = (tokens, idx) => {
+      const { title, type } = tokens[idx].meta;
+      const inlineHeader = title ? `<p>${mdParser.renderInline(title)}</p>` : '';
+      return `<div class="markdown-alert markdown-alert-${type}">${inlineHeader}`;
+    };
   }
 }
 
@@ -78,15 +92,27 @@ async function renderMathFormulasAsync() {
   }
 }
 
-export function renderMarkdownDoc(rawMarkdown) {
+export function renderMarkdownDoc(rawMarkdown, serverFrontmatter = null, serverRawYaml = '') {
   mermaidStore.clear();
   mathStore.clear();
 
-  const { frontmatter, rawYaml, body } = parseYamlFrontmatter(rawMarkdown);
+  let frontmatter = null;
+  let rawYaml = '';
+  let body = rawMarkdown || '';
+  if (serverFrontmatter && typeof serverFrontmatter === 'object' && Object.keys(serverFrontmatter).length > 0) {
+    frontmatter = serverFrontmatter;
+    rawYaml = serverRawYaml || '';
+    body = stripFrontmatterBlock(body);
+  } else {
+    const parsed = parseYamlFrontmatter(body);
+    frontmatter = parsed.frontmatter;
+    rawYaml = parsed.rawYaml;
+    body = parsed.body;
+  }
   const propertiesHtml = buildPropertiesCardHtml(frontmatter, rawYaml);
 
   const mathProtected = extractMathPlaceholders(body, mathStore);
-  const preprocessed = fixBrokenEmphasis(preprocessGithubAlertsFast(mathProtected));
+  const preprocessed = fixBrokenEmphasis(mathProtected);
   let html = mdParser ? sanitizeRenderedHtml(mdParser.render(preprocessed)) : '<pre>' + escapeHtml(body) + '</pre>';
 
   if (mathStore.size > 0) {
@@ -192,10 +218,10 @@ function resolveMarkdownImages() {
     }
     img.setAttribute('loading', 'lazy');
     const alt = img.getAttribute('alt');
-    img.setAttribute('title', alt ? `${alt} (点击在新标签页查看原始大图)` : '点击在新标签页查看原始大图');
+    img.setAttribute('title', alt ? `${alt} (点击全屏缩放查看)` : '点击全屏缩放查看');
 
     img.addEventListener('click', () => {
-      window.open(img.src, '_blank');
+      openImageLightbox(img.src, alt || '');
     });
 
     img.addEventListener('error', () => {
@@ -443,8 +469,10 @@ function buildPropertiesCardHtml(fm, rawYaml) {
       }
     } else if (typeof val === 'string' && (val.startsWith('http://') || val.startsWith('https://'))) {
       valHtml = `<a href="${escapeHtml(val)}" target="_blank" rel="noopener noreferrer" class="prop-link">${escapeHtml(val)}</a>`;
+    } else if (val !== null && typeof val === 'object') {
+      valHtml = `<code class="prop-value-text">${escapeHtml(JSON.stringify(val))}</code>`;
     } else {
-      valHtml = `<span class="prop-value-text">${escapeHtml(String(val))}</span>`;
+      valHtml = `<span class="prop-value-text">${escapeHtml(String(val == null ? '' : val))}</span>`;
     }
 
     rowsHtml += `
@@ -514,19 +542,6 @@ function bindPropertiesCardEvents() {
       rawBtn.textContent = isHidden ? '隐藏原始 YAML' : '查看原始 YAML';
     });
   }
-}
-
-function preprocessGithubAlertsFast(text) {
-  return text.replace(/^>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][^\S\r\n]*(.*)(?:\r?\n((?:>.*(?:\r?\n|$))*)|$)?/gmi, (match, type, inlineText, content) => {
-    let combined = (inlineText || '').trim();
-    if (content) {
-      const cleanContent = content.replace(/^>\s?/gm, '');
-      combined = combined ? (combined + '\n' + cleanContent) : cleanContent;
-    }
-    const t = type.toLowerCase();
-    const contentHtml = mdParser ? mdParser.render(combined) : combined;
-    return `\n<div class="markdown-alert markdown-alert-${t}">${contentHtml}</div>\n`;
-  });
 }
 
 export function getLanguageInfo(filePath) {

@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/hashicorp/golang-lru/v2/simplelru"
 )
 
 func isASCIIDigit(b byte) bool {
@@ -182,16 +184,18 @@ type RecentFileInfo struct {
 }
 
 type FileContentResponse struct {
-	Path        string `json:"path"`
-	RelPath     string `json:"rel_path"`
-	RepoID      string `json:"repo_id"`
-	RepoName    string `json:"repo_name"`
-	Type        string `json:"type"` // "markdown" | "html" | "code" | "binary"
-	Content     string `json:"content,omitempty"`
-	Size        int64  `json:"size"`
-	Lines       int    `json:"lines"`
-	ModTime     int64  `json:"mod_time"`
-	RoutePrefix string `json:"route_prefix"`
+	Path           string         `json:"path"`
+	RelPath        string         `json:"rel_path"`
+	RepoID         string         `json:"repo_id"`
+	RepoName       string         `json:"repo_name"`
+	Type           string         `json:"type"` // "markdown" | "html" | "code" | "binary"
+	Content        string         `json:"content,omitempty"`
+	Frontmatter    map[string]any `json:"frontmatter,omitempty"`
+	RawFrontmatter string         `json:"raw_frontmatter,omitempty"`
+	Size           int64          `json:"size"`
+	Lines          int            `json:"lines"`
+	ModTime        int64          `json:"mod_time"`
+	RoutePrefix    string         `json:"route_prefix"`
 }
 
 type CachedTree struct {
@@ -227,8 +231,9 @@ type RepoManager struct {
 	sortedRepos   []RepoConfig
 	treeCache     map[string]*CachedTree
 	treeInflight  map[string]*treeFlight
-	docCache      map[string]*CachedDoc
+	docCache      *simplelru.LRU[string, *CachedDoc]
 	docCacheBytes int64
+	docCacheMu    sync.Mutex
 	cacheMu       sync.RWMutex
 }
 
@@ -244,8 +249,16 @@ func NewRepoManager(repos []RepoConfig) *RepoManager {
 		sortedRepos:  sorted,
 		treeCache:    make(map[string]*CachedTree),
 		treeInflight: make(map[string]*treeFlight),
-		docCache:     make(map[string]*CachedDoc),
 	}
+	lruCache, _ := simplelru.NewLRU[string, *CachedDoc](maxDocCacheEntries, func(_ string, doc *CachedDoc) {
+		if doc != nil {
+			rm.docCacheBytes -= doc.MemBytes
+			if rm.docCacheBytes < 0 {
+				rm.docCacheBytes = 0
+			}
+		}
+	})
+	rm.docCache = lruCache
 
 	// 启动后台静默异步预热所有仓库树，确保用户访问时永远 0ms 命中
 	go func() {
@@ -369,19 +382,19 @@ func (rm *RepoManager) SafeResolve(repo *RepoConfig, relPath string) (string, er
 func (rm *RepoManager) InvalidateCache(repoID string) {
 	rm.cacheMu.Lock()
 	delete(rm.treeCache, repoID)
+	rm.cacheMu.Unlock()
+
+	rm.docCacheMu.Lock()
 	prefix := repoID + ":"
-	for k, doc := range rm.docCache {
+	for _, k := range rm.docCache.Keys() {
 		if strings.HasPrefix(k, prefix) {
-			if doc != nil {
-				rm.docCacheBytes -= doc.MemBytes
-			}
-			delete(rm.docCache, k)
+			rm.docCache.Remove(k)
 		}
 	}
-	if rm.docCacheBytes < 0 {
+	if rm.docCache.Len() == 0 {
 		rm.docCacheBytes = 0
 	}
-	rm.cacheMu.Unlock()
+	rm.docCacheMu.Unlock()
 }
 
 func (rm *RepoManager) GetCachedTree(repoID string, forceRefresh bool) (*CachedTree, error) {
@@ -753,9 +766,9 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 	modNano := info.ModTime().UnixNano()
 	size := info.Size()
 
-	rm.cacheMu.RLock()
-	cached, ok := rm.docCache[cacheKey]
-	rm.cacheMu.RUnlock()
+	rm.docCacheMu.Lock()
+	cached, ok := rm.docCache.Get(cacheKey)
+	rm.docCacheMu.Unlock()
 
 	if ok && cached.ModNano == modNano && cached.Size == size {
 		return cached, nil
@@ -771,20 +784,28 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 		return nil, errors.New("file type not allowed for preview")
 	}
 	fileType := detectFileType(ext)
+	contentStr := string(data)
+	lines := strings.Count(contentStr, "\n") + 1
 
-	lines := strings.Count(string(data), "\n") + 1
+	var fm map[string]any
+	var rawFm string
+	if fileType == "markdown" {
+		fm, rawFm, _ = parseMarkdownFrontmatter(contentStr)
+	}
 
 	resp := &FileContentResponse{
-		Path:        filepath.ToSlash(filepath.Join(repo.RoutePrefix, relPath)),
-		RelPath:     filepath.ToSlash(relPath),
-		RepoID:      repo.ID,
-		RepoName:    repo.Name,
-		Type:        fileType,
-		Content:     string(data),
-		Size:        size,
-		Lines:       lines,
-		ModTime:     modTime,
-		RoutePrefix: repo.RoutePrefix,
+		Path:           filepath.ToSlash(filepath.Join(repo.RoutePrefix, relPath)),
+		RelPath:        filepath.ToSlash(relPath),
+		RepoID:         repo.ID,
+		RepoName:       repo.Name,
+		Type:           fileType,
+		Content:        contentStr,
+		Frontmatter:    fm,
+		RawFrontmatter: rawFm,
+		Size:           size,
+		Lines:          lines,
+		ModTime:        modTime,
+		RoutePrefix:    repo.RoutePrefix,
 	}
 
 	jsonBytes, err := json.Marshal(resp)
@@ -804,32 +825,22 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 		ETag:      etag,
 	}
 
-	rm.cacheMu.Lock()
-	if old, exists := rm.docCache[cacheKey]; exists && old != nil {
+	rm.docCacheMu.Lock()
+	if old, exists := rm.docCache.Peek(cacheKey); exists && old != nil {
 		rm.docCacheBytes -= old.MemBytes
 	}
-	// 同时按条数上限（500）和总内存字节上限（64MB）淘汰，防止大文件撑爆堆内存
-	targetBytes := int64(maxDocCacheBytes * 3 / 4)
-	if len(rm.docCache) >= maxDocCacheEntries || rm.docCacheBytes+memBytes > maxDocCacheBytes {
-		for k, doc := range rm.docCache {
-			if k == cacheKey {
-				continue
-			}
-			if doc != nil {
-				rm.docCacheBytes -= doc.MemBytes
-			}
-			delete(rm.docCache, k)
-			if len(rm.docCache) <= 300 && rm.docCacheBytes+memBytes <= targetBytes {
-				break
-			}
+	rm.docCache.Add(cacheKey, newCached)
+	rm.docCacheBytes += memBytes
+	// 真正 O(1) LRU 按字节预算从最久未访问条目开始淘汰，绝不随机误删热点文档
+	for rm.docCacheBytes > maxDocCacheBytes && rm.docCache.Len() > 1 {
+		if _, _, evicted := rm.docCache.RemoveOldest(); !evicted {
+			break
 		}
 	}
 	if rm.docCacheBytes < 0 {
 		rm.docCacheBytes = 0
 	}
-	rm.docCache[cacheKey] = newCached
-	rm.docCacheBytes += memBytes
-	rm.cacheMu.Unlock()
+	rm.docCacheMu.Unlock()
 
 	return newCached, nil
 }

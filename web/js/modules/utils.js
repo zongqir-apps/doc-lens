@@ -60,14 +60,39 @@ export async function copyTextToClipboard(text) {
   }
 }
 
+const relativeTimeFormatterCache = new Map();
+
+function getRelativeTimeFormatter(lang) {
+  if (typeof Intl === 'undefined' || typeof Intl.RelativeTimeFormat !== 'function') return null;
+  if (!relativeTimeFormatterCache.has(lang)) {
+    try {
+      relativeTimeFormatterCache.set(lang, new Intl.RelativeTimeFormat(lang, { numeric: 'auto', style: 'narrow' }));
+    } catch (_) {
+      return null;
+    }
+  }
+  return relativeTimeFormatterCache.get(lang);
+}
+
 export function formatTimeAgo(ms) {
   const diff = Math.floor((Date.now() - ms) / 1000);
-  const t = window.t;
+  const curLang = (typeof window !== 'undefined' && window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
+  const t = typeof window !== 'undefined' ? window.t : null;
   if (diff < 60) return t ? t('time.justNow') : '刚刚';
-  if (diff < 3600) return t ? t('time.minutesAgo', { min: Math.floor(diff / 60) }) : `${Math.floor(diff / 60)}分钟前`;
-  if (diff < 86400) return t ? t('time.hoursAgo', { hour: Math.floor(diff / 3600) }) : `${Math.floor(diff / 3600)}小时前`;
-  if (diff < 86400 * 30) return t ? t('time.daysAgo', { day: Math.floor(diff / 86400) }) : `${Math.floor(diff / 86400)}天前`;
-  const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
+
+  const rtf = getRelativeTimeFormatter(curLang);
+  if (diff < 3600) {
+    const mins = Math.floor(diff / 60);
+    return rtf ? rtf.format(-mins, 'minute') : (t ? t('time.minutesAgo', { min: mins }) : `${mins}分钟前`);
+  }
+  if (diff < 86400) {
+    const hours = Math.floor(diff / 3600);
+    return rtf ? rtf.format(-hours, 'hour') : (t ? t('time.hoursAgo', { hour: hours }) : `${hours}小时前`);
+  }
+  if (diff < 86400 * 30) {
+    const days = Math.floor(diff / 86400);
+    return rtf ? rtf.format(-days, 'day') : (t ? t('time.daysAgo', { day: days }) : `${days}天前`);
+  }
   return new Date(ms).toLocaleDateString([curLang], { month: 'numeric', day: 'numeric' });
 }
 

@@ -411,7 +411,7 @@ export function renderDocument(doc) {
   }
 
   if (doc.type === 'markdown') {
-    renderMarkdownDoc(doc.content);
+    renderMarkdownDoc(doc.content, doc.frontmatter, doc.raw_frontmatter);
   } else if (doc.type === 'html') {
     renderHtmlDoc(doc.path, doc.content);
   } else {

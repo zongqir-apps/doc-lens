@@ -7,12 +7,6 @@ import { escapeHtml } from './utils.js';
  *   "* text*"  → "*text*"     (开启星号后的空格)
  *   "*text *"  → "*text*"     (闭合星号前的空格)
  *   "** text**" → "**text**"  (strong 版本同理)
- *
- * 安全排除：
- *   - 行首 `* ` / `- ` / `1. ` 等列表项不动
- *   - `---` / `***` / `___` 水平线不动
- *   - ``` ` ``` 和 ``` `` ``` 行内代码内部不动
- *   - ``` ``` ``` 围栏代码块整段跳过
  */
 export function fixBrokenEmphasis(text) {
   const lines = text.split('\n');
@@ -40,16 +34,13 @@ export function fixBrokenEmphasis(text) {
       continue;
     }
 
-    // 严格保护行首列表项标记（如 "* ", "  * ", "- ", "1. "），彻底隔离列表结构符号，避免被正则误伤
+    // 严格保护行首列表项标记（如 "* ", "  * ", "- ", "1. "），彻底隔离列表结构符号
     const listMatch = line.match(/^([ \t]*[*+-] +|[ \t]*\d+\. +)/);
     const prefix = listMatch ? listMatch[0] : '';
     const body = listMatch ? line.slice(prefix.length) : line;
 
-    // 对非代码块行，跳过行内代码段后修复 emphasis 内部首尾空格
-    // 策略：按行内代码分割，采用成对定界符匹配，仅修剪内部空格，绝不吞噬定界符外部空格
     const segments = body.split(/(`{1,2}[^`]+`{1,2})/);
     const fixed = segments.map((seg, idx) => {
-      // 奇数索引是行内代码匹配，不动
       if (idx % 2 === 1) return seg;
 
       let s = seg;
@@ -62,7 +53,7 @@ export function fixBrokenEmphasis(text) {
         return `***${t}***`;
       });
 
-      // 2. 粗体: ** content ** → **content** (修复开启/闭合多余空格，成对处理避免吞噬外部正常空格)
+      // 2. 粗体: ** content ** → **content**
       s = s.replace(/(?<!\*)\*{2}([ \t]*)([\s\S]+?)([ \t]*)\*{2}(?!\*)/g, (match, p1, p2, p3) => {
         const t = p2.trim();
         if (!t || /^\*+$/.test(t)) return match;
@@ -70,7 +61,7 @@ export function fixBrokenEmphasis(text) {
         return `**${t}**`;
       });
 
-      // 3. 斜体: * content * → *content* (仅处理成对且无比较/数学符号的安全斜体)
+      // 3. 斜体: * content * → *content*
       s = s.replace(/(?<!\*)\*([ \t]*)([^\n*+=<>]+?)([ \t]*)\*(?!\*)/g, (match, p1, p2, p3) => {
         if (!p1 && !p3) return match;
         const t = p2.trim();
@@ -86,43 +77,6 @@ export function fixBrokenEmphasis(text) {
 
   return result.join('\n');
 }
-
-// 严格白名单 HTML 清洗器：防黑名单遗漏与 <noscript>/<template>/<svg> 命名空间混淆型 mXSS
-const ALLOWED_HTML_TAGS = new Set([
-  'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-  'p', 'br', 'hr', 'blockquote', 'pre', 'code',
-  'ul', 'ol', 'li', 'dl', 'dt', 'dd',
-  'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col',
-  'a', 'img', 'strong', 'b', 'em', 'i', 'del', 's', 'ins', 'u', 'sub', 'sup',
-  'mark', 'kbd', 'samp', 'var', 'abbr', 'cite', 'q', 'small',
-  'span', 'div', 'details', 'summary', 'figure', 'figcaption',
-  'section', 'article', 'header', 'footer', 'nav', 'aside',
-  'ruby', 'rt', 'rp', 'wbr', 'input'
-]);
-
-// 不允许其子节点落盘的危险容器标签（连同子树整体丢弃）
-const DROP_SUBTREE_TAGS = new Set([
-  'script', 'style', 'iframe', 'object', 'embed', 'applet', 'base', 'meta', 'link',
-  'form', 'textarea', 'select', 'option', 'button', 'frame', 'frameset',
-  'noscript', 'template', 'svg', 'math', 'title', 'xmp', 'noembed', 'noframes'
-]);
-
-const ALLOWED_GLOBAL_ATTRS = new Set([
-  'class', 'id', 'title', 'dir', 'lang', 'role', 'aria-label', 'aria-hidden'
-]);
-
-const ALLOWED_TAG_ATTRS = {
-  a: new Set(['href', 'target', 'rel']),
-  img: new Set(['src', 'alt', 'width', 'height', 'loading', 'decoding']),
-  th: new Set(['colspan', 'rowspan', 'align', 'valign', 'scope']),
-  td: new Set(['colspan', 'rowspan', 'align', 'valign']),
-  col: new Set(['span', 'width']),
-  colgroup: new Set(['span']),
-  ol: new Set(['start', 'reversed', 'type']),
-  li: new Set(['value']),
-  details: new Set(['open']),
-  input: new Set(['type', 'checked', 'disabled'])
-};
 
 export function isSafeHtmlUrl(rawVal, attrName, tagName) {
   if (!rawVal) return false;
@@ -158,87 +112,85 @@ export function isSafeHtmlUrl(rawVal, attrName, tagName) {
   return false;
 }
 
-export function sanitizeRenderedHtml(dirtyHtml, customParser = null) {
+// DOMPurify 严格安全配置：禁用 SVG/MathML/表单/样式与任意 data-*，仅保留必要 GFM 与占位属性
+export const DOMPURIFY_CONFIG = {
+  USE_PROFILES: { html: true },
+  ADD_TAGS: ['input'],
+  ADD_ATTR: ['target', 'data-math-key', 'data-chart-key', 'data-line'],
+  FORBID_TAGS: [
+    'script', 'style', 'iframe', 'object', 'embed', 'applet', 'base', 'meta', 'link',
+    'form', 'textarea', 'select', 'option', 'button', 'frame', 'frameset',
+    'noscript', 'template', 'svg', 'math', 'title', 'xmp', 'noembed', 'noframes'
+  ],
+  FORBID_ATTR: ['style', 'srcdoc'],
+  ALLOW_DATA_ATTR: false
+};
+
+const hookedPurifyInstances = new WeakSet();
+
+export function configureDomPurifyInstance(purify) {
+  if (!purify || typeof purify.addHook !== 'function' || hookedPurifyInstances.has(purify)) {
+    return purify;
+  }
+  hookedPurifyInstances.add(purify);
+
+  // 仅放行 GFM 任务列表 checkbox，其余 <input> 一律剥离，并强制 disabled
+  purify.addHook('uponSanitizeElement', (node, data) => {
+    if (data && data.tagName === 'input' && node && typeof node.getAttribute === 'function') {
+      const inputType = (node.getAttribute('type') || '').toLowerCase();
+      if (inputType !== 'checkbox') {
+        if (node.parentNode) node.parentNode.removeChild(node);
+      }
+    }
+  });
+
+  // 强制执行严格 URL 协议校验与外链 noopener noreferrer 隔离
+  purify.addHook('afterSanitizeAttributes', (node) => {
+    if (!node || !node.tagName || typeof node.getAttribute !== 'function') return;
+    const tag = node.tagName.toLowerCase();
+
+    if (tag === 'input') {
+      const inputType = (node.getAttribute('type') || '').toLowerCase();
+      if (inputType !== 'checkbox') {
+        if (node.parentNode) node.parentNode.removeChild(node);
+        return;
+      }
+      node.setAttribute('type', 'checkbox');
+      node.setAttribute('disabled', '');
+    }
+
+    for (const attrName of ['href', 'src']) {
+      if (node.hasAttribute && node.hasAttribute(attrName)) {
+        const val = node.getAttribute(attrName);
+        if (!isSafeHtmlUrl(val, attrName, tag)) {
+          node.removeAttribute(attrName);
+        }
+      }
+    }
+
+    if (node.hasAttribute && node.hasAttribute('target')) {
+      const targetVal = (node.getAttribute('target') || '').trim();
+      if (targetVal !== '_blank' && targetVal !== '_self') {
+        node.removeAttribute('target');
+      } else if (tag === 'a' && targetVal === '_blank') {
+        node.setAttribute('rel', 'noopener noreferrer');
+      }
+    }
+  });
+
+  return purify;
+}
+
+export function sanitizeRenderedHtml(dirtyHtml, customPurify = null) {
   if (!dirtyHtml) return '';
   try {
-    const ParserCtor = customParser || (typeof DOMParser !== 'undefined' ? DOMParser : null);
-    if (!ParserCtor) {
-      return escapeHtml(dirtyHtml);
+    const purify = customPurify || (typeof window !== 'undefined' && window.DOMPurify ? window.DOMPurify : null);
+    if (purify && typeof purify.sanitize === 'function') {
+      configureDomPurifyInstance(purify);
+      return purify.sanitize(dirtyHtml, DOMPURIFY_CONFIG);
     }
-    const parser = new ParserCtor();
-    const doc = parser.parseFromString(dirtyHtml, 'text/html');
-    const outDoc = doc.implementation && doc.implementation.createHTMLDocument
-      ? doc.implementation.createHTMLDocument('')
-      : doc;
-
-    const rebuildNode = (srcNode) => {
-      if (srcNode.nodeType === 3) {
-        return outDoc.createTextNode(srcNode.nodeValue || '');
-      }
-      if (srcNode.nodeType !== 1) {
-        return null;
-      }
-      const tag = srcNode.tagName.toLowerCase();
-      if (DROP_SUBTREE_TAGS.has(tag)) {
-        return null;
-      }
-      if (!ALLOWED_HTML_TAGS.has(tag)) {
-        // 未知非危险标签剥壳保留安全文本子树
-        const frag = outDoc.createDocumentFragment();
-        for (const child of Array.from(srcNode.childNodes || [])) {
-          const rebuilt = rebuildNode(child);
-          if (rebuilt) frag.appendChild(rebuilt);
-        }
-        return frag;
-      }
-      if (tag === 'input') {
-        const inputType = (srcNode.getAttribute('type') || '').toLowerCase();
-        if (inputType !== 'checkbox') {
-          return null;
-        }
-      }
-
-      const cleanEl = outDoc.createElement(tag);
-      const tagAllowed = ALLOWED_TAG_ATTRS[tag];
-      for (const attr of Array.from(srcNode.attributes || [])) {
-        const name = attr.name.toLowerCase();
-        const val = (attr.value || '').trim();
-        if (name.startsWith('on') || name === 'style' || name === 'srcdoc') continue;
-        const allowed = ALLOWED_GLOBAL_ATTRS.has(name) ||
-          (tagAllowed && tagAllowed.has(name)) ||
-          name === 'data-math-key' || name === 'data-chart-key' || name === 'data-line';
-        if (!allowed) continue;
-
-        if (name === 'href' || name === 'src') {
-          if (!isSafeHtmlUrl(val, name, tag)) continue;
-        }
-        if (name === 'target') {
-          if (val !== '_blank' && val !== '_self') continue;
-        }
-        cleanEl.setAttribute(name, val);
-      }
-
-      if (tag === 'input') {
-        cleanEl.setAttribute('type', 'checkbox');
-        cleanEl.setAttribute('disabled', '');
-      }
-      if (tag === 'a' && cleanEl.getAttribute('target') === '_blank') {
-        cleanEl.setAttribute('rel', 'noopener noreferrer');
-      }
-
-      for (const child of Array.from(srcNode.childNodes || [])) {
-        const rebuilt = rebuildNode(child);
-        if (rebuilt) cleanEl.appendChild(rebuilt);
-      }
-      return cleanEl;
-    };
-
-    const container = outDoc.createElement('div');
-    for (const child of Array.from(doc.body.childNodes || [])) {
-      const rebuilt = rebuildNode(child);
-      if (rebuilt) container.appendChild(rebuilt);
-    }
-    return container.innerHTML;
+    // Fail-closed：若 DOMPurify 未就绪，拒绝输出未清洗 HTML，退化为纯转义文本
+    return escapeHtml(dirtyHtml);
   } catch (_) {
     return escapeHtml(dirtyHtml);
   }
@@ -255,7 +207,6 @@ export function extractMathPlaceholders(markdown, store) {
 
   const protectLineMath = (line) => {
     if (!line.includes('$')) return line;
-    // 跳过行内代码 `...`
     const parts = [];
     let i = 0;
     const n = line.length;
@@ -400,19 +351,27 @@ export function extractMathPlaceholders(markdown, store) {
   return result.join('\n');
 }
 
-// 1. 轻量解析 Markdown 顶部的 YAML Frontmatter（纯原生，零外部依赖，毫秒级解析）
+// 剥离 Markdown 顶部 YAML Frontmatter 围栏（正常路径由 Go 后端 yaml.v3 解析下发结构化 frontmatter）
+export function stripFrontmatterBlock(markdown) {
+  if (!markdown || typeof markdown !== 'string') return '';
+  const clean = markdown.replace(/^\uFEFF/, '');
+  const match = clean.match(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)(?:\r?\n|$)/);
+  return match ? clean.slice(match[0].length) : markdown;
+}
+
+// 兼容兜底：仅用于旧版离线缓存或未携带服务端 frontmatter 字段的场景
 export function parseYamlFrontmatter(markdown) {
-  if (!markdown || typeof markdown !== 'string' || !markdown.startsWith('---')) {
+  if (!markdown || typeof markdown !== 'string') {
     return { frontmatter: null, rawYaml: '', body: markdown || '' };
   }
-
-  const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  const clean = markdown.replace(/^\uFEFF/, '');
+  const match = clean.match(/^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)(?:\r?\n|$)/);
   if (!match) {
     return { frontmatter: null, rawYaml: '', body: markdown };
   }
 
   const rawYaml = match[1];
-  const body = markdown.slice(match[0].length);
+  const body = clean.slice(match[0].length);
   const data = {};
   const lines = rawYaml.split(/\r?\n/);
   let currentKey = null;
@@ -422,37 +381,28 @@ export function parseYamlFrontmatter(markdown) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
 
-    // 多行列表项匹配: "  - item" 或 "- item"
     const listMatch = line.match(/^\s*-\s+(.*)$/);
     if (listMatch && currentKey && Array.isArray(data[currentKey])) {
-      let val = listMatch[1].trim().replace(/^['"](.*)['"]$/, '$1');
-      data[currentKey].push(val);
+      data[currentKey].push(listMatch[1].trim().replace(/^['"](.*)['"]$/, '$1'));
       continue;
     }
 
-    // 键值对匹配: "key: value" 或 "key:"
     const kvMatch = line.match(/^([a-zA-Z0-9_\u4e00-\u9fa5-]+)\s*:\s*(.*)$/);
     if (kvMatch) {
       const key = kvMatch[1].trim();
-      let rawVal = kvMatch[2].trim();
+      const rawVal = kvMatch[2].trim();
       currentKey = key;
-
       if (!rawVal) {
         data[key] = [];
       } else if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
-        const inner = rawVal.slice(1, -1);
-        const items = inner.split(',').map(s => s.trim().replace(/^['"](.*)['"]$/, '$1')).filter(Boolean);
-        data[key] = items;
+        data[key] = rawVal.slice(1, -1).split(',').map(s => s.trim().replace(/^['"](.*)['"]$/, '$1')).filter(Boolean);
       } else {
-        let val = rawVal.replace(/^['"](.*)['"]$/, '$1');
-        data[key] = val;
+        data[key] = rawVal.replace(/^['"](.*)['"]$/, '$1');
       }
     }
   }
 
-  if (Object.keys(data).length === 0) {
-    return { frontmatter: null, rawYaml, body };
-  }
-
-  return { frontmatter: data, rawYaml, body };
+  return Object.keys(data).length > 0
+    ? { frontmatter: data, rawYaml, body }
+    : { frontmatter: null, rawYaml, body };
 }

@@ -454,6 +454,10 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 			resp["rel_path"] = cachedDoc.Resp.RelPath
 			resp["doc_type"] = cachedDoc.Resp.Type
 			resp["content"] = cachedDoc.Resp.Content
+			if len(cachedDoc.Resp.Frontmatter) > 0 {
+				resp["frontmatter"] = cachedDoc.Resp.Frontmatter
+				resp["raw_frontmatter"] = cachedDoc.Resp.RawFrontmatter
+			}
 			resp["size"] = cachedDoc.Resp.Size
 			resp["lines"] = cachedDoc.Resp.Lines
 			resp["mod_time"] = cachedDoc.Resp.ModTime
@@ -493,6 +497,10 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 		"expires_at":   item.ExpiresAt,
 		"view_count":   item.ViewCount,
 		"has_passcode": item.Passcode != "",
+	}
+	if len(cachedDoc.Resp.Frontmatter) > 0 {
+		resp["frontmatter"] = cachedDoc.Resp.Frontmatter
+		resp["raw_frontmatter"] = cachedDoc.Resp.RawFrontmatter
 	}
 
 	setShareCacheControl(w, item, "public, max-age=60, stale-while-revalidate=300")

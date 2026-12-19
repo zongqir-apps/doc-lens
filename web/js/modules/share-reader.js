@@ -451,7 +451,7 @@ export function renderSharedFolder(docData) {
   }
 
   if (docType === 'markdown') {
-    renderMarkdownDoc(docData.content);
+    renderMarkdownDoc(docData.content, docData.frontmatter, docData.raw_frontmatter);
   } else if (docType === 'html') {
     renderHtmlDoc(docData.path, docData.content);
   } else {
@@ -628,7 +628,7 @@ export function renderSharedDocument(docData) {
   }
 
   if (docData.type === 'markdown') {
-    renderMarkdownDoc(docData.content);
+    renderMarkdownDoc(docData.content, docData.frontmatter, docData.raw_frontmatter);
   } else if (docData.type === 'html') {
     renderHtmlDoc(docData.path, docData.content);
   } else {

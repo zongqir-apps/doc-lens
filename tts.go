@@ -14,15 +14,17 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	extast "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/text"
 )
 
 var (
-	ttsReCodeBlock   = regexp.MustCompile("(?s)```[^\n]*\n.*?```")
-	ttsReInlineCode  = regexp.MustCompile("`([^`]+)`")
-	ttsReImage       = regexp.MustCompile(`!\[([^\]]*)\]\([^)]+\)`)
-	ttsReLink        = regexp.MustCompile(`\[([^\]]+)\]\([^)]+\)`)
-	ttsReHTML        = regexp.MustCompile(`<[^>]+>`)
-	ttsReBoldItalic  = regexp.MustCompile(`\*{1,3}([^*]+)\*{1,3}`)
+	ttsMarkdown      = goldmark.New(goldmark.WithExtensions(extension.GFM))
+	ttsReAlertMarker = regexp.MustCompile(`^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*`)
 	ttsReMultiSpaces = regexp.MustCompile(`[ \t]+`)
 )
 
@@ -159,104 +161,102 @@ func (tm *TTSManager) pruneCache() {
 	}
 }
 
-// sanitizeMarkdownForSpeech 清理技术文档与 Markdown 标记，转化为适合人类听觉自然停顿的口语文本
-func sanitizeMarkdownForSpeech(content string) string {
-	text := content
-
-	// 1. 去除首部 YAML frontmatter (--- ... ---)
-	if strings.HasPrefix(text, "---") {
-		parts := strings.SplitN(text, "---", 3)
-		if len(parts) >= 3 {
-			text = parts[2]
+// extractInlineSpeechText 从 goldmark AST 节点中安全提取口语纯文本（自动剔除图片、原始 HTML 与语法标记）
+func extractInlineSpeechText(n ast.Node, source []byte) string {
+	var b strings.Builder
+	_ = ast.Walk(n, func(curr ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
 		}
-	}
-
-	// 2. 去除代码块 (```...```) 替换为提示语，防止 TTS 机械朗诵语法符号
-	text = ttsReCodeBlock.ReplaceAllString(text, "\n[此处为代码块]\n")
-
-	// 3. 去除行内行代码 `code`
-	text = ttsReInlineCode.ReplaceAllString(text, "$1")
-
-	// 4. 去除图片 ![alt](url)
-	text = ttsReImage.ReplaceAllString(text, "")
-
-	// 5. 转换链接 [文字](url) -> 文字
-	text = ttsReLink.ReplaceAllString(text, "$1")
-
-	// 6. 去除 HTML 标签 <...>
-	text = ttsReHTML.ReplaceAllString(text, "")
-
-	// 7. 处理粗体和斜体
-	text = ttsReBoldItalic.ReplaceAllString(text, "$1")
-
-	// 8. 逐行规整：处理标题、引用、列表、表格
-	lines := strings.Split(text, "\n")
-	var result []string
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" {
-			continue
-		}
-
-		// 表格分隔线 (|---|---|) 直接丢弃
-		if strings.HasPrefix(trimmed, "|") && strings.Contains(trimmed, "---") {
-			continue
-		}
-
-		// 表格行 (| a | b |) -> 转为自然顿读
-		if strings.HasPrefix(trimmed, "|") && strings.HasSuffix(trimmed, "|") {
-			trimmed = strings.Trim(trimmed, "|")
-			cols := strings.Split(trimmed, "|")
-			var validCols []string
-			for _, c := range cols {
-				ct := strings.TrimSpace(c)
-				if ct != "" {
-					validCols = append(validCols, ct)
+		switch v := curr.(type) {
+		case *ast.Image, *ast.RawHTML, *ast.HTMLBlock:
+			return ast.WalkSkipChildren, nil
+		case *ast.CodeSpan:
+			for c := v.FirstChild(); c != nil; c = c.NextSibling() {
+				if t, ok := c.(*ast.Text); ok {
+					b.Write(t.Segment.Value(source))
 				}
 			}
-			if len(validCols) > 0 {
-				result = append(result, strings.Join(validCols, "，")+"。")
+			return ast.WalkSkipChildren, nil
+		case *ast.AutoLink:
+			b.Write(v.Label(source))
+			return ast.WalkSkipChildren, nil
+		case *ast.String:
+			b.Write(v.Value)
+		case *ast.Text:
+			b.Write(v.Segment.Value(source))
+			if v.HardLineBreak() || v.SoftLineBreak() {
+				b.WriteByte(' ')
 			}
-			continue
 		}
+		return ast.WalkContinue, nil
+	})
+	return strings.TrimSpace(ttsReMultiSpaces.ReplaceAllString(b.String(), " "))
+}
 
-		// Markdown 标题 (# 一级标题 -> 标题。)
-		if strings.HasPrefix(trimmed, "#") {
-			heading := strings.TrimLeft(trimmed, "#")
-			heading = strings.TrimSpace(heading)
-			if heading != "" {
-				result = append(result, heading+"。")
-			}
-			continue
-		}
-
-		// 引用行 (> 引用内容)
-		if strings.HasPrefix(trimmed, ">") {
-			quote := strings.TrimPrefix(trimmed, ">")
-			quote = strings.TrimSpace(quote)
-			if quote != "" {
-				result = append(result, quote)
-			}
-			continue
-		}
-
-		// 无序列表 (*, -)
-		if strings.HasPrefix(trimmed, "* ") || strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "+ ") {
-			item := strings.TrimSpace(trimmed[2:])
-			if item != "" {
-				result = append(result, item)
-			}
-			continue
-		}
-
-		result = append(result, trimmed)
+func endsWithSpeechPunct(s string) bool {
+	if s == "" {
+		return false
 	}
+	for _, suffix := range []string{"。", "！", "？", ".", "!", "?", "；", ";", "：", ":"} {
+		if strings.HasSuffix(s, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+// sanitizeMarkdownForSpeech 基于 goldmark AST 清理技术文档与 GFM 标记，转化为适合人类听觉自然停顿的口语文本
+func sanitizeMarkdownForSpeech(content string) string {
+	_, _, body := parseMarkdownFrontmatter(content)
+	source := []byte(body)
+	doc := ttsMarkdown.Parser().Parse(text.NewReader(source))
+
+	var result []string
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch node := n.(type) {
+		case *ast.FencedCodeBlock, *ast.CodeBlock:
+			result = append(result, "[此处为代码块]")
+			return ast.WalkSkipChildren, nil
+		case *ast.HTMLBlock, *ast.ThematicBreak:
+			return ast.WalkSkipChildren, nil
+		case *ast.Heading:
+			heading := extractInlineSpeechText(node, source)
+			if heading != "" {
+				if !endsWithSpeechPunct(heading) {
+					heading += "。"
+				}
+				result = append(result, heading)
+			}
+			return ast.WalkSkipChildren, nil
+		case *extast.TableHeader, *extast.TableRow:
+			var cols []string
+			for cell := node.FirstChild(); cell != nil; cell = cell.NextSibling() {
+				ct := extractInlineSpeechText(cell, source)
+				if ct != "" {
+					cols = append(cols, ct)
+				}
+			}
+			if len(cols) > 0 {
+				result = append(result, strings.Join(cols, "，")+"。")
+			}
+			return ast.WalkSkipChildren, nil
+		case *ast.Paragraph, *ast.TextBlock:
+			txt := extractInlineSpeechText(node, source)
+			txt = strings.TrimSpace(ttsReAlertMarker.ReplaceAllString(txt, ""))
+			if txt != "" {
+				result = append(result, txt)
+			}
+			return ast.WalkSkipChildren, nil
+		}
+		return ast.WalkContinue, nil
+	})
 
 	cleaned := strings.Join(result, "\n\n")
-
-	// 9. 规范标点与多余空隙
 	cleaned = ttsReMultiSpaces.ReplaceAllString(cleaned, " ")
-
 	return strings.TrimSpace(cleaned)
 }
 
