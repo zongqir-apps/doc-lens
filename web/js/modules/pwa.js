@@ -1,6 +1,6 @@
 import { showConfirmDialog } from './dialog.js';
 import { initPodcastSheetAndSleepTimer, toggleListenQueue } from './listen-queue.js';
-import { initMobileNativeTabBarAndKeyboard, initSwipeChapterGesture } from './pwa-mobile.js';
+import { initMobileKeyboardGuard, initSwipeChapterGesture } from './pwa-mobile.js';
 import { initOfflineShelfEvents, openOfflineShelfModal } from './pwa-offline.js';
 import { initSelectionActionPopover } from './pwa-selection.js';
 import { openQuickSearchModal } from './search.js';
@@ -383,7 +383,7 @@ export function syncAppBadge() {
 }
 
 function initPwaV2Features() {
-  initMobileNativeTabBarAndKeyboard();
+  initMobileKeyboardGuard();
   initSwipeChapterGesture();
   initOfflineShelfEvents();
   initPodcastSheetAndSleepTimer();

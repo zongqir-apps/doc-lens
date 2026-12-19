@@ -533,17 +533,10 @@ mark.doc-search-hit.is-primary-hit {
 html.tts-disabled #listenQueueBtn,
 html.tts-disabled #sharedAudioBtn,
 html.tts-disabled .btn-audio,
-html.tts-disabled .mobile-tab-item[data-mob-tab="listen"],
 html.tts-disabled .offline-shelf-tab[data-shelf-tab="audios"],
 html.tts-disabled #docAudioBar,
 html.tts-disabled #listenQueueDrawer {
   display: none !important;
-}
-
-@media (max-width: 768px) {
-  html.tts-disabled body:not(.is-share-mode) .mobile-tab-bar {
-    grid-template-columns: repeat(3, 1fr);
-  }
 }
 
 /* 10. 专业打印 / 导出 PDF 排版 (@media print) */
@@ -577,7 +570,6 @@ html.tts-disabled #listenQueueDrawer {
   .desktop-sidebar-float-btn,
   .desktop-toc-float-btn,
   .fab-container,
-  .mobile-tab-bar,
   .doc-audio-bar,
   .listen-queue-drawer,
   .modal-overlay,

@@ -1,107 +1,20 @@
 /* ==========================================================================
-   PWA v2：移动端原生底部 Tab Bar、离线书架、全屏播客、睡前定时与划词浮层
+   PWA v2：移动端沉浸全屏、虚拟键盘避让、离线书架、全屏播客、睡前定时与划词浮层
    ========================================================================== */
-.mobile-tab-bar {
-  display: none;
-}
-
 @media (max-width: 768px) {
-  body:not(.is-share-mode) .mobile-tab-bar {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 120;
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    align-items: center;
-    height: calc(56px + env(safe-area-inset-bottom, 0px));
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: rgba(255, 255, 255, 0.92);
-    border-top: 1px solid var(--border-default);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.05);
-  }
-
-  [data-theme="dark"] body:not(.is-share-mode) .mobile-tab-bar {
-    background: rgba(20, 21, 25, 0.92);
-    box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.35);
-  }
-
-  /* 虚拟键盘弹起时自动隐去底部固定栏，杜绝顶乱弹窗与输入框 */
-  body.is-keyboard-open .mobile-tab-bar,
+  /* 虚拟键盘弹起时自动隐去悬浮球，杜绝遮挡输入框 */
   body.is-keyboard-open .fab-container {
     display: none !important;
   }
 
-  body:not(.is-share-mode) .content-area {
-    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  .content-area {
+    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
   }
 
-  body:not(.is-share-mode) .doc-audio-bar {
-    bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
-    padding-bottom: 0 !important;
+  .pwa-update-toast,
+  .pwa-toast-notice {
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   }
-
-  body:not(.is-share-mode) .pwa-update-toast,
-  body:not(.is-share-mode) .pwa-toast-notice {
-    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
-  }
-}
-
-.mobile-tab-item {
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  height: 54px;
-  font-size: 10.5px;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 0;
-  transition: color 0.15s ease, transform 0.12s ease;
-}
-
-.mobile-tab-item:active {
-  transform: scale(0.92);
-}
-
-.mobile-tab-item.active {
-  color: var(--accent-color);
-  font-weight: 600;
-}
-
-.mobile-tab-item.is-playing {
-  color: #10b981;
-}
-
-.mobile-tab-icon-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.mobile-tab-badge {
-  position: absolute;
-  top: -4px;
-  right: -10px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--accent-color);
-  color: #ffffff;
-  font-size: 9.5px;
-  font-weight: 700;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
 }
 
 /* 通用轻量消息 Toast */

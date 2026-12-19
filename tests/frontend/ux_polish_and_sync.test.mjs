@@ -284,7 +284,7 @@ test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide i
     if (src.includes('dl-icon')) strayDlIcons.push(`web/css/${cssFile}`);
   }
 
-  assert.equal(htmlLucideCount, 120, `expected 120 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
+  assert.equal(htmlLucideCount, 116, `expected 116 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
   assert.deepEqual(rawSvgs, [], `found unmigrated raw <svg> tags:\n${rawSvgs.join('\n')}`);
   assert.deepEqual(unknownIcons, [], `found invalid Lucide icon names:\n${unknownIcons.join('\n')}`);
   assert.deepEqual(strayDlIcons, [], `found leftover dl-icon references:\n${strayDlIcons.join('\n')}`);
@@ -352,6 +352,11 @@ test('UI refinement guards: zero native dialogs/glyphs, prism load order, mobile
 
   const pwaSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/pwa.js'), 'utf8');
   assert.ok(pwaSrc.includes('if (state.isShareMode) return { updated: false };') && pwaSrc.includes('!state.isShareMode && \'serviceWorker\' in navigator'), 'pwa.js must skip SW registration and /api/version checks in public share mode');
+
+  // Mobile full-screen reading guard: no bottom 4-button fake tab bar, top header controls restored
+  assert.equal(indexHtml.includes('id="mobileTabBar"'), false, 'index.html must not render bottom mobileTabBar');
+  assert.equal(refineCss.includes('body:not(.is-share-mode) #menuBtn'), false, '12-ui-refinement.css must keep top header menu/search/listen buttons visible on mobile');
+  assert.equal(mobileV2Css.includes('.mobile-tab-bar'), false, '10-pwa-mobile-v2.css must not keep dead mobile-tab-bar rules');
 });
 
 test('share-admin multi-channel state: strips emoji labels, switches channels, and notifies hub subscribers', async () => {

@@ -75,11 +75,6 @@ function updateListenQueueUI() {
     badge.textContent = count;
     badge.style.display = count ? 'inline-flex' : 'none';
   }
-  const mobBadge = document.getElementById('mobileTabListenBadge');
-  if (mobBadge) {
-    mobBadge.textContent = count > 99 ? '99+' : String(count);
-    mobBadge.style.display = count ? 'inline-flex' : 'none';
-  }
   syncAppBadge();
   renderListenQueue();
 }
@@ -119,9 +114,6 @@ export function openListenQueue() {
   if (el.listenQueueBtn) el.listenQueueBtn.setAttribute('aria-expanded', 'true');
   positionListenQueue();
   loadListenQueue().catch(() => {});
-  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
-    window.dispatchEvent(new CustomEvent('doclens-overlay-changed'));
-  }
 }
 
 export async function toggleListenQueue() {
@@ -135,9 +127,6 @@ export async function toggleListenQueue() {
 export function closeListenQueue() {
   if (el.listenQueueDrawer) el.listenQueueDrawer.style.display = 'none';
   if (el.listenQueueBtn) el.listenQueueBtn.setAttribute('aria-expanded', 'false');
-  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
-    window.dispatchEvent(new CustomEvent('doclens-overlay-changed'));
-  }
 }
 
 export function renderListenCurrentDocCard() {

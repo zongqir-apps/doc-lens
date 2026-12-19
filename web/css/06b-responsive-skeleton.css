@@ -13,9 +13,9 @@
     min-width: 34px !important;
     height: 34px !important;
     border-radius: var(--radius-sm) !important;
-    border: 1px solid var(--border-default) !important;
-    background-color: var(--bg-surface) !important;
-    box-shadow: var(--shadow-inner-glow) !important;
+    border: 1px solid transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
     align-items: center !important;
     justify-content: center !important;
     cursor: pointer !important;
@@ -24,7 +24,7 @@
 
   .quick-search-trigger:hover {
     background-color: var(--bg-surface-hover) !important;
-    border-color: var(--border-strong) !important;
+    border-color: transparent !important;
   }
 
   .quick-search-trigger:active {
@@ -37,9 +37,9 @@
   }
 
   .quick-search-trigger svg {
-    width: 15px !important;
-    height: 15px !important;
-    color: var(--text-primary) !important;
+    width: 15.5px !important;
+    height: 15.5px !important;
+    color: var(--text-secondary) !important;
   }
 
   .sidebar {
@@ -214,14 +214,15 @@
 
   .btn-shares-hub .shares-count-badge {
     position: absolute !important;
-    top: -4px !important;
-    right: -4px !important;
-    min-width: 15px !important;
-    height: 15px !important;
-    padding: 0 4px !important;
-    font-size: 10px !important;
-    border: 2px solid var(--bg-surface) !important;
-    box-sizing: content-box !important;
+    top: 1px !important;
+    right: 0 !important;
+    min-width: 14px !important;
+    height: 14px !important;
+    padding: 0 3px !important;
+    font-size: 9px !important;
+    line-height: 1 !important;
+    border: 1.5px solid var(--bg-surface) !important;
+    box-sizing: border-box !important;
   }
 
   .content-area {
@@ -236,7 +237,7 @@
     max-width: 100% !important;
     box-sizing: border-box !important;
     overflow-x: hidden !important;
-    padding-bottom: 90px;
+    padding-bottom: 48px;
   }
 
   .article-meta-row {

@@ -651,31 +651,22 @@ function applyFontSize(size) {
   } catch (e) {}
 }
 
-function notifyOverlayStateChanged() {
-  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
-    window.dispatchEvent(new CustomEvent('doclens-overlay-changed'));
-  }
-}
-
 export function toggleMobileSidebar() {
   el.sidebar.classList.toggle('open');
   el.sidebarOverlay.classList.toggle('open');
   document.body.classList.toggle('modal-open', el.sidebar.classList.contains('open'));
-  notifyOverlayStateChanged();
 }
 
 export function openMobileSidebar() {
   el.sidebar.classList.add('open');
   el.sidebarOverlay.classList.add('open');
   document.body.classList.add('modal-open');
-  notifyOverlayStateChanged();
 }
 
 export function closeMobileSidebar() {
   el.sidebar.classList.remove('open');
   el.sidebarOverlay.classList.remove('open');
   document.body.classList.remove('modal-open');
-  notifyOverlayStateChanged();
 }
 
 export function initSidebarTabs() {
@@ -753,7 +744,6 @@ export function openModal(modalEl) {
   modalEl.style.display = '';
   modalEl.classList.add('open');
   document.body.classList.add('modal-open');
-  notifyOverlayStateChanged();
 }
 
 export function closeModal(modalEl) {
@@ -766,7 +756,6 @@ export function closeModal(modalEl) {
     document.body.classList.remove('modal-open');
     restoreModalFocus();
   }
-  notifyOverlayStateChanged();
 }
 
 export function closeAllModals() {
@@ -774,5 +763,4 @@ export function closeAllModals() {
   document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('open'));
   document.body.classList.remove('modal-open');
   restoreModalFocus();
-  notifyOverlayStateChanged();
 }

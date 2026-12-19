@@ -39,7 +39,7 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`web/js/modules/mindmap.js` / `toc.js` / `floating-ui.js`** | Markmap 思维导图钻取、基于 **@floating-ui/dom** 的锚点浮层定位、Pointer Events 统一可拖拽左右侧栏与桌面/移动 TOC 大纲导轨 |
 | **`web/js/modules/audio.js` / `listen-queue.js`** | 底层语音播放条/TTS 合成/MediaSession；稍后听队列 CRUD、当前文档听书卡片、全屏播客卡片与睡前定时关闭 |
 | **`web/js/modules/share-admin.js` / `share-hub.js` / `share-reader.js`** | 单篇文档分享弹窗与多通道配置；全局公开分享管理中心 Hub；访客阅读模式（`X-DocLens-Passcode` 头 + Cookie 免 URL 明文密码） |
-| **`web/js/modules/pwa.js` / `pwa-offline.js` / `pwa-mobile.js` / `pwa-selection.js` / `web/sw.js`** | PWA 更新检测与 WCO 标题栏、离线书架与目录/队列离线缓存、移动端底部 Tab Bar 与左右滑切章手势、基于 **@floating-ui/dom** 的正文划词动作浮层、零拷贝 `Blob.slice` Range 206 Service Worker |
+| **`web/js/modules/pwa.js` / `pwa-offline.js` / `pwa-mobile.js` / `pwa-selection.js` / `web/sw.js`** | PWA 更新检测与 WCO 标题栏、离线书架与目录/队列离线缓存、移动端虚拟键盘避让与左右滑切章手势、基于 **@floating-ui/dom** 的正文划词动作浮层、零拷贝 `Blob.slice` Range 206 Service Worker |
 | **`web/css/01-base-header.css` ~ `12-ui-refinement.css`** | 按精确层叠顺序拆分的 19 个模块化样式表（均 `<800` 行，覆盖顶栏 Ghost 语言 / 工作区与目录树 / 正文与首页宽屏仪表盘 / Markdown、表格滚动容器与媒体 / TOC 弹窗动效与导图 / 悬浮球与响应式 / 搜索命中步进与音频 / 分享弹窗与管理中心 / WCO 与 PWA v2 / 打印排版 / 焦点环与动态减弱） |
 
 ---

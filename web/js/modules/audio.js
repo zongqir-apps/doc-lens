@@ -68,7 +68,7 @@ export function initAudioPlayer() {
     const tEl = event.target;
     const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
     if (el.listenQueueDrawer.contains(tEl) || path.includes(el.listenQueueDrawer)) return;
-    if (tEl && tEl.closest && tEl.closest('#listenQueueBtn, #sharedAudioBtn, #sheetQueueBtn, .mobile-tab-item[data-mob-tab="listen"]')) return;
+    if (tEl && tEl.closest && tEl.closest('#listenQueueBtn, #sharedAudioBtn, #sheetQueueBtn')) return;
     closeListenQueue();
   });
   if (el.audioPrevBtn) el.audioPrevBtn.addEventListener('click', () => playAdjacentQueueItem(-1));
@@ -256,8 +256,6 @@ function updateAudioPlayButtonUI(isPlaying) {
     el.audioPlayIcon.innerHTML = icon(isPlaying ? 'pause' : 'play', { size: 15, solid: true });
   }
   syncPodcastSheetUI();
-  const listenTab = document.querySelector('.mobile-tab-item[data-mob-tab="listen"]');
-  if (listenTab) listenTab.classList.toggle('is-playing', !!isPlaying);
 }
 
 function initMediaSession() {

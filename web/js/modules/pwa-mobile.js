@@ -1,71 +1,9 @@
-import { openAudioPlayerSheet, toggleListenQueue } from './listen-queue.js';
-import { closeAllModals, closeMobileSidebar, openMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
-import { openQuickSearchModal } from './search.js';
-import { audioState, el, state } from './state.js';
+import { el, state } from './state.js';
 import { cleanDocTitle } from './utils.js';
 
-// --- 1. 移动端底部原生 Tab Bar 与虚拟键盘适配 ---
-function setActiveMobileTab(tabKey) {
-  document.querySelectorAll('#mobileTabBar .mobile-tab-item').forEach((btn) => {
-    btn.classList.toggle('active', btn.getAttribute('data-mob-tab') === tabKey);
-  });
-}
-
-function syncMobileTabFromOverlays() {
-  if (el.sidebar && el.sidebar.classList.contains('open')) {
-    setActiveMobileTab('dirs');
-    return;
-  }
-  const searchModal = document.getElementById('searchModal');
-  if (searchModal && searchModal.classList.contains('open')) {
-    setActiveMobileTab('search');
-    return;
-  }
-  const podcastSheet = document.getElementById('audioPlayerSheet');
-  const queueOpen = !!(el.listenQueueDrawer && el.listenQueueDrawer.style.display !== 'none');
-  if ((podcastSheet && podcastSheet.classList.contains('open')) || queueOpen) {
-    setActiveMobileTab('listen');
-    return;
-  }
-  setActiveMobileTab('read');
-}
-
-export function initMobileNativeTabBarAndKeyboard() {
-  const tabBar = document.getElementById('mobileTabBar');
-  if (tabBar) {
-    tabBar.addEventListener('click', (e) => {
-      const btn = e.target.closest('.mobile-tab-item');
-      if (!btn) return;
-      const tab = btn.getAttribute('data-mob-tab');
-      if (tab === 'dirs') {
-        if (el.sidebar && el.sidebar.classList.contains('open')) {
-          closeMobileSidebar();
-        } else {
-          openMobileSidebar();
-        }
-      } else if (tab === 'read') {
-        closeMobileSidebar();
-        closeAllModals();
-        if (el.listenQueueDrawer) el.listenQueueDrawer.style.display = 'none';
-        setActiveMobileTab('read');
-      } else if (tab === 'search') {
-        closeMobileSidebar();
-        openQuickSearchModal();
-      } else if (tab === 'listen') {
-        closeMobileSidebar();
-        if (audioState.audio && audioState.audio.src && (audioState.currentDoc || audioState.queueItem)) {
-          openAudioPlayerSheet();
-        } else {
-          toggleListenQueue();
-        }
-      }
-      syncMobileTabFromOverlays();
-    });
-    window.addEventListener('doclens-overlay-changed', syncMobileTabFromOverlays);
-  }
-
-  // iOS / Android Standalone 虚拟键盘弹起检测，自动隐藏底部固定栏避免顶乱输入框
+// --- 1. 移动端虚拟键盘弹起检测（隐藏悬浮球，避免遮挡输入框） ---
+export function initMobileKeyboardGuard() {
   if (window.visualViewport) {
     const baselineHeight = window.innerHeight;
     const onViewportResize = () => {

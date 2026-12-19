@@ -65,20 +65,89 @@
   }
 }
 
-/* 3. 移动端顶栏与底部 Tab Bar 去重（非分享模式底栏已承载 目录 / 搜索 / 听书） */
+/* 3. 移动端极简顶栏（无底部常驻 Tab Bar，全部归位紧凑 Ghost 图标按钮，释放全屏阅读视野） */
 @media (max-width: 768px) {
-  body:not(.is-share-mode) #menuBtn,
-  body:not(.is-share-mode) #quickSearchBtn,
-  body:not(.is-share-mode) #listenQueueBtn {
-    display: none !important;
-  }
-
-  body:not(.is-share-mode) .header-left {
+  .header-left {
     gap: 6px;
   }
 
-  body:not(.is-share-mode) .header-right {
+  .header-right {
     gap: 4px;
+  }
+
+  .header .quick-search-trigger {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+    border-color: transparent;
+    background-color: transparent;
+    color: var(--text-secondary);
+  }
+
+  .header .quick-search-trigger:hover {
+    border-color: transparent;
+    background-color: var(--bg-surface-hover);
+    color: var(--text-primary);
+  }
+
+  .header .quick-search-trigger .quick-search-text,
+  .header .quick-search-trigger .kbd-badge {
+    display: none !important;
+  }
+
+  .header-right .btn-listen-queue,
+  .header-right .btn-shares-hub {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    position: relative !important;
+  }
+
+  .header-right .btn-listen-queue .btn-text,
+  .header-right .btn-shares-hub .btn-text {
+    display: none !important;
+  }
+
+  .header-right .btn-listen-queue .listen-count-badge,
+  .header-right .btn-shares-hub .shares-count-badge {
+    position: absolute !important;
+    top: 1px !important;
+    right: 0 !important;
+    min-width: 14px !important;
+    height: 14px !important;
+    padding: 0 3px !important;
+    font-size: 9px !important;
+    line-height: 1 !important;
+    border: 1.5px solid var(--bg-surface) !important;
+    box-sizing: border-box !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .header {
+    padding: 0 8px !important;
+  }
+
+  .header-left {
+    gap: 4px;
+  }
+
+  .header-right {
+    gap: 2px;
+  }
+
+  .header-left > .btn,
+  .header-right > .btn,
+  .header-right > .quick-search-trigger,
+  .header-right > .font-dropdown-container > .btn-icon-only {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
   }
 }
 
