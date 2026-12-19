@@ -51,6 +51,14 @@ docker build \
   --build-arg BUILD_COMMIT="local" \
   -t "${TEST_IMAGE}" .
 
+IMAGE_BYTES="$(docker image inspect -f '{{.Size}}' "${TEST_IMAGE}")"
+IMAGE_MB=$(( IMAGE_BYTES / 1024 / 1024 ))
+echo "📦 scratch 镜像实测大小: ${IMAGE_MB} MB (${IMAGE_BYTES} bytes)"
+if [ "${IMAGE_MB}" -gt 80 ]; then
+  echo "❌ 镜像体积异常膨胀 (${IMAGE_MB} MB > 80 MB)"
+  exit 1
+fi
+
 echo "=== [2/6] Mode A：启动统一卷容器 (/data, non-root, JSON 日志) ==="
 mkdir -p "${DIR_A}"
 chmod 0777 "${DIR_A}"
@@ -68,12 +76,13 @@ if ! wait_ready "${PORT_A}"; then
   exit 1
 fi
 
-RUN_UID="$(docker exec "${CONT_A}" id -u)"
-if [ "${RUN_UID}" -eq 0 ]; then
-  echo "❌ 容器不得以 root 运行 (id -u = 0)"
+RUN_USER="$(docker inspect -f '{{.Config.User}}' "${CONT_A}")"
+RUN_UID="$(docker top "${CONT_A}" -eo pid,uid | awk 'NR==2 {print $2}')"
+if [ -z "${RUN_UID}" ] || [ "${RUN_UID}" -eq 0 ]; then
+  echo "❌ 容器不得以 root 运行 (Config.User=${RUN_USER}, top uid=${RUN_UID})"
   exit 1
 fi
-echo "✅ 非 root 运行校验通过 (UID=${RUN_UID})"
+echo "✅ scratch 非 root 运行校验通过 (Config.User=${RUN_USER}, UID=${RUN_UID})"
 
 if docker logs "${CONT_A}" 2>&1 | grep -q "smoke_pass_a"; then
   echo "❌ 容器日志泄露了明文密码 DOCLENS_INITIAL_PASSWORD"
@@ -86,8 +95,8 @@ echo "✅ 内置 healthcheck 子命令校验通过"
 
 HEALTH_JSON="$(curl -sf "http://127.0.0.1:${PORT_A}/healthz")"
 echo "${HEALTH_JSON}" | grep -q '"status":"ok"'
-echo "${HEALTH_JSON}" | grep -q '"tts_enabled":true'
-echo "✅ /healthz 与默认镜像 TTS 开箱就绪校验通过: ${HEALTH_JSON}"
+echo "${HEALTH_JSON}" | grep -q '"tts_enabled":false'
+echo "✅ /healthz 与零 Python 容器默认安全降级 (tts_enabled=false) 校验通过: ${HEALTH_JSON}"
 
 echo "=== [3/6] 验证登录、重启幂等保活、读文、分享与全端吊销闭环 ==="
 VER_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${PORT_A}/api/version")

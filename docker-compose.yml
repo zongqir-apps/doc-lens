@@ -1,11 +1,8 @@
 services:
   doc-lens:
     image: ghcr.io/zongqir-apps/doc-lens:latest
-    # Or build locally:
-    # build:
-    #   context: .
-    #   args:
-    #     WITH_EDGE_TTS: "true" # set "false" for ultra-slim zero-Python image
+    # Or build locally (FROM scratch, zero Python, ~60 MB):
+    # build: .
     container_name: doc-lens
     restart: unless-stopped
     # If your host directories are owned by a non-1000 UID (e.g. Synology 1026:100, Unraid 99:100), set:

@@ -109,7 +109,7 @@ docker run -d \
   ghcr.io/zongqir-apps/doc-lens:latest
 ```
 > **Notes**: Each subfolder mounted under `/repos/<name>` is auto-discovered as an independent repository (with route `/<name>` and optional `.doclens.yaml` metadata for display name/`ignore_dirs`). Pass `--user $(id -u):$(id -g)` on non-1000 UID hosts (Synology/Unraid), and set `DOCLENS_TRUSTED_PROXIES=private` (or your proxy CIDR) when running behind a containerized reverse proxy.  
-> **Image Variants**: `:latest` ships with a pinned lean `edge-tts` runtime (non-root UID `1000`, config-aware `HEALTHCHECK`) for out-of-the-box TTS; `:slim` omits Python entirely and works with any OpenAI-compatible HTTP TTS endpoint via `DOCLENS_TTS_API_BASE`.
+> **Ultra-Minimal Scratch Image**: Built on `FROM scratch` (zero OS packages, zero shell, zero Python, non-root UID `1000`, embedded `time/tzdata`, config-aware static `HEALTHCHECK`, ~60 MB total including 48 MB offline Chinese fonts). Container builds disable local `edge-tts` by default (`tts_enabled: false`); set `DOCLENS_TTS_API_BASE` to connect any OpenAI-compatible HTTP TTS service (OpenAI / Kokoro / SiliconFlow / FishSpeech) with zero extra image overhead.
 
 #### With Docker Compose:
 ```yaml

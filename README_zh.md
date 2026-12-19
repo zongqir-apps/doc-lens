@@ -109,7 +109,7 @@ docker run -d \
 ```
 > **说明**：挂到 `/repos/<目录名>` 下的每个子目录都会零配置自动注册为独立知识库（独立路由 `/obsidian`、`/work`、顶部仓库切换与仪表盘），也可在目录根下放可选 `.doclens.yaml` 自定义中文名称与 `ignore_dirs`。  
 > **权限与代理提示**：宿主机目录属主非 UID `1000`（如群晖 `1026:100`、Unraid `99:100`）时加 `--user $(id -u):$(id -g)`；前置 Docker 反代（Nginx/Traefik/Caddy）时加 `-e DOCLENS_TRUSTED_PROXIES=private`；`DOCLENS_INITIAL_PASSWORD` 重启幂等且绝不打印到日志。  
-> **镜像变体**：默认 `:latest` 内置锁定版本的精简隔离 `edge-tts` 运行环境（非 root UID `1000` + 读取配置端口的原生 `HEALTHCHECK`），拉起即可听书；`:slim` 镜像零 Python，配合 `DOCLENS_TTS_API_BASE` 可对接 OpenAI / Kokoro / SiliconFlow / FishSpeech 等任意兼容接口。
+> **极简零依赖镜像**：官方镜像基于 `FROM scratch` 构建（零操作系统包、零 Shell、零 Python、非 root UID `1000`、内置 `time/tzdata` 与读取配置端口的原生 `HEALTHCHECK`，总体积仅 ~60 MB，其中 48 MB 为内嵌离线中文字体）。容器版默认关闭本地 `edge-tts`（`tts_enabled: false`），如需在容器内听书可直接配置 `DOCLENS_TTS_API_BASE` 对接 OpenAI / Kokoro / SiliconFlow / FishSpeech 等任意兼容 HTTP 接口（零额外体积开销）。
 
 #### 使用 Docker Compose：
 ```yaml
