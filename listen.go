@@ -118,7 +118,7 @@ func (lm *ListenQueueManager) add(repoID, relPath, title string) (ListenItem, bo
 		return ListenItem{}, false, errors.New("document is too large (>10MB)")
 	}
 	ext := strings.ToLower(filepath.Ext(info.Name()))
-	if !isAllowedDocFile(info.Name(), ext) {
+	if !isAllowedDocFile(info.Name(), ext) || ext == ".pdf" {
 		return ListenItem{}, false, errors.New("document type is not supported")
 	}
 	rel, err := filepath.Rel(repo.Path, resolved)
@@ -224,7 +224,8 @@ func (lm *ListenQueueManager) prepare(item ListenItem) {
 		if err != nil || info.IsDir() || info.Size() > 10*1024*1024 {
 			return
 		}
-		if !isAllowedDocFile(info.Name(), strings.ToLower(filepath.Ext(info.Name()))) {
+		ext := strings.ToLower(filepath.Ext(info.Name()))
+		if !isAllowedDocFile(info.Name(), ext) || ext == ".pdf" {
 			return
 		}
 		content, err := os.ReadFile(full)

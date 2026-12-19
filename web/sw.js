@@ -17,6 +17,7 @@ const NEVER_CACHE_PREFIXES = [
   '/api/search',
   '/api/audio/generate',
   '/api/listen-progress',
+  '/api/user-state',
   '/api/metrics',
   '/healthz',
   '/readyz'

@@ -168,7 +168,7 @@ function renderSearchEmptyState() {
       title: d.name,
       ext: '.md',
       mod_time: d.modTime,
-      snippet: `⏱️ ${formatTimeAgo(d.modTime * 1000)}`
+      snippet: formatTimeAgo(d.modTime * 1000)
     }));
 
     state.searchModalResults = recentItems;
@@ -183,7 +183,7 @@ function renderSearchEmptyState() {
               <span class="search-item-icon">${SVG_ICONS.markdown}</span>
               <span>${escapeHtml(item.title)}</span>
             </div>
-            <span class="search-item-repo-badge">${escapeHtml(item.snippet)}</span>
+            <span class="search-item-repo-badge"><span class="inline-meta-svg">${SVG_ICONS.clock}</span>${escapeHtml(item.snippet)}</span>
           </div>
           <div class="search-item-path">${escapeHtml(item.path)}</div>
         </div>
@@ -193,7 +193,7 @@ function renderSearchEmptyState() {
     const t = window.t || ((k) => k);
     el.modalSearchResults.innerHTML = `
       <div class="search-modal-recent-header">
-        <span>⏱️ ${t('sidebar.sectionRecentCreated')}</span>
+        <span style="display:inline-flex;align-items:center;gap:5px;">${SVG_ICONS.clock}${t('sidebar.sectionRecentCreated')}</span>
         <span class="search-modal-recent-hint">${t('search.hintSelect')} ↑ ↓, Enter ${t('search.hintOpen')}</span>
       </div>
       ${html}
@@ -256,27 +256,34 @@ function renderSearchResults(items, query) {
     el.modalSearchCount.style.display = 'block';
   }
 
-  const safeQ = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const qRegex = new RegExp(`(${safeQ})`, 'gi');
+  const terms = splitSearchTerms(query);
+  const pattern = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const qRegex = pattern ? new RegExp(`(${pattern})`, 'gi') : null;
+  const markText = (raw) => {
+    const escaped = escapeHtml(raw);
+    return qRegex ? escaped.replace(qRegex, '<mark class="search-highlight">$1</mark>') : escaped;
+  };
 
   const html = items.map((item, idx) => {
     const isSelected = idx === state.searchModalSelectedIndex;
-    const highlightedTitle = escapeHtml(item.title).replace(qRegex, '<mark class="search-highlight">$1</mark>');
-    const highlightedPath = escapeHtml(item.path).replace(qRegex, '<mark class="search-highlight">$1</mark>');
-    
+    const highlightedTitle = markText(item.title);
+    const highlightedPath = markText(item.path);
+
     let snippetHtml = '';
     if (item.snippet) {
-      const highlightedSnippet = escapeHtml(item.snippet).replace(qRegex, '<mark class="search-highlight">$1</mark>');
+      const highlightedSnippet = markText(item.snippet);
       const lineBadge = item.line_number ? `<span style="opacity:0.7;margin-right:6px;font-size:11px;">L${item.line_number}:</span>` : '';
       snippetHtml = `<div class="search-item-snippet">${lineBadge}${highlightedSnippet}</div>`;
     }
 
     const ext = (item.ext || '').toLowerCase();
-    let iconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
+    let iconSvg = SVG_ICONS.text;
     if (ext === '.md' || ext === '.markdown') {
-      iconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>';
+      iconSvg = SVG_ICONS.markdown;
+    } else if (ext === '.pdf') {
+      iconSvg = SVG_ICONS.pdf;
     } else if (['.go', '.py', '.js', '.ts', '.sh', '.json', '.sql'].includes(ext)) {
-      iconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>';
+      iconSvg = SVG_ICONS.code;
     }
 
     return `
@@ -323,11 +330,148 @@ function updateSearchItemSelection() {
 
 function selectSearchResult(item) {
   if (!item || !item.full_route) return;
+  const activeQuery = el.modalSearchInput ? el.modalSearchInput.value.trim() : '';
+  const shouldHighlight = state.searchModalMode === 'content' && activeQuery.length > 0;
   clearTimeout(modalSearchDebounceTimer);
   cancelPendingModalSearch();
   closeAllModals();
   closeMobileSidebar();
-  routeTo(item.full_route);
+  if (shouldHighlight) {
+    routeTo(item.full_route, true, { searchQuery: activeQuery, searchSnippet: item.snippet || '' });
+  } else {
+    routeTo(item.full_route, true);
+  }
+}
+
+export function splitSearchTerms(query) {
+  if (!query || typeof query !== 'string') return [];
+  const seen = new Set();
+  const terms = [];
+  for (const part of query.trim().split(/\s+/)) {
+    const clean = part.trim();
+    const low = clean.toLowerCase();
+    if (!low || seen.has(low)) continue;
+    seen.add(low);
+    terms.push(clean);
+  }
+  return terms.sort((a, b) => b.length - a.length);
+}
+
+export function clearSearchHighlights() {
+  if (!el.articleBody) return;
+  const banner = el.articleBody.querySelector('.search-hit-banner');
+  if (banner) banner.remove();
+  const marks = el.articleBody.querySelectorAll('mark.doc-search-hit');
+  marks.forEach((mark) => {
+    const parent = mark.parentNode;
+    if (!parent) return;
+    parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+    parent.normalize();
+  });
+}
+
+export function highlightAndScrollToSearchMatch(query, snippet = '') {
+  clearSearchHighlights();
+  if (!el.articleBody || typeof document === 'undefined' || typeof document.createTreeWalker !== 'function') return 0;
+  const terms = splitSearchTerms(query);
+  if (terms.length === 0) return 0;
+
+  const root = el.articleBody.querySelector('.markdown-body') || el.articleBody;
+  const escaped = terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const matcher = new RegExp(`(${escaped})`, 'gi');
+  const maxMarks = 180;
+
+  const textNodes = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+      const parent = node.parentElement;
+      if (!parent) return NodeFilter.FILTER_REJECT;
+      if (parent.closest('script, style, mark, .doc-properties-card, .mermaid-wrapper, .heading-anchor-btn, .code-header-bar, .search-hit-banner')) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  let curNode;
+  while ((curNode = walker.nextNode())) {
+    textNodes.push(curNode);
+  }
+
+  const createdMarks = [];
+  for (const textNode of textNodes) {
+    if (createdMarks.length >= maxMarks) break;
+    const raw = textNode.nodeValue;
+    matcher.lastIndex = 0;
+    if (!matcher.test(raw)) continue;
+    matcher.lastIndex = 0;
+
+    const frag = document.createDocumentFragment();
+    let lastIdx = 0;
+    let m;
+    while ((m = matcher.exec(raw)) !== null && createdMarks.length < maxMarks) {
+      if (m.index > lastIdx) {
+        frag.appendChild(document.createTextNode(raw.slice(lastIdx, m.index)));
+      }
+      const mark = document.createElement('mark');
+      mark.className = 'doc-search-hit';
+      mark.textContent = m[0];
+      frag.appendChild(mark);
+      createdMarks.push(mark);
+      lastIdx = m.index + m[0].length;
+      if (m[0].length === 0) break;
+    }
+    if (lastIdx < raw.length) {
+      frag.appendChild(document.createTextNode(raw.slice(lastIdx)));
+    }
+    if (textNode.parentNode) {
+      textNode.parentNode.replaceChild(frag, textNode);
+    }
+  }
+
+  if (createdMarks.length === 0) return 0;
+
+  let primaryMark = createdMarks[0];
+  const cleanSnippet = (snippet || '').replace(/^\.\.\.|\.\.\.$/g, '').trim().toLowerCase();
+  if (cleanSnippet.length >= 6) {
+    const snippetAnchor = cleanSnippet.slice(0, 32);
+    const matchedBySnippet = createdMarks.find((mark) => {
+      const blk = mark.closest('p, li, td, th, blockquote, pre, h1, h2, h3, h4, h5, h6');
+      return blk && (blk.textContent || '').toLowerCase().includes(snippetAnchor);
+    });
+    if (matchedBySnippet) primaryMark = matchedBySnippet;
+  }
+
+  // 若命中在折叠代码块中，自动展开以便阅读
+  const collapsedCode = primaryMark.closest('.code-block-wrapper.is-collapsed');
+  if (collapsedCode) {
+    collapsedCode.classList.remove('is-collapsed');
+    const toggleBtn = collapsedCode.querySelector('.code-toggle-btn');
+    const toggleText = collapsedCode.querySelector('.code-toggle-text');
+    const t = window.t || ((k) => k);
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+    if (toggleText) toggleText.textContent = t('article.collapse');
+  }
+
+  primaryMark.classList.add('is-primary-hit');
+  const t = window.t || ((k) => k);
+  const banner = document.createElement('div');
+  banner.className = 'search-hit-banner';
+  banner.innerHTML = `
+    <span class="search-hit-banner-info">
+      ${SVG_ICONS.search}
+      <span>${escapeHtml(t('article.searchHitBanner', { query }))}</span>
+      <span class="search-hit-count">${createdMarks.length}</span>
+    </span>
+    <button type="button" class="search-hit-clear-btn">${escapeHtml(t('article.clearHighlight'))}</button>
+  `;
+  banner.querySelector('.search-hit-clear-btn')?.addEventListener('click', clearSearchHighlights);
+  el.articleBody.insertBefore(banner, el.articleBody.firstChild);
+
+  requestAnimationFrame(() => {
+    primaryMark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  return createdMarks.length;
 }
 
 export function onModalSearchKeydown(e) {

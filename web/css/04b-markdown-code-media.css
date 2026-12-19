@@ -92,22 +92,6 @@
   gap: 6px;
 }
 
-.mac-traffic-lights {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.mac-traffic-lights .mac-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: var(--radius-full);
-}
-
-.mac-dot.red { background-color: #ff5f56; }
-.mac-dot.yellow { background-color: #ffbd2e; }
-.mac-dot.green { background-color: #27c93f; }
-
 .code-lang-tag {
   font-family: var(--font-mono);
   font-weight: 600;

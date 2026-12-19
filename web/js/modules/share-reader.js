@@ -3,10 +3,10 @@ import { SVG_ICONS } from './icons.js';
 import { openListenQueue, renderListenCurrentDocCard, saveGuestListenQueue } from './listen-queue.js';
 import { renderMarkdownDoc } from './markdown.js';
 import { openDocMindmap } from './mindmap.js';
-import { closeModal, openModal } from './preferences.js';
-import { renderCodeDoc, renderDocumentSkeleton, renderHtmlDoc, resetDocScroll } from './reader.js';
+import { applyTtsCapability, closeModal, openModal } from './preferences.js';
+import { renderCodeDoc, renderDocumentSkeleton, renderHtmlDoc, renderPdfDoc, resetDocScroll } from './reader.js';
 import { audioState, el, state } from './state.js';
-import { cleanDocTitle, copyTextToClipboard, escapeHtml } from './utils.js';
+import { cleanDocTitle, copyTextToClipboard, escapeHtml, estimateReadingStats, formatStorageBytes, formatTimeAgo } from './utils.js';
 
 export function getStoredSharePasscode(shareId) {
   if (!shareId) return '';
@@ -105,6 +105,9 @@ export async function loadSharedDoc(shareId, passcode = '', subpath = '') {
 
     const docData = await res.json();
     state.currentShareDoc = docData;
+    if (typeof docData.tts_enabled === 'boolean') {
+      applyTtsCapability(docData.tts_enabled);
+    }
     state.sharePasscode = effectivePass;
     setStoredSharePasscode(shareId, effectivePass);
     closeModal(el.sharePasscodeModal);
@@ -140,7 +143,9 @@ function renderShareErrorPage(msg) {
   if (el.articleBody) {
     el.articleBody.innerHTML = `
       <div style="text-align:center;padding:60px 20px;max-width:500px;margin:0 auto;">
-        <div style="font-size:48px;margin-bottom:16px;">📭</div>
+        <div class="empty-icon-svg" style="margin:0 auto 16px;">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+        </div>
         <h2 style="font-size:18px;font-weight:700;margin-bottom:10px;color:var(--text-primary);">分享链接不可访问</h2>
         <p style="font-size:14px;color:var(--text-muted);line-height:1.6;margin-bottom:24px;">${escapeHtml(msg)}</p>
         <a href="/" class="btn btn-primary" style="display:inline-flex;align-items:center;padding:8px 20px;text-decoration:none;">进入 DocLens 知识库</a>
@@ -280,6 +285,7 @@ function renderSharedColumnTree(rootNode, container, activeSubpath) {
 
       let iconSvg = SVG_ICONS.text;
       if (['.md', '.markdown'].includes(node.ext)) iconSvg = SVG_ICONS.markdown;
+      else if (node.ext === '.pdf') iconSvg = SVG_ICONS.pdf;
       else if (['.html', '.htm'].includes(node.ext)) iconSvg = SVG_ICONS.html;
       else iconSvg = SVG_ICONS.code;
 
@@ -380,36 +386,41 @@ export function renderSharedFolder(docData) {
     `;
   }
 
-  if (el.articlePath) el.articlePath.textContent = docData.subpath ? `${docData.folder_path}/${docData.subpath}` : (docData.folder_path || '');
-  if (el.articleTypePill) el.articleTypePill.style.display = 'none';
-
   const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
-  const dateStr = new Date((docData.mod_time || 0) * 1000).toLocaleString(curLang, { hour12: false });
-  if (el.articleMeta) {
-    el.articleMeta.innerHTML = `
-      <span class="article-meta-item">📅 ${dateStr}</span>
-      <span class="article-meta-item">📏 ${docData.lines || 0} ${t('article.lines')}</span>
-      <span class="article-meta-item">👁️ ${t('share.viewCounter', { count: docData.view_count || 1 })}</span>
-      <span class="article-meta-item">🏷️ ${t('share.columnReadOnly')}</span>
-    `;
-  }
-
+  const fullDateStr = new Date((docData.mod_time || 0) * 1000).toLocaleString(curLang, { hour12: false });
+  const relTimeStr = formatTimeAgo((docData.mod_time || 0) * 1000);
   const docType = docData.doc_type || 'markdown';
   const isMarkdown = docType === 'markdown';
+  const isPdf = docType === 'pdf';
+  if (el.articleMeta) {
+    const metaParts = [
+      `<span class="article-meta-item" title="${escapeHtml(fullDateStr)}">${SVG_ICONS.clock}<span>${escapeHtml(t('article.updatedAgo', { time: relTimeStr }))}</span></span>`
+    ];
+    if (isMarkdown) {
+      const stats = estimateReadingStats(docData.content || '');
+      metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${SVG_ICONS.bookOpen}<span>${escapeHtml(t('article.readingTime', { min: stats.minutes }))}</span></span>`);
+    } else if (isPdf) {
+      metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${SVG_ICONS.pdf}<span>PDF · ${escapeHtml(formatStorageBytes(docData.size || 0))}</span></span>`);
+    } else {
+      metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${docData.lines || 0} ${escapeHtml(t('article.lines'))}</span>`);
+    }
+    metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${SVG_ICONS.eye}<span>${escapeHtml(t('share.viewCounter', { count: docData.view_count || 1 }))}</span></span>`);
+    el.articleMeta.innerHTML = metaParts.join('');
+  }
 
   if (el.articleActions) {
     el.articleActions.innerHTML = `
       ${isMarkdown ? `
-      <button class="btn btn-audio ${audioState.isPlaying ? 'is-playing' : ''}" id="sharedAudioBtn" title="${t('article.listenDocTitle')}">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">${t('article.listenDoc')}</span></button>
-      <button class="btn btn-mindmap" id="docMindmapBtn" title="${t('article.mindmapTitle')}">
+      <button class="btn-ghost btn-audio ${audioState.isPlaying ? 'is-playing' : ''}" id="sharedAudioBtn" title="${escapeHtml(t('article.listenDocTitle'))}">${SVG_ICONS.headphones} <span class="btn-text-full">${escapeHtml(t('article.listenDoc'))}</span></button>
+      <button class="btn-ghost btn-mindmap" id="docMindmapBtn" title="${escapeHtml(t('article.mindmapTitle'))}">
         ${SVG_ICONS.mindmap}
-        <span class="btn-text-full">${t('article.mindmap')}</span>
-        <span class="btn-text-short">${t('article.mindmapShort')}</span>
+        <span class="btn-text-full">${escapeHtml(t('article.mindmap'))}</span>
+        <span class="btn-text-short">${escapeHtml(t('article.mindmapShort'))}</span>
       </button>` : ''}
-      <button class="btn" id="copyShareLinkBtn" title="${t('share.copyChapterLinkTitle')}">
+      <button class="btn-ghost" id="copyShareLinkBtn" title="${escapeHtml(t('share.copyChapterLinkTitle'))}">
         ${SVG_ICONS.link}
-        <span class="btn-text-full">${t('share.copyChapterLink')}</span>
-        <span class="btn-text-short">${t('article.copyLinkShort')}</span>
+        <span class="btn-text-full">${escapeHtml(t('share.copyChapterLink'))}</span>
+        <span class="btn-text-short">${escapeHtml(t('article.copyLinkShort'))}</span>
       </button>
     `;
 
@@ -441,10 +452,11 @@ export function renderSharedFolder(docData) {
         shareUrl += `#${encodeURIComponent(docData.subpath || '')}`;
         await copyTextToClipboard(shareUrl);
         copyBtn.classList.add('copy-success');
-        copyBtn.innerHTML = `${SVG_ICONS.check} <span class="btn-text-full" style="color:#10b981;">已复制</span><span class="btn-text-short" style="color:#10b981;">已复制</span>`;
+        const copiedTxt = escapeHtml(t('article.codeCopied'));
+        copyBtn.innerHTML = `${SVG_ICONS.check} <span class="btn-text-full" style="color:#10b981;">${copiedTxt}</span><span class="btn-text-short" style="color:#10b981;">${copiedTxt}</span>`;
         setTimeout(() => {
           copyBtn.classList.remove('copy-success');
-          copyBtn.innerHTML = `${SVG_ICONS.link} <span class="btn-text-full">复制章节链接</span><span class="btn-text-short">链接</span>`;
+          copyBtn.innerHTML = `${SVG_ICONS.link} <span class="btn-text-full">${escapeHtml(t('share.copyChapterLink'))}</span><span class="btn-text-short">${escapeHtml(t('article.copyLinkShort'))}</span>`;
         }, 2000);
       });
     }
@@ -452,6 +464,9 @@ export function renderSharedFolder(docData) {
 
   if (docType === 'markdown') {
     renderMarkdownDoc(docData.content, docData.frontmatter, docData.raw_frontmatter);
+  } else if (docType === 'pdf') {
+    const sharePdfUrl = `/api/share/raw?id=${encodeURIComponent(docData.id)}&file=${encodeURIComponent(docData.subpath || '')}`;
+    renderPdfDoc(sharePdfUrl, docTitle);
   } else if (docType === 'html') {
     renderHtmlDoc(docData.path, docData.content);
   } else {
@@ -563,35 +578,41 @@ export function renderSharedDocument(docData) {
     `;
   }
 
-  if (el.articlePath) el.articlePath.textContent = docData.rel_path || '';
-  if (el.articleTypePill) el.articleTypePill.style.display = 'none';
-
   const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
-  const dateStr = new Date((docData.mod_time || 0) * 1000).toLocaleString(curLang, { hour12: false });
+  const fullDateStr = new Date((docData.mod_time || 0) * 1000).toLocaleString(curLang, { hour12: false });
+  const relTimeStr = formatTimeAgo((docData.mod_time || 0) * 1000);
   const t = window.t || ((k) => k);
+  const isMarkdown = docData.type === 'markdown';
+  const isPdf = docData.type === 'pdf';
   if (el.articleMeta) {
-    el.articleMeta.innerHTML = `
-      <span class="article-meta-item">📅 ${dateStr}</span>
-      <span class="article-meta-item">📏 ${docData.lines || 0} ${t('article.lines')}</span>
-      <span class="article-meta-item">👁️ ${t('share.viewCounter', { count: docData.view_count || 1 })}</span>
-      <span class="article-meta-item">🏷️ ${escapeHtml(docData.repo_name || '')}</span>
-    `;
+    const metaParts = [
+      `<span class="article-meta-item" title="${escapeHtml(fullDateStr)}">${SVG_ICONS.clock}<span>${escapeHtml(t('article.updatedAgo', { time: relTimeStr }))}</span></span>`
+    ];
+    if (isMarkdown) {
+      const stats = estimateReadingStats(docData.content || '');
+      metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${SVG_ICONS.bookOpen}<span>${escapeHtml(t('article.readingTime', { min: stats.minutes }))}</span></span>`);
+    } else if (isPdf) {
+      metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${SVG_ICONS.pdf}<span>PDF · ${escapeHtml(formatStorageBytes(docData.size || 0))}</span></span>`);
+    } else {
+      metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${docData.lines || 0} ${escapeHtml(t('article.lines'))}</span>`);
+    }
+    metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${SVG_ICONS.eye}<span>${escapeHtml(t('share.viewCounter', { count: docData.view_count || 1 }))}</span></span>`);
+    el.articleMeta.innerHTML = metaParts.join('');
   }
 
-  const isMarkdown = docData.type === 'markdown';
   if (el.articleActions) {
     el.articleActions.innerHTML = `
       ${isMarkdown ? `
-      <button class="btn btn-audio ${audioState.isPlaying ? 'is-playing' : ''}" id="sharedAudioBtn" title="${t('article.listenDocTitle')}">${SVG_ICONS.headphones || '🎧'} <span class="btn-text-full">${t('article.listenDoc')}</span></button>
-      <button class="btn btn-mindmap" id="docMindmapBtn" title="${t('article.mindmapTitle')}">
+      <button class="btn-ghost btn-audio ${audioState.isPlaying ? 'is-playing' : ''}" id="sharedAudioBtn" title="${escapeHtml(t('article.listenDocTitle'))}">${SVG_ICONS.headphones} <span class="btn-text-full">${escapeHtml(t('article.listenDoc'))}</span></button>
+      <button class="btn-ghost btn-mindmap" id="docMindmapBtn" title="${escapeHtml(t('article.mindmapTitle'))}">
         ${SVG_ICONS.mindmap}
-        <span class="btn-text-full">${t('article.mindmap')}</span>
-        <span class="btn-text-short">${t('article.mindmapShort')}</span>
+        <span class="btn-text-full">${escapeHtml(t('article.mindmap'))}</span>
+        <span class="btn-text-short">${escapeHtml(t('article.mindmapShort'))}</span>
       </button>` : ''}
-      <button class="btn" id="copyShareLinkBtn" title="${t('share.copyShareLinkTitle')}">
+      <button class="btn-ghost" id="copyShareLinkBtn" title="${escapeHtml(t('share.copyShareLinkTitle'))}">
         ${SVG_ICONS.link}
-        <span class="btn-text-full">${t('article.copyLink')}</span>
-        <span class="btn-text-short">${t('article.copyLinkShort')}</span>
+        <span class="btn-text-full">${escapeHtml(t('article.copyLink'))}</span>
+        <span class="btn-text-short">${escapeHtml(t('article.copyLinkShort'))}</span>
       </button>
     `;
 
@@ -618,10 +639,11 @@ export function renderSharedDocument(docData) {
       copyBtn.addEventListener('click', async () => {
         await copyTextToClipboard(window.location.href);
         copyBtn.classList.add('copy-success');
-        copyBtn.innerHTML = `${SVG_ICONS.check} <span class="btn-text-full" style="color:#10b981;">已复制</span><span class="btn-text-short" style="color:#10b981;">已复制</span>`;
+        const copiedTxt = escapeHtml(t('article.codeCopied'));
+        copyBtn.innerHTML = `${SVG_ICONS.check} <span class="btn-text-full" style="color:#10b981;">${copiedTxt}</span><span class="btn-text-short" style="color:#10b981;">${copiedTxt}</span>`;
         setTimeout(() => {
           copyBtn.classList.remove('copy-success');
-          copyBtn.innerHTML = `${SVG_ICONS.link} <span class="btn-text-full">复制链接</span><span class="btn-text-short">链接</span>`;
+          copyBtn.innerHTML = `${SVG_ICONS.link} <span class="btn-text-full">${escapeHtml(t('article.copyLink'))}</span><span class="btn-text-short">${escapeHtml(t('article.copyLinkShort'))}</span>`;
         }, 2000);
       });
     }
@@ -629,6 +651,10 @@ export function renderSharedDocument(docData) {
 
   if (docData.type === 'markdown') {
     renderMarkdownDoc(docData.content, docData.frontmatter, docData.raw_frontmatter);
+  } else if (docData.type === 'pdf') {
+    const fileBase = (docData.rel_path || '').split('/').pop() || 'document.pdf';
+    const sharePdfUrl = `/api/share/raw?id=${encodeURIComponent(docData.id)}&file=${encodeURIComponent(fileBase)}`;
+    renderPdfDoc(sharePdfUrl, title);
   } else if (docData.type === 'html') {
     renderHtmlDoc(docData.path, docData.content);
   } else {

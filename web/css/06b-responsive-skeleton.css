@@ -226,16 +226,6 @@
     padding-bottom: 90px;
   }
 
-  .article-path-bar {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
-
-  .article-path {
-    font-size: 12px;
-  }
-
   .article-meta-row {
     flex-direction: column !important;
     align-items: stretch !important;
@@ -302,14 +292,15 @@
     margin: 0 !important;
   }
 
-  /* 手机端精简收纳：思维导图融入目录抽屉，复制链接融入分享面板 */
-  .article-actions > #docMindmapBtn,
-  .article-actions > #copyLinkBtn {
+  /* 手机端精简收纳：思维导图融入目录抽屉 */
+  .article-actions > #docMindmapBtn {
     display: none !important;
   }
 
-  /* 手机端功能操作按钮（听文章、增量、收藏、分享）：纯图标展示，呼吸感更足且彻底避免误触 */
-  .article-actions > .btn {
+  /* 手机端功能操作按钮：纯图标展示，呼吸感更足且彻底避免误触 */
+  .article-actions > .btn,
+  .article-actions > .btn-ghost,
+  .article-actions .article-more-wrap > .btn-ghost {
     flex: 0 0 34px !important;
     width: 34px !important;
     height: 34px !important;
@@ -326,11 +317,13 @@
   }
 
   /* 隐藏功能按钮内的文字，仅展示纯图标 */
-  .article-actions > .btn span {
+  .article-actions > .btn span,
+  .article-actions > .btn-ghost span {
     display: none !important;
   }
 
-  .article-actions > .btn svg {
+  .article-actions > .btn svg,
+  .article-actions > .btn-ghost svg {
     flex-shrink: 0 !important;
     width: 15px !important;
     height: 15px !important;
@@ -431,33 +424,6 @@
     min-width: 0 !important;
     box-sizing: border-box !important;
     overflow: hidden !important;
-  }
-
-  .welcome-repo-grid {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .repo-tree-branches {
-    margin-left: 8px !important;
-    padding-left: 12px !important;
-  }
-  .repo-tree-node::before {
-    left: -14px !important;
-    width: 12px !important;
-  }
-  .repo-tree-node {
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 12px !important;
-    padding: 12px 14px !important;
-  }
-  .repo-tree-node-action {
-    display: flex !important;
-    justify-content: flex-end !important;
-  }
-  .repo-tree-node-action button {
-    width: 100% !important;
   }
 
   /* 手机端 Markdown 正文与高密排版 */

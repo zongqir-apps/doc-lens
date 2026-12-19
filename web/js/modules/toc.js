@@ -1,10 +1,8 @@
-import { renderWelcomeDashboard } from './dashboard.js';
 import { scrollToAnchor } from './markdown.js';
 import { closeModal } from './preferences.js';
-import { openSharesHub } from './share-hub.js';
-import { el, state } from './state.js';
-import { selectRepo } from './tree.js';
-import { escapeHtml } from './utils.js';
+import { showPwaToast } from './pwa.js';
+import { el } from './state.js';
+import { copyTextToClipboard, escapeHtml } from './utils.js';
 
 let scrollSpyObserver = null;
 
@@ -283,6 +281,18 @@ function highlightTocLink(activeId) {
   highlightTocInContainer(el.mobileTocList, '.mobile-toc-item', '.mobile-toc-link', activeId);
 }
 
+export function slugifyHeading(text, usedCounts = new Map()) {
+  const base = String(text || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]+/gu, '')
+    .replace(/[\s_]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'section';
+  const count = usedCounts.get(base) || 0;
+  usedCounts.set(base, count + 1);
+  return count === 0 ? base : `${base}-${count + 1}`;
+}
+
 export function generateTOC() {
   let headings = Array.from(el.articleBody.querySelectorAll('h2, h3, h4'));
   if (headings.length === 0) {
@@ -314,12 +324,34 @@ export function generateTOC() {
 
   const fragment = document.createDocumentFragment();
   const mobileFragment = document.createDocumentFragment();
+  const usedSlugs = new Map();
+  const t = window.t || ((k) => k);
 
-  headings.forEach((h, idx) => {
-    const id = 'heading-' + idx;
+  headings.forEach((h) => {
+    const existingAnchor = h.querySelector('.heading-anchor-btn');
+    if (existingAnchor) existingAnchor.remove();
+
+    const text = h.textContent.trim();
+    const id = slugifyHeading(text, usedSlugs);
     h.id = id;
     const tag = h.tagName.toLowerCase();
-    const text = h.textContent.trim();
+
+    const anchorBtn = document.createElement('a');
+    anchorBtn.className = 'heading-anchor-btn';
+    anchorBtn.href = '#' + encodeURIComponent(id);
+    anchorBtn.textContent = '#';
+    anchorBtn.title = t('article.copyHeadingAnchor');
+    anchorBtn.setAttribute('aria-label', t('article.copyHeadingAnchor'));
+    anchorBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const targetUrl = window.location.origin + window.location.pathname + window.location.search + '#' + encodeURIComponent(id);
+      try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + encodeURIComponent(id)); } catch (_) {}
+      h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const ok = await copyTextToClipboard(targetUrl);
+      if (ok) showPwaToast(t('article.headingLinkCopied'), 2000);
+    });
+    h.appendChild(anchorBtn);
 
     // 计算相对层级 (1 = 最高大章节, 2 = 二级章节, 3 = 更深层级)
     const tagIdx = uniqueTags.indexOf(tag);
@@ -336,7 +368,8 @@ export function generateTOC() {
     a.title = text;
     a.addEventListener('click', (e) => {
       e.preventDefault();
-      h.scrollIntoView({ behavior: 'smooth' });
+      try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + encodeURIComponent(id)); } catch (_) {}
+      h.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     li.appendChild(a);
     fragment.appendChild(li);
@@ -352,7 +385,8 @@ export function generateTOC() {
     mA.addEventListener('click', (e) => {
       e.preventDefault();
       closeModal(el.mobileTocModal);
-      h.scrollIntoView({ behavior: 'smooth' });
+      try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + encodeURIComponent(id)); } catch (_) {}
+      h.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     mLi.appendChild(mA);
     mobileFragment.appendChild(mLi);
@@ -369,15 +403,15 @@ export function generateTOC() {
 }
 
 // ==========================================================================
-// 主页模式专属“本页导航”体系 (第一部分：最近阅读，第二部分：章节导航，第三部分：快速切换知识库空间树)
+// 主页模式专属“本页导航”体系 (精简为：最近阅读与动态 + 章节目录导航)
 // ==========================================================================
-export function buildHomeToc(lastRead, recentDocs, chapters, currentRepo, repos) {
+export function buildHomeToc(lastRead, recentDocs, chapters) {
   if (!el.tocList || !el.mobileTocList) return;
+  const t = window.t || ((k) => k);
 
   el.tocList.innerHTML = '';
   el.mobileTocList.innerHTML = '';
 
-  // 主页具有多级大纲（1级主模块，2级子章节与空间树分支），开启快速层级收缩控制器
   if (el.tocLevelCtrl) el.tocLevelCtrl.style.display = 'inline-flex';
   if (el.mobileTocLevelCtrl) el.mobileTocLevelCtrl.style.display = 'inline-flex';
 
@@ -387,7 +421,6 @@ export function buildHomeToc(lastRead, recentDocs, chapters, currentRepo, repos)
   function createHomeTocNode(text, href, level, iconSvg, onClick) {
     const tag = level === '1' ? 'h2' : 'h3';
 
-    // 1. 桌面端导航节点
     const li = document.createElement('li');
     li.className = `toc-item ${tag}`;
     li.setAttribute('data-level', level);
@@ -399,16 +432,12 @@ export function buildHomeToc(lastRead, recentDocs, chapters, currentRepo, repos)
     a.innerHTML = `${iconSvg ? `<span class="toc-icon" style="margin-right:6px;display:inline-flex;align-items:center;vertical-align:-1px;">${iconSvg}</span>` : ''}<span>${escapeHtml(text)}</span>`;
     a.addEventListener('click', (e) => {
       e.preventDefault();
-      if (onClick) {
-        onClick();
-      } else {
-        scrollToAnchor(href);
-      }
+      if (onClick) onClick();
+      else scrollToAnchor(href);
     });
     li.appendChild(a);
     desktopFrag.appendChild(li);
 
-    // 2. 移动端抽屉导航节点
     const mLi = document.createElement('li');
     mLi.className = `mobile-toc-item ${tag}`;
     mLi.setAttribute('data-level', level);
@@ -421,26 +450,23 @@ export function buildHomeToc(lastRead, recentDocs, chapters, currentRepo, repos)
     mA.addEventListener('click', (e) => {
       e.preventDefault();
       closeModal(el.mobileTocModal);
-      if (onClick) {
-        onClick();
-      } else {
-        scrollToAnchor(href);
-      }
+      if (onClick) onClick();
+      else scrollToAnchor(href);
     });
     mLi.appendChild(mA);
     mobileFrag.appendChild(mLi);
   }
 
-  // ====== 第一部分：最近阅读与动态 ======
+  // 第一部分：最近阅读与动态
   createHomeTocNode(
-    '最近阅读与动态',
+    t('dashboard.tocRecentGroup'),
     '#homeSectionRecent',
     '1',
     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>'
   );
   if (lastRead) {
     createHomeTocNode(
-      `上次读到: ${lastRead.name}`,
+      t('dashboard.tocLastRead', { name: lastRead.name }),
       '#welcomeLastReadCard',
       '2',
       '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>',
@@ -451,7 +477,7 @@ export function buildHomeToc(lastRead, recentDocs, chapters, currentRepo, repos)
     );
   }
   createHomeTocNode(
-    `最新更新 (${recentDocs ? recentDocs.length : 0} 篇)`,
+    t('dashboard.tocLatestUpdates', { count: recentDocs ? recentDocs.length : 0 }),
     '#homeSectionRecent',
     '2',
     '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
@@ -461,20 +487,9 @@ export function buildHomeToc(lastRead, recentDocs, chapters, currentRepo, repos)
     }
   );
 
-  // ====== 第二部分：对外公开分享管理中心 ======
+  // 第二部分：章节目录导航
   createHomeTocNode(
-    '公开分享管理',
-    '#homeSectionShares',
-    '1',
-    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>',
-    () => {
-      openSharesHub();
-    }
-  );
-
-  // ====== 第三部分：知识库章节导航 ======
-  createHomeTocNode(
-    '知识库章节导航',
+    t('dashboard.tocChaptersGroup'),
     '#homeSectionChapters',
     '1',
     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>'
@@ -482,7 +497,7 @@ export function buildHomeToc(lastRead, recentDocs, chapters, currentRepo, repos)
   if (chapters && chapters.length > 0) {
     chapters.forEach((ch, idx) => {
       createHomeTocNode(
-        `${ch.name} (${ch.docs.length}篇)`,
+        `${ch.name} (${t('dashboard.docsCount', { count: ch.docs.length })})`,
         `#chapter-card-${idx}`,
         '2',
         '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
@@ -503,52 +518,13 @@ export function buildHomeToc(lastRead, recentDocs, chapters, currentRepo, repos)
     });
   }
 
-  // ====== 第三部分：快速切换知识库 (空间树体系) ======
-  createHomeTocNode(
-    '快速切换知识库 (空间树)',
-    '#homeSectionRepos',
-    '1',
-    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>'
-  );
-  if (repos && repos.length > 0) {
-    repos.forEach(r => {
-      const isCurrent = currentRepo && r.ID === currentRepo.ID;
-      const label = isCurrent ? `${r.Name} (当前空间)` : r.Name;
-      createHomeTocNode(
-        label,
-        '#homeSectionRepos',
-        '2',
-        isCurrent
-          ? '<span style="color:#10b981;font-size:11px;">●</span>'
-          : '<span style="color:var(--text-muted);font-size:11px;">○</span>',
-        async () => {
-          if (isCurrent) {
-            const sec = document.getElementById('homeSectionRepos');
-            if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          } else {
-            await selectRepo(r.ID, false);
-            state.currentDoc = null;
-            state.currentPath = r.RoutePrefix || '/';
-            try { window.history.pushState(null, '', r.RoutePrefix || '/'); } catch (_) {}
-            renderWelcomeDashboard();
-            if (el.contentArea) el.contentArea.scrollTo({ top: 0, behavior: 'smooth' });
-          }
-        }
-      );
-    });
-  }
-
   el.tocList.appendChild(desktopFrag);
   el.mobileTocList.appendChild(mobileFrag);
 
-  // 应用层级：电脑端默认 2 级，手机端默认 1 级
   applyDesktopTocLevel(currentDesktopTocLevel);
   applyMobileTocLevel(currentMobileTocLevel);
-
-  // 默认高亮首项
   highlightTocLink('homeSectionRecent');
 
-  // 关联 ScrollSpy 导轨跟踪
   const spyTargets = [];
   const secRecent = document.getElementById('homeSectionRecent');
   if (secRecent) spyTargets.push(secRecent);
@@ -562,8 +538,6 @@ export function buildHomeToc(lastRead, recentDocs, chapters, currentRepo, repos)
       if (cCard) spyTargets.push(cCard);
     });
   }
-  const secRepos = document.getElementById('homeSectionRepos');
-  if (secRepos) spyTargets.push(secRepos);
 
   if (spyTargets.length > 0) {
     setupScrollSpy(spyTargets);

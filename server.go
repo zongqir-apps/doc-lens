@@ -34,6 +34,7 @@ type App struct {
 	tts      *TTSManager
 	lq       *ListenQueueManager
 	sm       *ShareManager
+	us       *UserStateManager
 	sessions *SessionEpochStore
 	metrics  *MetricsRegistry
 	cfgPath  string
@@ -334,6 +335,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/audio.mp3", a.requireAuth(a.handleAudio))
 	mux.HandleFunc("/api/listen-queue", a.requireAuth(a.handleListenQueue))
 	mux.HandleFunc("/api/listen-progress", a.requireAuth(a.handleListenProgress))
+	mux.HandleFunc("/api/user-state", a.requireAuth(a.handleUserState))
 
 	// 3.6 单篇文档与专栏只读分享 API (管理需认证，访客读取免认证)
 	mux.HandleFunc("/api/shares", a.requireAuth(a.handleShares))

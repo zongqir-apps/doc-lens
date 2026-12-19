@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="/css/08c-share-hub-mobile.css">
   <link rel="stylesheet" href="/css/09-pwa-wco.css">
   <link rel="stylesheet" href="/css/10-pwa-mobile-v2.css">
+  <link rel="stylesheet" href="/css/11-polish-print.css">
   <link rel="stylesheet" href="/css/prism.min.css">
   <script defer src="/js/markdown-it.min.js"></script>
   <script defer src="/js/markdown-it-task-lists.min.js"></script>
@@ -92,13 +93,17 @@
 
           <!-- 外观主题选择 -->
           <div class="popover-label" data-i18n="header.themeLabel">外观主题</div>
-          <div class="theme-option-grid">
+          <div class="theme-option-grid theme-option-grid-3">
+            <button type="button" class="theme-opt-btn" data-theme="system">
+              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+              <span data-i18n="header.themeSystem">跟随系统</span>
+            </button>
             <button type="button" class="theme-opt-btn" data-theme="light">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
               <span data-i18n="header.themeLight">浅色</span>
             </button>
             <button type="button" class="theme-opt-btn" data-theme="dark">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
               <span data-i18n="header.themeDark">深色</span>
             </button>
           </div>
@@ -107,10 +112,10 @@
           <div class="popover-label" data-i18n="header.languageLabel">界面语言</div>
           <div class="theme-option-grid">
             <button type="button" class="lang-opt-btn" data-lang="zh-CN">
-              <span>🇨🇳 简体中文</span>
+              <span>简体中文</span>
             </button>
             <button type="button" class="lang-opt-btn" data-lang="en-US">
-              <span>🇺🇸 English</span>
+              <span>English</span>
             </button>
           </div>
 
@@ -134,6 +139,18 @@
             </button>
           </div>
 
+          <div class="popover-label" data-i18n="header.readingWidthLabel">正文阅读栏宽</div>
+          <div class="theme-option-grid">
+            <button type="button" class="width-opt-btn active" data-width="standard">
+              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="6" x2="18" y2="6"></line><line x1="6" y1="12" x2="18" y2="12"></line><line x1="6" y1="18" x2="15" y2="18"></line></svg>
+              <span data-i18n="header.widthStandard">标准 760px</span>
+            </button>
+            <button type="button" class="width-opt-btn" data-width="wide">
+              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="18" y2="18"></line></svg>
+              <span data-i18n="header.widthWide">宽幅 1080px</span>
+            </button>
+          </div>
+
           <div class="popover-label" data-i18n="header.fontSizeLabel">阅读字号微调</div>
           <div class="font-size-stepper">
             <button type="button" class="stepper-btn" id="fontSmallerBtn" title="缩小字号" data-i18n-title="header.fontSizeSmaller">A-</button>
@@ -145,11 +162,35 @@
           <div class="pwa-popover-section" id="pwaPopoverSection">
             <div class="popover-label" data-i18n="header.pwaSectionLabel">应用与离线 (PWA)</div>
             <div class="pwa-popover-actions">
-              <button type="button" class="btn btn-sm pwa-install-btn" id="pwaInstallBtn" data-i18n="header.pwaInstallBtn" style="display:none;">📲 安装为桌面/手机 App</button>
-              <button type="button" class="btn btn-sm pwa-check-update-btn" id="openOfflineShelfBtn" data-i18n="header.pwaOfflineShelfBtn">📦 离线书架与存储</button>
-              <button type="button" class="btn btn-sm pwa-check-update-btn" id="pwaCheckUpdateBtn" data-i18n="header.pwaCheckUpdateBtn">🔄 检查服务端更新</button>
+              <button type="button" class="btn btn-sm pwa-install-btn" id="pwaInstallBtn" style="display:none;">
+                <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <span data-i18n="header.pwaInstallBtn">安装为桌面/手机 App</span>
+              </button>
+              <button type="button" class="btn btn-sm pwa-check-update-btn" id="openOfflineShelfBtn">
+                <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><polyline points="3.29 7 12 12 20.71 7"></polyline><line x1="12" y1="22" x2="12" y2="12"></line></svg>
+                <span data-i18n="header.pwaOfflineShelfBtn">离线书架与存储</span>
+              </button>
+              <button type="button" class="btn btn-sm pwa-check-update-btn" id="pwaCheckUpdateBtn">
+                <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                <span data-i18n="header.pwaCheckUpdateBtn">检查服务端更新</span>
+              </button>
             </div>
             <div class="pwa-popover-meta" id="pwaVersionHint"></div>
+          </div>
+
+          <!-- 账户与会话安全控制 -->
+          <div class="session-popover-section" id="authSessionSection">
+            <div class="popover-label" data-i18n="header.sessionSectionLabel">账户与会话安全</div>
+            <div class="session-popover-actions">
+              <button type="button" class="btn btn-sm session-logout-btn" id="logoutBtn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                <span data-i18n="header.logoutBtn">退出当前设备</span>
+              </button>
+              <button type="button" class="btn btn-sm session-revoke-btn" id="revokeAllSessionsBtn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.69 14a6.9 6.9 0 0 0 .31-2V5l-8-3-3.16 1.18"></path><path d="M4.73 4.73 4 5v7c0 6 8 10 8 10a20.29 20.29 0 0 0 5.62-4.38"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                <span data-i18n="header.revokeAllBtn">注销全部设备</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -165,6 +206,9 @@
       </button>
 
       <a href="/" class="btn btn-sm btn-outline shared-home-btn" id="sharedHomeBtn" style="display:none;" title="访问 DocLens 知识库首页" data-i18n-title="header.sharedHomeBtnTitle" data-i18n="header.sharedHomeBtn">主知识库</a>
+    </div>
+    <div class="reading-progress-bar" id="readingProgressBar" aria-hidden="true">
+      <div class="reading-progress-fill" id="readingProgressFill"></div>
     </div>
   </header>
 
@@ -197,9 +241,6 @@
             </button>
             <button class="btn btn-icon-only close-sidebar-btn" id="closeSidebarBtn" title="关闭目录" data-i18n-title="sidebar.closeSidebar">✕</button>
           </div>
-
-          <!-- 保持兼容性的隐藏 select 元素 -->
-          <select class="custom-select" id="repoSelect" aria-label="选择挂载仓库" style="display:none;"></select>
 
           <!-- 自定义浮层下拉菜单 (非系统原生，高质感悬浮卡片) -->
           <div class="repo-dropdown-menu" id="repoDropdownMenu" style="display:none;">
@@ -262,9 +303,6 @@
               <span data-i18n="sidebar.sectionFileTree">知识库目录</span>
             </div>
             <div class="section-actions">
-              <button class="tree-action-icon-btn" id="filterFavBtn" aria-label="仅看收藏" title="过滤：仅看已收藏文档" data-i18n-aria="sidebar.filterFavTitle" data-i18n-title="sidebar.filterFavTitle">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-              </button>
               <button class="tree-action-icon-btn" id="collapseAllBtn" aria-label="全部折叠" title="折叠所有目录" data-i18n-aria="sidebar.collapseAllTitle" data-i18n-title="sidebar.collapseAllTitle">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
               </button>
@@ -338,10 +376,6 @@
     <section class="content-area" id="contentArea">
       <article class="article-container" id="articleContainer">
         <div class="article-header" id="articleHeader" style="display:none;">
-          <div class="article-path-bar" style="display:none !important;">
-            <div class="article-path" id="articlePath"></div>
-            <div class="article-type-pill" id="articleTypePill" style="display:none !important;"></div>
-          </div>
           <div class="article-meta-row">
             <div class="article-meta" id="articleMeta"></div>
             <div class="article-actions" id="articleActions"></div>
@@ -491,7 +525,9 @@
       <div class="modal-body share-modal-body">
         <!-- 顶部文档信息预览 -->
         <div class="share-doc-preview">
-          <span class="share-doc-icon" id="shareModalDocIcon">📄</span>
+          <span class="share-doc-icon" id="shareModalDocIcon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="13" y1="17" x2="8" y2="17"></line></svg>
+          </span>
           <div class="share-doc-info">
             <div class="share-doc-title" id="shareModalDocTitle" data-i18n="share.docTitle">文档标题</div>
             <div class="share-doc-path" id="shareModalDocPath" data-i18n="share.docPath">路径</div>
@@ -524,9 +560,7 @@
               <span class="share-channel-tip" id="shareChannelTip"></span>
             </div>
             <div class="share-channel-pills" id="shareChannelPills">
-              <button type="button" class="share-channel-pill active" data-channel="current" title="使用当前网页所在的域名地址" data-i18n-title="share.channelCurrentTitle" data-i18n="share.channelCurrent">
-                📍 当前网络
-              </button>
+              <button type="button" class="share-channel-pill active" data-channel="current" title="使用当前网页所在的域名地址" data-i18n-title="share.channelCurrentTitle" data-i18n="share.channelCurrent">当前网络</button>
             </div>
           </div>
 
@@ -568,7 +602,9 @@
           <div class="share-pass-drawer" id="activeSharePassDrawer" style="display:none;">
             <div class="share-pass-drawer-inner">
               <input type="text" class="text-input share-pass-drawer-input" id="activeSharePassInput" placeholder="输入4位密码" maxlength="8" data-i18n-placeholder="share.passInputPlaceholder">
-              <button type="button" class="btn btn-sm" id="activeShareDiceBtn" title="随机生成4位密码" data-i18n-title="share.diceTitle">🎲</button>
+              <button type="button" class="btn btn-sm" id="activeShareDiceBtn" title="随机生成4位密码" data-i18n-title="share.diceTitle">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+              </button>
               <button type="button" class="btn btn-sm btn-primary" id="activeShareSavePassBtn" data-i18n="common.save">保存</button>
               <button type="button" class="btn btn-sm btn-danger-link" id="activeShareRemovePassBtn" style="display:none;" data-i18n="share.removePassBtn">取消密码</button>
               <button type="button" class="btn btn-sm" id="activeShareClosePassBtn">✕</button>
@@ -603,12 +639,13 @@
 
           <div class="share-passcode-input-wrap" id="newSharePassWrap" style="display:none;">
             <input type="text" id="newSharePassInput" class="text-input" placeholder="4位密码" maxlength="8" data-i18n-placeholder="share.passInputPlaceholder">
-            <button type="button" class="btn btn-sm" id="newShareDiceBtn" title="随机生成 4 位数字密码" data-i18n-title="share.diceTitle">🎲 换一个</button>
+            <button type="button" class="btn btn-sm" id="newShareDiceBtn" title="随机生成 4 位数字密码" data-i18n-title="share.diceTitle">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+              <span data-i18n="share.diceBtn">随机</span>
+            </button>
           </div>
 
-          <button type="button" class="btn btn-primary btn-submit-share" id="startShareBtn" data-i18n="share.startShareBtn">
-            🚀 开启分享并复制链接
-          </button>
+          <button type="button" class="btn btn-primary btn-submit-share" id="startShareBtn" data-i18n="share.startShareBtn">开启分享并复制链接</button>
         </div>
 
         <!-- 站内原文档直达链接快捷复制 -->
@@ -651,15 +688,15 @@
           </div>
           <div class="share-metric-card active" data-filter="active">
             <span class="metric-num text-success" id="metricActiveShares">0</span>
-            <span class="metric-label" data-i18n="share.metricActive">🟢 分享中</span>
+            <span class="metric-label metric-label-with-dot"><span class="metric-status-dot is-active"></span><span data-i18n="share.metricActive">分享中</span></span>
           </div>
           <div class="share-metric-card" data-filter="disabled">
             <span class="metric-num text-muted" id="metricDisabledShares">0</span>
-            <span class="metric-label" data-i18n="share.metricDisabled">⏸️ 已关闭</span>
+            <span class="metric-label metric-label-with-dot"><span class="metric-status-dot is-disabled"></span><span data-i18n="share.metricDisabled">已关闭</span></span>
           </div>
           <div class="share-metric-card" data-filter="expired">
             <span class="metric-num text-warning" id="metricExpiredShares">0</span>
-            <span class="metric-label" data-i18n="share.metricExpired">⏰ 已过期</span>
+            <span class="metric-label metric-label-with-dot"><span class="metric-status-dot is-expired"></span><span data-i18n="share.metricExpired">已过期</span></span>
           </div>
           <div class="share-metric-card metric-views">
             <span class="metric-num text-primary" id="metricTotalViews">0</span>
@@ -919,7 +956,10 @@
             <option value="zh-CN-XiaoxiaoNeural" data-i18n="audio.voiceXiaoxiao">晓晓 · 清澈知性</option>
           </select>
         </div>
-        <button type="button" class="audio-speed-btn audio-sleep-btn" id="audioSleepBtn" title="睡前定时关闭" data-i18n-title="audio.sleepTitle">🌙</button>
+        <button type="button" class="audio-speed-btn audio-sleep-btn" id="audioSleepBtn" title="睡前定时关闭" data-i18n-title="audio.sleepTitle">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          <span class="audio-sleep-text" id="audioSleepText" data-i18n="audio.sleepOffShort">定时</span>
+        </button>
         <button type="button" class="audio-speed-btn" id="audioSpeedBtn" title="切换播放倍速" data-i18n-title="audio.speedTitle">1.0x</button>
         <a class="audio-tool-btn" id="audioDownloadBtn" title="下载音频 MP3" data-i18n-title="audio.downloadTitle" download target="_blank">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -987,7 +1027,7 @@
     </button>
   </div>
 
-  <!-- 移动端底部原生导航栏 (PWA Native Tab Bar) -->
+  <!-- 移动端底部原生导航栏 (PWA Native Tab Bar · 精简 4 Tab / 无 TTS 自动 3 Tab) -->
   <nav class="mobile-tab-bar" id="mobileTabBar" aria-label="移动端主导航" data-i18n-aria="pwa.tabNavAria">
     <button type="button" class="mobile-tab-item" data-mob-tab="dirs" aria-label="目录" data-i18n-aria="pwa.tabDirs">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
@@ -1008,10 +1048,6 @@
       </span>
       <span data-i18n="pwa.tabListen">听书</span>
     </button>
-    <button type="button" class="mobile-tab-item" data-mob-tab="offline" aria-label="离线" data-i18n-aria="pwa.tabOffline">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-      <span data-i18n="pwa.tabOffline">离线</span>
-    </button>
   </nav>
 
   <!-- 离线书架与存储管理模态框 -->
@@ -1019,7 +1055,7 @@
     <div class="modal-card modal-offline-card">
       <div class="modal-header">
         <span class="modal-title-with-icon">
-          <span>📦</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><polyline points="3.29 7 12 12 20.71 7"></polyline><line x1="12" y1="22" x2="12" y2="12"></line></svg>
           <span data-i18n="pwa.shelfTitle">离线书架与本机缓存</span>
         </span>
         <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">✕</button>
@@ -1034,14 +1070,23 @@
             <div class="offline-storage-bar-fill" id="offlineStorageBarFill" style="width:0%;"></div>
           </div>
           <div class="offline-storage-actions">
-            <button type="button" class="btn btn-sm btn-primary" id="offlineCacheCurrentBtn" data-i18n="pwa.shelfCacheCurrent">📥 离线缓存当前文章</button>
-            <button type="button" class="btn btn-sm" id="offlineRefreshBtn" data-i18n="pwa.shelfRefresh">🔄 刷新</button>
-            <button type="button" class="btn btn-sm offline-clear-btn" id="offlineClearAllBtn" data-i18n="pwa.shelfClearAll">🗑️ 清空缓存</button>
+            <button type="button" class="btn btn-sm btn-primary" id="offlineCacheCurrentBtn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              <span data-i18n="pwa.shelfCacheCurrent">离线缓存当前文章</span>
+            </button>
+            <button type="button" class="btn btn-sm" id="offlineRefreshBtn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              <span data-i18n="pwa.shelfRefresh">刷新</span>
+            </button>
+            <button type="button" class="btn btn-sm offline-clear-btn" id="offlineClearAllBtn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+              <span data-i18n="pwa.shelfClearAll">清空缓存</span>
+            </button>
           </div>
         </div>
         <div class="offline-shelf-tabs">
-          <button type="button" class="offline-shelf-tab active" data-shelf-tab="docs"><span data-i18n="pwa.shelfTabDocs">📄 离线文档</span> (<span id="offlineDocCount">0</span>)</button>
-          <button type="button" class="offline-shelf-tab" data-shelf-tab="audios"><span data-i18n="pwa.shelfTabAudios">🎧 离线音频</span> (<span id="offlineAudioCount">0</span>)</button>
+          <button type="button" class="offline-shelf-tab active" data-shelf-tab="docs"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg><span data-i18n="pwa.shelfTabDocs">离线文档</span> (<span id="offlineDocCount">0</span>)</button>
+          <button type="button" class="offline-shelf-tab" data-shelf-tab="audios"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg><span data-i18n="pwa.shelfTabAudios">离线音频</span> (<span id="offlineAudioCount">0</span>)</button>
         </div>
         <div class="offline-shelf-list" id="offlineShelfList"></div>
       </div>
@@ -1053,7 +1098,10 @@
     <div class="modal-card bottom-sheet-card podcast-sheet-card">
       <div class="drag-handle"></div>
       <div class="podcast-sheet-header">
-        <button type="button" class="btn btn-sm" id="sheetOpenDocBtn" data-i18n="podcast.openDocBtn">📖 查看原文</button>
+        <button type="button" class="btn btn-sm" id="sheetOpenDocBtn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+          <span data-i18n="podcast.openDocBtn">查看原文</span>
+        </button>
         <span class="podcast-sheet-label" id="sheetStatusText" data-i18n="podcast.listening">正在收听</span>
         <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="收起播放器" data-i18n-aria="podcast.collapseAria">✕</button>
       </div>
@@ -1075,17 +1123,32 @@
 
         <div class="podcast-transport">
           <button type="button" class="podcast-ctrl-btn" id="sheetSeekBackBtn" title="快退 15 秒" data-i18n-title="podcast.seekBackTitle">-15s</button>
-          <button type="button" class="podcast-ctrl-btn podcast-ctrl-step" id="sheetPrevBtn" title="上一篇" data-i18n-title="audio.prevTitle">⏮</button>
-          <button type="button" class="podcast-play-main" id="sheetPlayToggleBtn" aria-label="播放或暂停" data-i18n-aria="audio.playOrPause">▶</button>
-          <button type="button" class="podcast-ctrl-btn podcast-ctrl-step" id="sheetNextBtn" title="下一篇" data-i18n-title="audio.nextTitle">⏭</button>
+          <button type="button" class="podcast-ctrl-btn podcast-ctrl-step" id="sheetPrevBtn" title="上一篇" data-i18n-title="audio.prevTitle">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
+          </button>
+          <button type="button" class="podcast-play-main" id="sheetPlayToggleBtn" aria-label="播放或暂停" data-i18n-aria="audio.playOrPause">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+          </button>
+          <button type="button" class="podcast-ctrl-btn podcast-ctrl-step" id="sheetNextBtn" title="下一篇" data-i18n-title="audio.nextTitle">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+          </button>
           <button type="button" class="podcast-ctrl-btn" id="sheetSeekFwdBtn" title="快进 30 秒" data-i18n-title="podcast.seekFwdTitle">+30s</button>
         </div>
 
         <div class="podcast-tools-row">
-          <button type="button" class="podcast-pill-btn" id="sheetSpeedBtn">⚡ 1.0x</button>
-          <button type="button" class="podcast-pill-btn" id="sheetSleepBtn" data-i18n="audio.sleepOffBtn">🌙 定时关闭</button>
-          <button type="button" class="podcast-pill-btn" id="sheetQueueBtn" data-i18n="podcast.queueBtn">🎧 队列</button>
-          <button type="button" class="podcast-pill-btn" id="sheetOfflineBtn" data-i18n="podcast.offlineTrackBtn">📥 离线本篇</button>
+          <button type="button" class="podcast-pill-btn" id="sheetSpeedBtn">1.0x</button>
+          <button type="button" class="podcast-pill-btn" id="sheetSleepBtn">
+            <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            <span id="sheetSleepText" data-i18n="audio.sleepOffBtn">定时关闭</span>
+          </button>
+          <button type="button" class="podcast-pill-btn" id="sheetQueueBtn">
+            <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg>
+            <span data-i18n="podcast.queueBtn">队列</span>
+          </button>
+          <button type="button" class="podcast-pill-btn" id="sheetOfflineBtn">
+            <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span data-i18n="podcast.offlineTrackBtn">离线本篇</span>
+          </button>
         </div>
       </div>
     </div>

@@ -111,6 +111,7 @@ var knownAPIRouteLabels = map[string]struct{}{
 	"/api/audio.mp3":       {},
 	"/api/listen-queue":    {},
 	"/api/listen-progress": {},
+	"/api/user-state":      {},
 	"/api/shares":          {},
 	"/api/share/content":   {},
 	"/api/share/audio.mp3": {},

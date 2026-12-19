@@ -1,16 +1,17 @@
 import { renderWelcomeDashboard } from './dashboard.js';
-import { getFavorites, isDirectoryFavorite, loadRecentCreated, renderRecentReads, toggleDirFavorite } from './favorites.js';
+import { isDirectoryFavorite, loadRecentCreated, renderFavorites, renderRecentReads, toggleDirFavorite } from './favorites.js';
 import { SVG_ICONS } from './icons.js';
 import { loadListenQueue } from './listen-queue.js';
 import { renderDocPagination } from './pagination.js';
 import { scheduleDirectoryPrefetch } from './prefetch.js';
-import { closeMobileSidebar, closeModal, openModal, switchSidebarTab } from './preferences.js';
+import { applyTtsCapability, closeMobileSidebar, closeModal, openModal, switchSidebarTab } from './preferences.js';
 import { cacheDirectoryOffline } from './pwa-offline.js';
 import { clearPwaPrivateCache } from './pwa.js';
 import { prefetchDocument, routeTo } from './reader.js';
 import { configureShareChannels, openShareModal } from './share-admin.js';
 import { filterSharedTree } from './share-reader.js';
 import { el, state } from './state.js';
+import { syncUserStateFromServer } from './user-state.js';
 import { escapeHtml, safeDecodeURIComponent } from './utils.js';
 
 let searchDebounceTimer = null;
@@ -21,7 +22,7 @@ export async function checkAuth() {
     const data = await res.json();
     state.authenticated = !!data.authenticated;
     if (typeof data.tts_enabled === 'boolean') {
-      state.ttsEnabled = data.tts_enabled;
+      applyTtsCapability(data.tts_enabled);
     }
     configureShareChannels(data.share_channels);
     if (!state.authenticated) {
@@ -55,11 +56,14 @@ export async function handleLoginSubmit(e) {
     }
     state.authenticated = true;
     if (typeof data.tts_enabled === 'boolean') {
-      state.ttsEnabled = data.tts_enabled;
+      applyTtsCapability(data.tts_enabled);
     }
     configureShareChannels(data.share_channels);
     closeModal(el.loginModal);
     if (el.loginPass) el.loginPass.value = '';
+    await syncUserStateFromServer();
+    renderFavorites();
+    renderRecentReads();
     await loadListenQueue();
     await loadRepos();
 
@@ -101,17 +105,6 @@ export async function loadRepos() {
 
 function populateRepoSelect() {
   if (!state.repos) return;
-  if (el.repoSelect) el.repoSelect.innerHTML = '';
-
-  state.repos.forEach(r => {
-    if (el.repoSelect) {
-      const opt = document.createElement('option');
-      opt.value = r.ID;
-      opt.textContent = `${r.Name} (${r.RoutePrefix})`;
-      el.repoSelect.appendChild(opt);
-    }
-  });
-
   renderRepoDropdownMenu();
 }
 
@@ -185,10 +178,6 @@ export function getExpandedDirs(repoID) {
   return new Set();
 }
 
-function saveExpandedDirs(repoID, set) {
-  // 不再向持久存储膨胀式累计所有历史目录
-}
-
 export function setDirExpanded(repoID, dirPath, expanded) {
   if (!repoID || !dirPath) return;
   if (!state.expandedDirs) state.expandedDirs = new Set();
@@ -224,7 +213,6 @@ export async function selectRepo(repoID, restoreLastActive = true) {
   state.currentRepo = repo;
   // 切换知识库时，目录树重置为纯净收拢缩进状态
   state.expandedDirs = new Set();
-  if (el.repoSelect) el.repoSelect.value = repoID;
   const titleEl = document.getElementById('currentRepoName');
   if (titleEl) titleEl.textContent = repo.Name;
   renderRepoDropdownMenu();
@@ -318,11 +306,10 @@ export async function loadTree(repoID, forceRefresh = false) {
     if (isStale()) return;
     state.treeData = treeData;
     state.repoTreeCache.set(repoID, treeData);
-    if (state.filterFavoritesOnly || (el.searchInput && el.searchInput.value.trim())) {
-      filterFileTree(el.searchInput ? el.searchInput.value : '');
+    if (el.searchInput && el.searchInput.value.trim()) {
+      filterFileTree(el.searchInput.value);
     } else {
       renderFileTree(state.treeData, el.fileTree);
-      updateTreeFileStats(state.treeData);
     }
     renderDocPagination();
     if (!state.currentDoc) {
@@ -400,10 +387,6 @@ export async function loadTree(repoID, forceRefresh = false) {
   }
 }
 
-function updateTreeFileStats(rootNode) {
-  // 性能优化：按用户反馈移除无意义的递归文件计数，消除数千节点 CPU 遍历开销
-}
-
 function renderHighlightedText(text, query) {
   if (!query) return escapeHtml(text);
   const escapedText = escapeHtml(text);
@@ -443,6 +426,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
     iconSvg = node.is_repo ? SVG_ICONS.repo : SVG_ICONS.folder;
   } else {
     if (['.md', '.markdown'].includes(node.ext)) iconSvg = SVG_ICONS.markdown;
+    else if (node.ext === '.pdf') iconSvg = SVG_ICONS.pdf;
     else if (['.html', '.htm'].includes(node.ext)) iconSvg = SVG_ICONS.html;
     else if (['.py', '.sh', '.go', '.js', '.ts', '.yaml', '.yml', '.json'].includes(node.ext)) iconSvg = SVG_ICONS.code;
   }
@@ -540,12 +524,6 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
       if (e.target.closest('.tree-dir-star-btn') || e.target.closest('.tree-dir-share-btn') || e.target.closest('.tree-dir-offline-btn')) return;
       e.preventDefault();
       e.stopPropagation();
-
-      if (state.currentRepo && node.path) {
-        try {
-          localStorage.setItem('doc_lens_last_dir_' + state.currentRepo.ID, node.path);
-        } catch (err) {}
-      }
 
       if (!hasChildren) {
         childrenContainer.innerHTML = '<div style="padding:4px 10px;font-size:11px;color:var(--text-muted);">(空目录)</div>';
@@ -697,9 +675,6 @@ export function collapseAllTreeNodes() {
   });
   if (state.currentRepo) {
     clearAllExpandedDirs(state.currentRepo.ID);
-    try {
-      localStorage.removeItem('doc_lens_last_dir_' + state.currentRepo.ID);
-    } catch (e) {}
   }
 }
 
@@ -730,74 +705,31 @@ export function clearSearch() {
   filterFileTree('');
 }
 
-export function toggleFavoritesFilter() {
-  state.filterFavoritesOnly = !state.filterFavoritesOnly;
-  if (el.filterFavBtn) {
-    el.filterFavBtn.classList.toggle('active-fav-filter', !!state.filterFavoritesOnly);
-    el.filterFavBtn.title = state.filterFavoritesOnly ? '已过滤：仅显示收藏文档（点击恢复全库）' : '过滤：仅看已收藏文档';
-  }
-  filterFileTree(el.searchInput ? el.searchInput.value : '');
-}
-
-// 内存树高性能过滤：跨越全部节点秒级检索，支持结合「仅看收藏与书签」筛选
+// 内存树高性能过滤：跨越全部节点秒级检索
 export function filterFileTree(query = (el.searchInput ? el.searchInput.value : '')) {
   if (!state.treeData) return;
   const q = (query || '').toLowerCase().trim();
-  if (!q && !state.filterFavoritesOnly) {
+  if (!q) {
     renderFileTree(state.treeData, el.fileTree, false, '');
-    updateTreeFileStats(state.treeData);
     return;
   }
-
-  const favs = getFavorites();
-  const favSet = new Set(favs.map(f => f.path));
-  const favFullRouteSet = new Set(favs.map(f => f.fullRoute).filter(Boolean));
-  const cleanPrefix = '/' + (state.currentRepo?.RoutePrefix || '').replace(/^\/+|\/+$/g, '');
 
   function searchSubtree(node) {
     if (!node) return null;
 
-    const cleanPath = (node.path || '').replace(/^\/+/, '');
-    const fullRoute = `${cleanPrefix}/${cleanPath}`;
-    const isFav = favSet.has(fullRoute) || favSet.has(node.path) || favFullRouteSet.has(fullRoute);
-
-    if (state.filterFavoritesOnly && !node.is_dir && !isFav) {
-      return null;
-    }
-
-    const nameMatches = !q || (node.name || '').toLowerCase().includes(q);
-    const pathMatches = !q || (node.path || '').toLowerCase().includes(q);
+    const nameMatches = (node.name || '').toLowerCase().includes(q);
+    const pathMatches = (node.path || '').toLowerCase().includes(q);
 
     if (!node.is_dir) {
       return (nameMatches || pathMatches) ? { ...node } : null;
     }
 
-    // 目录书签判定：该目录是否被加入书签
-    const isDirFav = node.is_dir && (favSet.has(node.path) || favFullRouteSet.has(fullRoute));
-
-    let matchedChildren = [];
+    const matchedChildren = [];
     if (node.children) {
       for (const child of node.children) {
         const matchedChild = searchSubtree(child);
         if (matchedChild) matchedChildren.push(matchedChild);
       }
-    }
-
-    if (state.filterFavoritesOnly) {
-      // 如果目录本身被收藏为书签，且没有关键词搜索，直接保留其全部子项
-      if (isDirFav && !q) {
-        return {
-          ...node,
-          children: node.children || []
-        };
-      }
-      if (matchedChildren.length > 0) {
-        return {
-          ...node,
-          children: matchedChildren
-        };
-      }
-      return null;
     }
 
     if (nameMatches || pathMatches || matchedChildren.length > 0) {
@@ -811,13 +743,9 @@ export function filterFileTree(query = (el.searchInput ? el.searchInput.value : 
 
   const filtered = searchSubtree(state.treeData);
   if (!filtered || !filtered.children || filtered.children.length === 0) {
-    const hint = state.filterFavoritesOnly 
-      ? '当前知识库暂无匹配的收藏文档或目录书签' 
-      : `未找到匹配文档 "${escapeHtml(q)}"`;
-    el.fileTree.innerHTML = `<div class="section-empty-hint">${hint}</div>`;
+    el.fileTree.innerHTML = `<div class="section-empty-hint">${window.t ? window.t('sidebar.treeNoMatch') : `未找到匹配文档 "${escapeHtml(q)}"`}</div>`;
   } else {
     renderFileTree(filtered, el.fileTree, true, q);
-    updateTreeFileStats(filtered);
   }
 }
 

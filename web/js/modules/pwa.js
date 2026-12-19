@@ -349,19 +349,20 @@ export function initPwaExperience() {
   if (checkBtn) {
     checkBtn.addEventListener('click', async () => {
       const t = window.t || ((k) => k);
+      const labelEl = checkBtn.querySelector('span') || checkBtn;
       checkBtn.disabled = true;
-      checkBtn.textContent = t('pwa.checking');
+      labelEl.textContent = t('pwa.checking');
       const res = await checkServerVersion(true);
       if (res && res.updated) {
-        checkBtn.textContent = t('pwa.updateBadgeNew');
+        labelEl.textContent = t('pwa.updateBadgeNew');
       } else if (res && res.offline) {
-        checkBtn.textContent = t('pwa.updateBadgeOffline');
+        labelEl.textContent = t('pwa.updateBadgeOffline');
       } else {
-        checkBtn.textContent = t('pwa.updateBadgeLatest');
+        labelEl.textContent = t('pwa.updateBadgeLatest');
       }
       setTimeout(() => {
         checkBtn.disabled = false;
-        checkBtn.textContent = t('header.pwaCheckUpdateBtn');
+        labelEl.textContent = t('header.pwaCheckUpdateBtn');
       }, 2000);
     });
   }
@@ -398,8 +399,9 @@ export function initPwaExperience() {
     const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent);
     if (isIOS && !pwaState.isStandalone && !state.isShareMode) {
       installBtn.style.display = 'inline-flex';
-      installBtn.setAttribute('data-i18n', 'header.pwaInstallIosBtn');
-      installBtn.textContent = window.t ? window.t('header.pwaInstallIosBtn') : '📲 添加到主屏幕 (iOS)';
+      const labelEl = installBtn.querySelector('span') || installBtn;
+      labelEl.setAttribute('data-i18n', 'header.pwaInstallIosBtn');
+      labelEl.textContent = window.t ? window.t('header.pwaInstallIosBtn') : '添加到主屏幕 (iOS)';
     }
   }
 

@@ -7,6 +7,7 @@ import {
   startAudioPlayback,
   toggleDocAudio
 } from './audio.js';
+import { SVG_ICONS } from './icons.js';
 import { closeAllModals, openModal } from './preferences.js';
 import { refreshListenQueueOfflineStatus } from './pwa-offline.js';
 import { postMessageToSW, showPwaToast, syncAppBadge } from './pwa.js';
@@ -253,7 +254,7 @@ export async function clearListenQueue() {
   updateListenQueueUI();
   if (state.isShareMode) {
     saveGuestListenQueue();
-    showPwaToast(window.t ? window.t('audio.queueClearedToast') : '🗑️ 已清空待播队列');
+    showPwaToast(window.t ? window.t('audio.queueClearedToast') : '已清空待播队列');
     return;
   }
   const res = await fetch('/api/listen-queue', { method: 'DELETE' });
@@ -264,7 +265,7 @@ export async function clearListenQueue() {
   }
   // 顺手刷新 SW 离线缓存中的 /api/listen-queue，避免断网时复活旧队列
   fetch('/api/listen-queue', { cache: 'no-store' }).catch(() => {});
-  showPwaToast(window.t ? window.t('audio.queueClearedToast') : '🗑️ 已清空待播队列');
+  showPwaToast(window.t ? window.t('audio.queueClearedToast') : '已清空待播队列');
 }
 
 async function removeListenQueueItem(item) {
@@ -422,7 +423,9 @@ export function clearAudioSleepTimer() {
 export function updateSleepTimerUI() {
   const t = window.t || ((k) => k);
   const miniBtn = document.getElementById('audioSleepBtn');
+  const miniText = document.getElementById('audioSleepText');
   const sheetBtn = document.getElementById('sheetSleepBtn');
+  const sheetText = document.getElementById('sheetSleepText');
   let miniLabel = t('audio.sleepOffShort');
   let sheetLabel = t('audio.sleepOffBtn');
   let active = false;
@@ -437,16 +440,18 @@ export function updateSleepTimerUI() {
     const m = Math.floor(remSec / 60);
     const s = remSec % 60;
     const mmss = `${m}:${String(s).padStart(2, '0')}`;
-    miniLabel = `🌙 ${mmss}`;
+    miniLabel = mmss;
     sheetLabel = t('audio.sleepRemainingBtn', { time: mmss });
   }
 
   if (miniBtn) {
-    miniBtn.textContent = miniLabel;
+    if (miniText) miniText.textContent = miniLabel;
+    else miniBtn.textContent = miniLabel;
     miniBtn.classList.toggle('is-active', active);
   }
   if (sheetBtn) {
-    sheetBtn.textContent = sheetLabel;
+    if (sheetText) sheetText.textContent = sheetLabel;
+    else sheetBtn.textContent = sheetLabel;
     sheetBtn.classList.toggle('is-active', active);
   }
 }
@@ -493,7 +498,7 @@ function cycleAudioSleepTimer() {
     }, 1000);
   }
   updateSleepTimerUI();
-  showPwaToast(`🌙 ${next.label}`);
+  showPwaToast(next.label);
 }
 
 export function syncPodcastSheetUI() {
@@ -520,9 +525,9 @@ export function syncPodcastSheetUI() {
     if (curEl) curEl.textContent = formatAudioTime(cur);
     if (durEl) durEl.textContent = Number.isFinite(dur) && dur > 0 ? formatAudioTime(dur) : '--:--';
   }
-  if (playBtn) playBtn.textContent = audioState.isPlaying ? '⏸' : '▶';
+  if (playBtn) playBtn.innerHTML = audioState.isPlaying ? SVG_ICONS.pauseSolid : SVG_ICONS.playSolid;
   if (coverWrap) coverWrap.classList.toggle('is-playing', !!audioState.isPlaying);
-  if (speedBtn) speedBtn.textContent = `⚡ ${audioState.speed}x`;
+  if (speedBtn) speedBtn.textContent = `${audioState.speed}x`;
   updateSleepTimerUI();
 }
 

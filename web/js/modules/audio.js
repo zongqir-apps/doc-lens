@@ -203,7 +203,7 @@ export function initAudioPlayer() {
     renderListenCurrentDocCard();
     if (audioSleepState.mode === 'after-track') {
       clearAudioSleepTimer();
-      showPwaToast(window.t ? window.t('audio.sleepTrackEnded') : '🌙 本篇已播完，睡前定时关闭已生效');
+      showPwaToast(window.t ? window.t('audio.sleepTrackEnded') : '本篇已播完，睡前定时关闭已生效');
       if (audioState.queueItem) {
         saveListenProgress(audioState.queueItem.id, 0, 'completed');
       }
@@ -378,7 +378,7 @@ export async function playDocAudio(doc, forceRegenerate) {
 
     // 未缓存或强制切换：调用生成
     if (el.audioStatusPill) {
-      el.audioStatusPill.textContent = window.t ? window.t('audio.statusSynthesizing') : '🎙️ 正在合成解说音频 (约2~5秒)...';
+      el.audioStatusPill.textContent = window.t ? window.t('audio.statusSynthesizing') : '正在合成解说音频 (约2~5秒)...';
     }
 
     const genRes = await fetch('/api/audio/generate', {

@@ -410,29 +410,7 @@ body.is-resizing-sidebar .sidebar {
   font-weight: 700;
 }
 
-/* 侧边栏旧式 select 隐藏 (已由自定义浮层下拉菜单接管) */
-#repoSelect {
-  display: none !important;
-}
-
-/* 自定义仓库选择器与表单通用下拉框样式 */
-.repo-selector-wrapper {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-}
-
-.repo-select-icon {
-  position: absolute;
-  left: 11px;
-  pointer-events: none;
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  z-index: 1;
-}
-
+/* 表单通用下拉框样式 */
 .custom-select {
   width: 100%;
   appearance: none;

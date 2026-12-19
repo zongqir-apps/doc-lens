@@ -2,7 +2,8 @@ import { SVG_ICONS } from './icons.js';
 import { closeMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
 import { el, state } from './state.js';
-import { expandPathToNode, filterFileTree, findRepoForRoute, selectRepo, setDirExpanded } from './tree.js';
+import { expandPathToNode, findRepoForRoute, selectRepo, setDirExpanded } from './tree.js';
+import { pushUserStatePatch } from './user-state.js';
 import { escapeHtml, formatTimeAgo } from './utils.js';
 
 // =========================================================================
@@ -48,9 +49,9 @@ export function toggleFavorite(doc) {
       });
     }
     localStorage.setItem('doc_lens_favorites', JSON.stringify(favs));
+    pushUserStatePatch({ favorites: favs });
     renderFavorites();
     updateFavoriteButton(doc.path);
-    if (state.filterFavoritesOnly) filterFileTree();
   } catch (e) {
     console.error('Failed to toggle favorite', e);
   }
@@ -81,6 +82,7 @@ export function toggleDirFavorite(node, routePrefix) {
       });
     }
     localStorage.setItem('doc_lens_favorites', JSON.stringify(favs));
+    pushUserStatePatch({ favorites: favs });
     renderFavorites();
 
     // 同步更新树节点上的五角星图标状态
@@ -91,12 +93,12 @@ export function toggleDirFavorite(node, routePrefix) {
         if (starBtn) {
           const isNowFav = existingIdx < 0;
           starBtn.classList.toggle('active', isNowFav);
-          starBtn.title = isNowFav ? '取消目录书签' : '设为目录书签';
+          const t = window.t || ((k) => k);
+          starBtn.title = isNowFav ? t('sidebar.unstarDirTitle') : t('sidebar.starDirTitle');
           starBtn.innerHTML = isNowFav ? SVG_ICONS.starFilled : SVG_ICONS.star;
         }
       }
     }
-    if (state.filterFavoritesOnly) filterFileTree();
   } catch (e) {
     console.error('Failed to toggle dir favorite', e);
   }
@@ -108,11 +110,11 @@ function removeFavorite(path) {
     let favs = getFavorites();
     favs = favs.filter(f => !((f.type !== 'dir') && f.path === path));
     localStorage.setItem('doc_lens_favorites', JSON.stringify(favs));
+    pushUserStatePatch({ favorites: favs });
     renderFavorites();
     if (state.currentDoc && state.currentDoc.path === path) {
       updateFavoriteButton(path);
     }
-    if (state.filterFavoritesOnly) filterFileTree();
   } catch (e) {
     console.error('Failed to remove favorite', e);
   }
@@ -123,6 +125,7 @@ function removeDirFavorite(item) {
     let favs = getFavorites();
     favs = favs.filter(f => !(f.type === 'dir' && (f.path === item.path || f.fullRoute === item.fullRoute) && (!item.repoId || !f.repoId || f.repoId === item.repoId)));
     localStorage.setItem('doc_lens_favorites', JSON.stringify(favs));
+    pushUserStatePatch({ favorites: favs });
     renderFavorites();
 
     // 同步更新树节点图标
@@ -131,13 +134,13 @@ function removeDirFavorite(item) {
       if (row) {
         const starBtn = row.querySelector('.tree-dir-star-btn');
         if (starBtn) {
+          const t = window.t || ((k) => k);
           starBtn.classList.remove('active');
-          starBtn.title = '设为目录书签';
+          starBtn.title = t('sidebar.starDirTitle');
           starBtn.innerHTML = SVG_ICONS.star;
         }
       }
     }
-    if (state.filterFavoritesOnly) filterFileTree();
   } catch (e) {
     console.error('Failed to remove dir favorite', e);
   }
@@ -151,9 +154,6 @@ async function openBookmarkedDir(item) {
   expandPathToNode(targetPath);
   if (state.currentRepo && item.path) {
     setDirExpanded(state.currentRepo.ID, item.path, true);
-    try {
-      localStorage.setItem('doc_lens_last_dir_' + state.currentRepo.ID, item.path);
-    } catch (e) {}
   }
 }
 
@@ -162,17 +162,10 @@ function updateFavoriteButton(path) {
   if (!btn) return;
   const fav = isFavorite(path);
   const t = window.t || ((k) => k);
-  if (fav) {
-    btn.className = 'btn btn-favorite-active';
-    btn.title = t('article.unstarDocTitle');
-    const text = t('article.favorited');
-    btn.innerHTML = `${SVG_ICONS.starFilled} <span class="btn-text-full">${text}</span><span class="btn-text-short">${text}</span>`;
-  } else {
-    btn.className = 'btn';
-    btn.title = t('article.starDocTitle');
-    const text = t('article.favorite');
-    btn.innerHTML = `${SVG_ICONS.star} <span class="btn-text-full">${text}</span><span class="btn-text-short">${text}</span>`;
-  }
+  btn.classList.toggle('btn-favorite-active', fav);
+  btn.title = fav ? t('article.unstarDocTitle') : t('article.starDocTitle');
+  btn.setAttribute('aria-label', btn.title);
+  btn.innerHTML = fav ? SVG_ICONS.starFilled : SVG_ICONS.star;
 }
 
 export function renderFavorites() {
@@ -282,6 +275,7 @@ export function recordRecentRead(doc) {
     });
     if (recent.length > 50) recent = recent.slice(0, 50);
     localStorage.setItem('doc_lens_recent_reads', JSON.stringify(recent));
+    pushUserStatePatch({ recent_reads: recent });
     renderRecentReads();
   } catch (e) {}
 }
@@ -355,6 +349,7 @@ export function clearRecentReads() {
   try {
     if (!state.currentRepo) {
       localStorage.removeItem('doc_lens_recent_reads');
+      pushUserStatePatch({ recent_reads: [] });
     } else {
       const currentRepoId = state.currentRepo.ID;
       let allRecent = JSON.parse(localStorage.getItem('doc_lens_recent_reads') || '[]');
@@ -364,6 +359,7 @@ export function clearRecentReads() {
         return matchedRepo && matchedRepo.ID !== currentRepoId;
       });
       localStorage.setItem('doc_lens_recent_reads', JSON.stringify(allRecent));
+      pushUserStatePatch({ recent_reads: allRecent });
     }
   } catch (e) {}
   renderRecentReads();

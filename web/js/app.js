@@ -6,16 +6,17 @@ import { initMarkdownParser } from './modules/markdown.js';
 import { initMermaid } from './modules/mermaid.js';
 import { initMermaidLightboxEvents } from './modules/mermaid-lightbox.js';
 import { initMindmapEvents, openDocMindmap } from './modules/mindmap.js';
-import { applyTheme, bindGlobalKeybindings, closeAllModals, closeMobileSidebar, closeModal, initFabDragAndPosition, initFontPreferences, initI18nListener, initSidebarTabs, toggleMobileSidebar } from './modules/preferences.js';
+import { applyTheme, applyTtsCapability, bindGlobalKeybindings, closeAllModals, closeMobileSidebar, closeModal, initFabDragAndPosition, initFontPreferences, initI18nListener, initSessionSecurityActions, initSidebarTabs, toggleMobileSidebar } from './modules/preferences.js';
 import { handlePwaShortcutAction, initPwaExperience } from './modules/pwa.js';
-import { routeTo } from './modules/reader.js';
+import { initReadingProgressTracker, routeTo } from './modules/reader.js';
 import { clearModalSearch, onModalSearchInput, onModalSearchKeydown, openQuickSearchModal, switchSearchMode, triggerModalSearch } from './modules/search.js';
 import { copyActiveSharePasscode, copyMainShareUrl, copySafeShareUrl, generateRandomPasscode, handleActiveExpireChange, handleActiveRemovePasscode, handleActiveSavePasscode, handleCancelShare, handleStartShare, setShareChannel } from './modules/share-admin.js';
 import { loadAllShares, openSharesHub } from './modules/share-hub.js';
 import { getStoredSharePasscode, handleGuestPasscodeSubmit, loadSharedDoc, setStoredSharePasscode, switchSharedChapter } from './modules/share-reader.js';
 import { el, state } from './modules/state.js';
 import { initDesktopSidebar, initDesktopToc, initTocLevelControl, toggleDesktopSidebar } from './modules/toc.js';
-import { checkAuth, clearSearch, closeRepoDropdown, collapseAllTreeNodes, handleLoginSubmit, loadRepos, loadTree, onSearchInput, selectRepo, toggleFavoritesFilter, toggleRepoDropdown } from './modules/tree.js';
+import { checkAuth, clearSearch, closeRepoDropdown, collapseAllTreeNodes, handleLoginSubmit, loadRepos, loadTree, onSearchInput, selectRepo, toggleRepoDropdown } from './modules/tree.js';
+import { flushPendingScrollSync, syncUserStateFromServer } from './modules/user-state.js';
 import { copyTextToClipboard } from './modules/utils.js';
 
 async function initApp() {
@@ -35,8 +36,11 @@ async function initApp() {
   bindDOMElements();
   if (window.i18n && window.i18n.apply) window.i18n.apply();
   initI18nListener();
-  applyTheme(state.theme);
+  applyTheme(state.themeMode);
   initFontPreferences();
+  initSessionSecurityActions();
+  applyTtsCapability(state.ttsEnabled);
+  initReadingProgressTracker();
   initMarkdownParser();
   initMermaid();
   initMermaidLightboxEvents();
@@ -47,6 +51,11 @@ async function initApp() {
   initAudioPlayer();
   initFabDragAndPosition();
   initPwaExperience();
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPendingScrollSync();
+  });
+  window.addEventListener('pagehide', () => flushPendingScrollSync());
 
   initSidebarTabs();
   renderRecentReads();
@@ -84,7 +93,7 @@ async function initApp() {
         if (el.sharedBadge) el.sharedBadge.style.display = 'none';
         if (el.sharedHomeBtn) el.sharedHomeBtn.style.display = 'none';
       }
-      routeTo(window.location.pathname, false);
+      routeTo(window.location.pathname, false, { restoreScroll: true });
     }
   });
 
@@ -128,6 +137,9 @@ async function initApp() {
   await checkAuth();
 
   if (state.authenticated) {
+    await syncUserStateFromServer();
+    renderFavorites();
+    renderRecentReads();
     await loadRepos();
     loadAllShares(); // 异步预加载公开链接数据与更新 Header 角标
     const initPath = window.location.pathname;
@@ -156,7 +168,6 @@ function bindDOMElements() {
   el.sidebarCollapseBtn = document.getElementById('sidebarCollapseBtn');
   el.desktopSidebarFloatBtn = document.getElementById('desktopSidebarFloatBtn');
   el.sidebarResizer = document.getElementById('sidebarResizer');
-  el.repoSelect = document.getElementById('repoSelect');
   el.searchInput = document.getElementById('searchInput');
   el.clearSearchBtn = document.getElementById('clearSearchBtn');
   el.quickSearchBtn = document.getElementById('quickSearchBtn');
@@ -170,11 +181,8 @@ function bindDOMElements() {
   el.modalSearchResults = document.getElementById('modalSearchResults');
   el.modalSearchCount = document.getElementById('modalSearchCount');
   el.fileTree = document.getElementById('fileTree');
-  el.treeFileCount = document.getElementById('treeFileCount');
-  el.treeFileCountBadge = document.getElementById('treeFileCountBadge');
   el.collapseAllBtn = document.getElementById('collapseAllBtn');
   el.refreshTreeBtn = document.getElementById('refreshTreeBtn');
-  el.filterFavBtn = document.getElementById('filterFavBtn');
   el.headerBreadcrumbs = document.getElementById('headerBreadcrumbs');
 
   el.headerFavorites = document.getElementById('headerFavorites');
@@ -190,8 +198,6 @@ function bindDOMElements() {
   el.contentArea = document.getElementById('contentArea');
   el.articleContainer = document.getElementById('articleContainer') || document.querySelector('.article-container');
   el.articleHeader = document.getElementById('articleHeader');
-  el.articlePath = document.getElementById('articlePath');
-  el.articleTypePill = document.getElementById('articleTypePill');
   el.articleMeta = document.getElementById('articleMeta');
   el.articleActions = document.getElementById('articleActions');
   el.articleBody = document.getElementById('articleBody');
@@ -420,9 +426,10 @@ function bindDOMElements() {
   }
   if (el.copyOriginDocLinkBtn) {
     el.copyOriginDocLinkBtn.addEventListener('click', async () => {
+      const t = window.t || ((k) => k);
       await copyTextToClipboard(window.location.href);
-      const originalText = el.copyOriginLinkText ? el.copyOriginLinkText.textContent : '复制原链接';
-      if (el.copyOriginLinkText) el.copyOriginLinkText.textContent = '已复制！';
+      const originalText = el.copyOriginLinkText ? el.copyOriginLinkText.textContent : t('share.copyOriginLinkBtn');
+      if (el.copyOriginLinkText) el.copyOriginLinkText.textContent = t('article.copySuccessTip');
       el.copyOriginDocLinkBtn.style.color = '#10b981';
       setTimeout(() => {
         if (el.copyOriginLinkText) el.copyOriginLinkText.textContent = originalText;
@@ -431,7 +438,6 @@ function bindDOMElements() {
     });
   }
   if (el.loginForm) el.loginForm.addEventListener('submit', handleLoginSubmit);
-  if (el.repoSelect) el.repoSelect.addEventListener('change', (e) => selectRepo(e.target.value));
   if (el.searchInput) el.searchInput.addEventListener('input', onSearchInput);
   if (el.clearSearchBtn) el.clearSearchBtn.addEventListener('click', clearSearch);
   if (el.quickSearchBtn) {
@@ -484,12 +490,6 @@ function bindDOMElements() {
       if (state.currentRepo) loadTree(state.currentRepo.ID, true);
     });
   }
-  if (el.filterFavBtn) {
-    el.filterFavBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggleFavoritesFilter();
-    });
-  }
 
   function toggleSidebarSection(secId) {
     const sec = document.getElementById(secId);
@@ -534,7 +534,7 @@ function bindDOMElements() {
 
   if (el.headerFileTree) {
     el.headerFileTree.addEventListener('click', (e) => {
-      if (e.target.closest('#collapseAllBtn') || e.target.closest('#refreshTreeBtn') || e.target.closest('#filterFavBtn')) return;
+      if (e.target.closest('#collapseAllBtn') || e.target.closest('#refreshTreeBtn')) return;
       toggleSidebarSection('sectionFileTree');
     });
   }

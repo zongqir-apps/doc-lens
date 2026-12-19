@@ -1,4 +1,4 @@
-import { prefetchDocument, resetDocScroll, routeTo } from './reader.js';
+import { prefetchDocument, routeTo } from './reader.js';
 import { el, state } from './state.js';
 import { getStoredTree, loadTree } from './tree.js';
 import { cleanDocTitle, escapeHtml, safeDecodeURIComponent } from './utils.js';
@@ -61,9 +61,8 @@ function updateHeaderPaginationButtons(prevDoc, nextDoc) {
   if (prevDoc) {
     const prevLabel = t('article.prevDoc');
     prevBtnHtml = `
-      <button class="btn btn-icon header-nav-btn" id="headerPrevDocBtn" aria-label="${prevLabel}: ${escapeHtml(cleanDocTitle(prevDoc.name))}" title="${prevLabel}: ${escapeHtml(cleanDocTitle(prevDoc.name))}">
+      <button class="btn-ghost btn-ghost-icon header-nav-btn" id="headerPrevDocBtn" aria-label="${escapeHtml(prevLabel)}: ${escapeHtml(cleanDocTitle(prevDoc.name))}" title="${escapeHtml(prevLabel)}: ${escapeHtml(cleanDocTitle(prevDoc.name))}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-        <span class="header-nav-text">${prevLabel}</span>
       </button>
     `;
   }
@@ -72,8 +71,7 @@ function updateHeaderPaginationButtons(prevDoc, nextDoc) {
   if (nextDoc) {
     const nextLabel = t('article.nextDoc');
     nextBtnHtml = `
-      <button class="btn btn-icon header-nav-btn" id="headerNextDocBtn" aria-label="${nextLabel}: ${escapeHtml(cleanDocTitle(nextDoc.name))}" title="${nextLabel}: ${escapeHtml(cleanDocTitle(nextDoc.name))}">
-        <span class="header-nav-text">${nextLabel}</span>
+      <button class="btn-ghost btn-ghost-icon header-nav-btn" id="headerNextDocBtn" aria-label="${escapeHtml(nextLabel)}: ${escapeHtml(cleanDocTitle(nextDoc.name))}" title="${escapeHtml(nextLabel)}: ${escapeHtml(cleanDocTitle(nextDoc.name))}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
       </button>
     `;
@@ -90,9 +88,7 @@ function updateHeaderPaginationButtons(prevDoc, nextDoc) {
         e.preventDefault();
         e.stopPropagation();
         if (document.activeElement) document.activeElement.blur();
-        resetDocScroll();
-        routeTo(prevDoc.fullRoute, true);
-        resetDocScroll();
+        routeTo(prevDoc.fullRoute, true, { resetScroll: true });
       });
     }
   }
@@ -105,9 +101,7 @@ function updateHeaderPaginationButtons(prevDoc, nextDoc) {
         e.preventDefault();
         e.stopPropagation();
         if (document.activeElement) document.activeElement.blur();
-        resetDocScroll();
-        routeTo(nextDoc.fullRoute, true);
-        resetDocScroll();
+        routeTo(nextDoc.fullRoute, true, { resetScroll: true });
       });
     }
   }
@@ -215,17 +209,20 @@ export async function renderDocPagination() {
   }
 
   // 4. 渲染文章底部大卡片
+  const t = window.t || ((k) => k);
+  const prevLabel = t('article.prevDoc');
+  const nextLabel = t('article.nextDoc');
   let html = '';
   if (prevDoc) {
     html += `
       <div class="doc-pagination-card-wrapper doc-pagination-prev-wrapper">
-        <a href="${prevDoc.fullRoute}" class="doc-pagination-card doc-pagination-prev" title="上一篇: ${escapeHtml(prevDoc.name)}">
+        <a href="${prevDoc.fullRoute}" class="doc-pagination-card doc-pagination-prev" title="${escapeHtml(prevLabel)}: ${escapeHtml(prevDoc.name)}">
           <div class="doc-pagination-header">
             <svg class="doc-pagination-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <line x1="19" y1="12" x2="5" y2="12"></line>
               <polyline points="12 19 5 12 12 5"></polyline>
             </svg>
-            <span class="doc-pagination-label">上一篇</span>
+            <span class="doc-pagination-label">${escapeHtml(prevLabel)}</span>
           </div>
           <div class="doc-pagination-title">${escapeHtml(cleanDocTitle(prevDoc.name))}</div>
         </a>
@@ -238,9 +235,9 @@ export async function renderDocPagination() {
   if (nextDoc) {
     html += `
       <div class="doc-pagination-card-wrapper doc-pagination-next-wrapper">
-        <a href="${nextDoc.fullRoute}" class="doc-pagination-card doc-pagination-next" title="下一篇: ${escapeHtml(nextDoc.name)}">
+        <a href="${nextDoc.fullRoute}" class="doc-pagination-card doc-pagination-next" title="${escapeHtml(nextLabel)}: ${escapeHtml(nextDoc.name)}">
           <div class="doc-pagination-header">
-            <span class="doc-pagination-label">下一篇</span>
+            <span class="doc-pagination-label">${escapeHtml(nextLabel)}</span>
             <svg class="doc-pagination-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <line x1="5" y1="12" x2="19" y2="12"></line>
               <polyline points="12 5 19 12 12 19"></polyline>
@@ -264,10 +261,7 @@ export async function renderDocPagination() {
       e.preventDefault();
       e.stopPropagation();
       if (document.activeElement) document.activeElement.blur();
-      resetDocScroll();
-      routeTo(targetRoute, true);
-      resetDocScroll();
+      routeTo(targetRoute, true, { resetScroll: true });
     });
   });
-  resetDocScroll();
 }

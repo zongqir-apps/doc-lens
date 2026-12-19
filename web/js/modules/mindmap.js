@@ -199,7 +199,7 @@ function updateMindmapBreadcrumbs() {
   mindmapDrillStack.forEach((item, index) => {
     const isLast = index === mindmapDrillStack.length - 1;
     const isRoot = index === 0;
-    const label = isRoot ? '🏠 全文' : escapeHtml(item.title);
+    const label = isRoot ? '全文' : escapeHtml(item.title);
 
     if (index > 0) {
       html += `<span class="crumb-separator">/</span>`;

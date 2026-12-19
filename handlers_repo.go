@@ -295,6 +295,7 @@ var allowedRawExtensions = map[string]bool{
 	".gif":      true,
 	".webp":     true,
 	".ico":      true,
+	".pdf":      true,
 }
 
 func (a *App) handleRaw(w http.ResponseWriter, r *http.Request) {
@@ -328,12 +329,16 @@ func (a *App) handleRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 针对 HTML 与 SVG 实施沙箱化 CSP 与防嗅探，杜绝同源 XSS 攻击
+	// 针对 HTML、SVG 与 PDF 实施严格安全响应头，杜绝同源 XSS 与 MIME 嗅探
 	if ext == ".html" || ext == ".htm" {
 		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms; default-src 'self' 'unsafe-inline' data: blob: https:;")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 	} else if ext == ".svg" {
 		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:;")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+	} else if ext == ".pdf" {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; object-src 'self'; frame-ancestors 'self'")
+		w.Header().Set("Content-Disposition", "inline")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 	}
 

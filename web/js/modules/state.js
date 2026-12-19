@@ -1,4 +1,4 @@
-import { getStoredTheme } from './utils.js';
+import { getStoredTheme, getStoredThemeMode } from './utils.js';
 
 function safeStorageGet(key, fallback) {
   try {
@@ -20,7 +20,8 @@ export const state = {
   inFlightDocs: new Map(),
   inFlightTrees: new Map(),
   theme: getStoredTheme(),
-  filterFavoritesOnly: false,
+  themeMode: getStoredThemeMode(),
+  readingWidth: safeStorageGet('doc_lens_reading_width', 'standard'),
   activeSidebarTab: 'tree',
   searchModalMode: 'title',
   searchModalResults: [],

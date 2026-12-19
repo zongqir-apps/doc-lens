@@ -154,6 +154,7 @@ var allowedDocExtensions = map[string]bool{
 	".dockerfile": true,
 	".gradle":     true,
 	".properties": true,
+	".pdf":        true,
 }
 
 func isAllowedDocFile(name, ext string) bool {
@@ -879,6 +880,41 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 		return nil, errors.New("file type not allowed for preview")
 	}
 
+	if ext == ".pdf" {
+		if info.Size() > 50*1024*1024 {
+			return nil, errors.New("file is too large to preview (>50MB)")
+		}
+		modTime := info.ModTime().Unix()
+		modNano := info.ModTime().UnixNano()
+		size := info.Size()
+		resp := &FileContentResponse{
+			Path:        filepath.ToSlash(filepath.Join(repo.RoutePrefix, relPath)),
+			RelPath:     filepath.ToSlash(relPath),
+			RepoID:      repo.ID,
+			RepoName:    repo.Name,
+			Type:        "pdf",
+			Content:     "",
+			Size:        size,
+			Lines:       0,
+			ModTime:     modTime,
+			RoutePrefix: repo.RoutePrefix,
+		}
+		jsonBytes, mErr := json.Marshal(resp)
+		if mErr != nil {
+			return nil, mErr
+		}
+		etag := fmt.Sprintf(`"doc_%x_%x"`, modNano, size)
+		return &CachedDoc{
+			Resp:      resp,
+			JSONBytes: jsonBytes,
+			ModTime:   modTime,
+			ModNano:   modNano,
+			Size:      size,
+			MemBytes:  int64(len(jsonBytes)),
+			ETag:      etag,
+		}, nil
+	}
+
 	if info.Size() > 10*1024*1024 {
 		return nil, errors.New("file is too large to preview (>10MB)")
 	}
@@ -977,6 +1013,8 @@ func detectFileType(ext string) string {
 		return "markdown"
 	case ".html", ".htm":
 		return "html"
+	case ".pdf":
+		return "pdf"
 	case ".py", ".sh", ".bash", ".zsh", ".json", ".yaml", ".yml", ".go", ".rs",
 		".js", ".ts", ".css", ".sql", ".toml", ".xml", ".c", ".cpp", ".h",
 		".conf", ".ini", ".txt", ".log", ".csv",

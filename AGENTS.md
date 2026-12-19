@@ -20,7 +20,7 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`handlers_share.go`** | 分享 CRUD、专栏目录树投影、提取码请求头 + HttpOnly 限域 Cookie 校验、`isWithinSubtree` 隔离与访客音文/附件接口 |
 | **`repo.go` / `watcher.go` / `watcher_fs_*.go` / `frontmatter.go` / `search.go`** | 目录扫描（禁软链）、`SafeResolve`、官方 `singleflight` 树刷新并发合并、预算制 `fsnotify` + NFS/SMB/VirtioFS 自动降级 SWR 双轨保鲜、基于 `golang-lru/v2` 的 64MB 真 LRU 文档缓存、`yaml.v3` Frontmatter 解析、跨库去重 + `sahilm/fuzzy` 模糊标题搜索 |
 | **`auth.go` / `config.go`** | bcrypt 密码验证与环境变量重启幂等哈希、绑定密码哈希与 `session_epoch` 的派生 HMAC 会话、默认回环可信代理守卫（支持 `DOCLENS_TRUSTED_PROXIES`）、基于 `golang.org/x/time/rate` + 有界 LRU（零后台清理协程）的限流器、容器 Mode A/B/C（`/repos` 零 YAML 多仓自动发现）与自定义端口健康检查探测 |
-| **`share.go` / `tts.go` / `tts_provider.go` / `listen.go`** | 分享持久化（`0600`）、可插拔 `TTSProvider`（OpenAI 兼容 HTTP + `edge-cli` + 禁用降级）、`voice` 白名单防穿越、官方 `singleflight` 停机可取消 TTS 合成 + `yuin/goldmark` AST 口语提取、稍后听队列持久化 |
+| **`share.go` / `tts.go` / `tts_provider.go` / `listen.go` / `user_state.go`** | 分享持久化（`0600`）、可插拔 `TTSProvider`（OpenAI 兼容 HTTP + `edge-cli` + 禁用降级）、`voice` 白名单防穿越、官方 `singleflight` 停机可取消 TTS 合成 + `yuin/goldmark` AST 口语提取、稍后听队列持久化、跨设备收藏/最近阅读/滚动进度持久化（`/api/user-state`） |
 
 ### 前端模块 (`web/`)
 所有前端文件在编译时通过 `//go:embed web/*` 嵌入二进制，修改后必须重新编译并重启服务。前端坚持**零构建工具（No Node/Webpack/Vite）**，使用浏览器原生 ES Modules（服务端自动生成带 `?v=` 哈希的 `importmap`、`modulepreload` 与 SW 预缓存清单）。
@@ -34,13 +34,13 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`web/js/modules/sanitize.js`** | 基于 **DOMPurify 3.5** 的严格 HTML 清洗（防 mXSS/DOM Clobbering）、Pandoc 货币安全公式提取、强调修复与 Frontmatter 剥离 |
 | **`web/js/modules/preferences.js`** | 主题/字体（按需懒加载）/字号/i18n、弹窗、侧边栏切换、快捷键与 FAB 悬浮球 |
 | **`web/js/modules/tree.js` / `favorites.js` / `search.js`** | 登录与仓库切换、惰性目录树（大树跳过 sessionStorage）、收藏/最近阅读、全局搜索弹窗 |
-| **`web/js/modules/reader.js` / `prefetch.js` / `pagination.js` / `dashboard.js` / `markdown.js`** | 文档读取与 120 篇 / 12MB 双限额内存 LRU 缓存、主文档 P0 抢占 + 闲时同目录元数据增量批拉（`/api/content/batch`）、安全沙箱预览、WeakMap 扁平翻页、首页全景仪表盘、Markdown（`markdown-it-github-alerts` + `markdown-it-task-lists`）/KaTeX/Prism 渲染 |
+| **`web/js/modules/reader.js` / `doc-viewers.js` / `user-state.js` / `prefetch.js` / `pagination.js` / `dashboard.js` / `markdown.js`** | 文档读取与 120 篇 / 12MB 双限额内存 LRU 缓存、跨设备阅读进度同步与恢复、PDF/HTML/代码专职查看器、主文档 P0 抢占 + 闲时同目录元数据增量批拉（`/api/content/batch`）、WeakMap 扁平翻页、精简首页仪表盘、Markdown（`markdown-it-github-alerts` + `markdown-it-task-lists`）/KaTeX/Prism 渲染 |
 | **`web/js/modules/mermaid.js` / `mermaid-engine.js` / `mermaid-lightbox.js`** | Mermaid 懒渲染调度、无 DOM 纯算法引擎（语法自愈/拓扑分析/智能选向/软折行）、基于 **@panzoom/panzoom** 的全屏架构图与图片缩放视窗 |
 | **`web/js/modules/mindmap.js` / `toc.js` / `floating-ui.js`** | Markmap 思维导图钻取、基于 **@floating-ui/dom** 的锚点浮层定位、Pointer Events 统一可拖拽左右侧栏与桌面/移动 TOC 大纲导轨 |
 | **`web/js/modules/audio.js` / `listen-queue.js`** | 底层语音播放条/TTS 合成/MediaSession；稍后听队列 CRUD、当前文档听书卡片、全屏播客卡片与睡前定时关闭 |
 | **`web/js/modules/share-admin.js` / `share-hub.js` / `share-reader.js`** | 单篇文档分享弹窗与多通道配置；全局公开分享管理中心 Hub；访客阅读模式（`X-DocLens-Passcode` 头 + Cookie 免 URL 明文密码） |
 | **`web/js/modules/pwa.js` / `pwa-offline.js` / `pwa-mobile.js` / `pwa-selection.js` / `web/sw.js`** | PWA 更新检测与 WCO 标题栏、离线书架与目录/队列离线缓存、移动端底部 Tab Bar 与左右滑切章手势、基于 **@floating-ui/dom** 的正文划词动作浮层、零拷贝 `Blob.slice` Range 206 Service Worker |
-| **`web/css/01-base-header.css` ~ `10-pwa-mobile-v2.css`** | 按精确层叠顺序拆分的 17 个模块化样式表（均 `<800` 行，覆盖顶栏 / 工作区与目录树 / 正文与首页仪表盘 / Markdown 与媒体 / TOC 弹窗与导图 / 悬浮球与响应式 / 搜索音频 / 分享弹窗与管理中心 / WCO 与 PWA v2） |
+| **`web/css/01-base-header.css` ~ `11-polish-print.css`** | 按精确层叠顺序拆分的 18 个模块化样式表（均 `<800` 行，覆盖顶栏 / 工作区与目录树 / 正文与首页仪表盘 / Markdown 与媒体 / TOC 弹窗与导图 / 悬浮球与响应式 / 搜索音频 / 分享弹窗与管理中心 / WCO 与 PWA v2 / 阅读进度条、栏宽、Ghost 操作栏、PDF 查看器、TTS 禁用态与 `@media print` 打印排版） |
 
 ---
 

@@ -1,3 +1,4 @@
+import { SVG_ICONS } from './icons.js';
 import { openModal } from './preferences.js';
 import { loadAllShares } from './share-hub.js';
 import { el, state } from './state.js';
@@ -22,11 +23,11 @@ export async function openShareModal(doc) {
 
   const isFolder = !!(doc.is_dir || doc.type === 'folder');
   const title = doc.name ? cleanDocTitle(doc.name) : (doc.title || (doc.path ? doc.path.split('/').pop() : '未命名文档'));
-  if (el.shareModalDocTitle) el.shareModalDocTitle.textContent = (isFolder ? '📚 ' : '') + title;
-  if (el.shareModalDocPath) el.shareModalDocPath.textContent = (isFolder ? '[专栏目录] ' : '') + (doc.rel_path || doc.path || '');
+  if (el.shareModalDocTitle) el.shareModalDocTitle.textContent = title;
+  if (el.shareModalDocPath) el.shareModalDocPath.textContent = (doc.rel_path || doc.path || '');
   const t = window.t || ((k) => k);
   if (el.shareModalHeading) el.shareModalHeading.textContent = isFolder ? t('share.shareFolderHeading') : t('share.modalHeading');
-  if (el.shareModalDocIcon) el.shareModalDocIcon.textContent = isFolder ? '📁' : '📄';
+  if (el.shareModalDocIcon) el.shareModalDocIcon.innerHTML = isFolder ? SVG_ICONS.folder : SVG_ICONS.markdown;
   if (el.shareCreateIntro) {
     el.shareCreateIntro.textContent = isFolder
       ? t('share.createIntroFolder')
@@ -78,7 +79,7 @@ let SHARE_CHANNEL_ORDER = ['current'];
 let SHARE_CHANNEL_CONFIGS = {
   current: {
     key: 'current',
-    label: '📍 当前网络',
+    label: '当前网络',
     origin: () => window.location.origin,
     tip: '当前网络 (以当前浏览器地址栏所在的网址为准)',
     title: '使用当前网页所在的域名地址'
@@ -89,7 +90,7 @@ export function configureShareChannels(channels) {
   const t = window.t || ((k) => k);
   const currentCfg = {
     key: 'current',
-    label: t('share.channelCurrent') || '📍 当前网络',
+    label: t('share.channelCurrent') || '当前网络',
     origin: () => window.location.origin,
     tip: t('share.channelCurrentTip') || '当前网络 (以当前浏览器地址栏所在的网址为准)',
     title: t('share.channelCurrentTitle') || '使用当前网页所在的域名地址'
@@ -243,22 +244,23 @@ function renderActiveSharePanel(share) {
   }
 
   // 格式化密码展示与双按钮状态（一键复制 vs 安全复制）
+  const t = window.t || ((k) => k);
   if (share.passcode) {
-    if (el.copyBtnText) el.copyBtnText.textContent = '⚡ 一键复制';
-    if (el.mainCopyShareBtn) el.mainCopyShareBtn.title = '复制免输直达链接，朋友点击直接进入阅读';
+    if (el.copyBtnText) el.copyBtnText.textContent = t('share.mainCopyBtn');
+    if (el.mainCopyShareBtn) el.mainCopyShareBtn.title = t('share.mainCopyTitle');
     if (el.safeCopyShareBtn) el.safeCopyShareBtn.style.display = 'inline-flex';
-    if (el.activeSharePassDesc) el.activeSharePassDesc.textContent = `密码 ${share.passcode}`;
+    if (el.activeSharePassDesc) el.activeSharePassDesc.textContent = `${t('share.passcodeLabel')} ${share.passcode}`;
     if (el.activeShareCopyPassBtn) el.activeShareCopyPassBtn.style.display = 'inline-block';
-    if (el.activeShareEditPassToggle) el.activeShareEditPassToggle.textContent = '修改';
+    if (el.activeShareEditPassToggle) el.activeShareEditPassToggle.textContent = t('share.editPassBtn');
     if (el.activeShareRemovePassBtn) el.activeShareRemovePassBtn.style.display = 'inline-block';
     if (el.activeSharePassInput) el.activeSharePassInput.value = share.passcode;
   } else {
-    if (el.copyBtnText) el.copyBtnText.textContent = '复制链接';
-    if (el.mainCopyShareBtn) el.mainCopyShareBtn.title = '复制公开只读链接';
+    if (el.copyBtnText) el.copyBtnText.textContent = t('article.copyLink');
+    if (el.mainCopyShareBtn) el.mainCopyShareBtn.title = t('share.copyShareLinkTitle');
     if (el.safeCopyShareBtn) el.safeCopyShareBtn.style.display = 'none';
-    if (el.activeSharePassDesc) el.activeSharePassDesc.textContent = '公开免密';
+    if (el.activeSharePassDesc) el.activeSharePassDesc.textContent = t('share.publicNoPass');
     if (el.activeShareCopyPassBtn) el.activeShareCopyPassBtn.style.display = 'none';
-    if (el.activeShareEditPassToggle) el.activeShareEditPassToggle.textContent = '设置密码';
+    if (el.activeShareEditPassToggle) el.activeShareEditPassToggle.textContent = t('share.setPassBtn');
     if (el.activeShareRemovePassBtn) el.activeShareRemovePassBtn.style.display = 'none';
     if (el.activeSharePassInput) el.activeSharePassInput.value = '';
   }
@@ -421,8 +423,9 @@ export async function handleStartShare() {
     alert('网络通信异常，请重试');
   } finally {
     if (el.startShareBtn) {
+      const t = window.t || ((k) => k);
       el.startShareBtn.disabled = false;
-      el.startShareBtn.textContent = '🚀 开启分享并复制链接';
+      el.startShareBtn.textContent = t('share.startShareBtn');
     }
   }
 }

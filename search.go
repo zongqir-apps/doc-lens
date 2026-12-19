@@ -73,6 +73,7 @@ func (rm *RepoManager) SearchContext(ctx context.Context, repoID string, query s
 func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, limit int) ([]SearchResultItem, error) {
 	results := make([]SearchResultItem, 0)
 	lowerQ := strings.ToLower(query)
+	terms := strings.Fields(lowerQ)
 	seenRealPaths := make(map[string]struct{})
 
 	type fuzzyCandidate struct {
@@ -136,6 +137,23 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 					score = 600 // 文件名包含
 				} else if strings.Contains(pathLower, lowerQ) {
 					score = 300 // 路径包含
+				} else if len(terms) > 1 {
+					allInName := true
+					allInPath := true
+					for _, t := range terms {
+						if !strings.Contains(nameLower, t) {
+							allInName = false
+						}
+						if !strings.Contains(pathLower, t) && !strings.Contains(nameLower, t) {
+							allInPath = false
+							break
+						}
+					}
+					if allInName {
+						score = 500
+					} else if allInPath {
+						score = 280
+					}
 				}
 
 				if score > 0 {
@@ -222,8 +240,8 @@ func (rm *RepoManager) searchContent(parentCtx context.Context, repos []*RepoCon
 			}
 			if !node.IsDir {
 				ext := strings.ToLower(filepath.Ext(node.Name))
-				// 仅全文检索文本与代码类白名单，单文件限制最大 3MB
-				if allowedDocExtensions[ext] && node.Size <= 3*1024*1024 {
+				// 仅全文检索文本与代码类白名单（跳过二进制 PDF），单文件限制最大 3MB
+				if allowedDocExtensions[ext] && ext != ".pdf" && node.Size <= 3*1024*1024 {
 					// 跨库按物理路径去重（优先保留专属业务仓库结果，避免 all-code 重复扫描）
 					realKey := filepath.Clean(filepath.Join(repo.Path, filepath.FromSlash(node.Path)))
 					if _, dup := seenRealPaths[realKey]; !dup {
@@ -322,7 +340,7 @@ FeedLoop:
 	return results, nil
 }
 
-// scanFileForQuery 快速扫描单个文件并提取命中的上下文行
+// scanFileForQuery 快速扫描单个文件并提取命中的上下文行（支持多关键词空格分词 AND 匹配）
 func scanFileForQuery(ctx context.Context, repo *RepoConfig, node *TreeNode, absPath string, lowerQ string) (SearchResultItem, bool) {
 	f, err := os.Open(absPath)
 	if err != nil {
@@ -330,15 +348,35 @@ func scanFileForQuery(ctx context.Context, repo *RepoConfig, node *TreeNode, abs
 	}
 	defer f.Close()
 
+	terms := strings.Fields(lowerQ)
+	if len(terms) == 0 {
+		return SearchResultItem{}, false
+	}
+
 	reader := bufio.NewReader(f)
 	lineNum := 0
 	matchedLine := ""
 	matchedLineNum := 0
+	bestLineHits := 0
+	bestLineIsHeading := false
+	bestAnchorTerm := lowerQ
 	docTitle := ""
 	score := 20
 
 	ext := strings.ToLower(filepath.Ext(node.Name))
 	isMarkdown := ext == ".md" || ext == ".markdown" || ext == ".mdown"
+	nameLower := strings.ToLower(node.Name)
+
+	seenTerm := make([]bool, len(terms))
+	seenCount := 0
+	if len(terms) > 1 {
+		for i, t := range terms {
+			if strings.Contains(nameLower, t) && !seenTerm[i] {
+				seenTerm[i] = true
+				seenCount++
+			}
+		}
+	}
 
 	for {
 		if ctx.Err() != nil {
@@ -361,44 +399,111 @@ func scanFileForQuery(ctx context.Context, repo *RepoConfig, node *TreeNode, abs
 		lineNum++
 		line := string(lineBytes)
 		trimmed := strings.TrimSpace(line)
+		lowerLine := strings.ToLower(line)
+		isHeading := isMarkdown && strings.HasPrefix(trimmed, "#")
 
 		// 提取 Markdown 的首个一级/二级标题作为文章真实标题
 		if isMarkdown && docTitle == "" && (strings.HasPrefix(trimmed, "# ") || strings.HasPrefix(trimmed, "## ")) {
 			docTitle = strings.TrimSpace(strings.TrimLeft(trimmed, "# "))
 		}
 
-		// 检查关键词匹配（记录第一次命中即可，区分标题行与普通正文权重）
-		if matchedLine == "" {
-			if idx := strings.Index(strings.ToLower(line), lowerQ); idx != -1 {
-				matchedLine = line
-				matchedLineNum = lineNum
-				if isMarkdown && strings.HasPrefix(trimmed, "#") {
-					score = 75
-				} else {
-					score = 50
+		if len(terms) == 1 {
+			// 单关键词快速路径
+			if matchedLine == "" {
+				if strings.Contains(lowerLine, lowerQ) {
+					matchedLine = line
+					matchedLineNum = lineNum
+					bestAnchorTerm = lowerQ
+					if isHeading {
+						score = 75
+					} else {
+						score = 50
+					}
 				}
 			}
-		}
-
-		// 如果找到了标题和命中行，且读取超过 30 行，可快速退出该文件
-		if matchedLine != "" && (docTitle != "" || !isMarkdown || lineNum > 30) {
-			break
+			if matchedLine != "" && (docTitle != "" || !isMarkdown || lineNum > 30) {
+				break
+			}
+		} else {
+			// 多关键词 AND 检索：统计当前行命中词数与全局覆盖度，优先选完整短语/命中词最多的行作为摘要
+			hitsOnLine := 0
+			firstTermOnLine := ""
+			hasExactPhrase := strings.Contains(lowerLine, lowerQ)
+			for i, t := range terms {
+				if strings.Contains(lowerLine, t) {
+					hitsOnLine++
+					if firstTermOnLine == "" {
+						firstTermOnLine = t
+					}
+					if !seenTerm[i] {
+						seenTerm[i] = true
+						seenCount++
+					}
+				}
+			}
+			effectiveHits := hitsOnLine
+			if hasExactPhrase {
+				effectiveHits = len(terms) + 2
+			}
+			if effectiveHits > 0 {
+				if effectiveHits > bestLineHits || (effectiveHits == bestLineHits && isHeading && !bestLineIsHeading) {
+					matchedLine = line
+					matchedLineNum = lineNum
+					bestLineHits = effectiveHits
+					bestLineIsHeading = isHeading
+					if hasExactPhrase {
+						bestAnchorTerm = lowerQ
+					} else {
+						bestAnchorTerm = firstTermOnLine
+					}
+				}
+			}
+			if seenCount == len(terms) && bestLineHits >= len(terms)+2 && (docTitle != "" || !isMarkdown || lineNum > 30) {
+				break
+			}
 		}
 	}
 
-	if matchedLine == "" {
-		return SearchResultItem{}, false
+	if len(terms) == 1 {
+		if matchedLine == "" {
+			return SearchResultItem{}, false
+		}
+	} else {
+		if seenCount < len(terms) || matchedLine == "" {
+			return SearchResultItem{}, false
+		}
+		score = 45
+		if bestLineHits > len(terms) {
+			score = 75
+		} else if bestLineHits >= len(terms) {
+			score = 65
+		} else {
+			score += min(15, bestLineHits*5)
+		}
+		if bestLineIsHeading {
+			score += 15
+		}
 	}
 
 	// 文件名或文章主标题命中额外加权
-	if strings.Contains(strings.ToLower(node.Name), lowerQ) || (docTitle != "" && strings.Contains(strings.ToLower(docTitle), lowerQ)) {
-		if score < 90 {
-			score = 90
+	docTitleLower := strings.ToLower(docTitle)
+	titleHit := strings.Contains(nameLower, lowerQ) || (docTitle != "" && strings.Contains(docTitleLower, lowerQ))
+	if !titleHit && len(terms) > 1 {
+		allInTitle := true
+		for _, t := range terms {
+			if !strings.Contains(nameLower, t) && (docTitle == "" || !strings.Contains(docTitleLower, t)) {
+				allInTitle = false
+				break
+			}
 		}
+		titleHit = allInTitle
+	}
+	if titleHit && score < 90 {
+		score = 90
 	}
 
 	// 格式化 Snippet 片段（关键词周围高亮区域）
-	snippet := makeSnippet(matchedLine, lowerQ, 140)
+	snippet := makeSnippet(matchedLine, bestAnchorTerm, 140)
 
 	if docTitle == "" {
 		if ext != "" {

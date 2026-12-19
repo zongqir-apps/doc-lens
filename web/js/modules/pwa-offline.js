@@ -1,4 +1,5 @@
 import { buildAudioUrl, playDocAudio } from './audio.js';
+import { SVG_ICONS } from './icons.js';
 import { closeAllModals, openModal } from './preferences.js';
 import { postMessageToSW, showPwaToast } from './pwa.js';
 import { routeTo } from './reader.js';
@@ -137,7 +138,7 @@ export async function cacheDirectoryOffline(dirNode, routePrefix) {
   }
 }
 
-async function cacheCurrentDocOffline() {
+export async function cacheCurrentDocOffline() {
   const t = window.t || ((k) => k);
   if (!state.currentDoc || !state.currentPath) {
     showPwaToast(t('pwa.docNeedOpen'));
@@ -226,7 +227,7 @@ function renderOfflineShelfList() {
     return `
       <div class="offline-shelf-item" data-url="${escapeHtml(item.url)}" data-path="${escapeHtml(item.path || '')}" data-repo="${escapeHtml(item.repo || '')}">
         <div class="offline-shelf-item-main">
-          <div class="offline-shelf-item-title">${isDocs ? '📄' : '🎧'} ${escapeHtml(cleanDocTitle(item.title || item.path))}</div>
+          <div class="offline-shelf-item-title"><span class="inline-meta-svg">${isDocs ? SVG_ICONS.markdown : SVG_ICONS.headphones}</span>${escapeHtml(cleanDocTitle(item.title || item.path))}</div>
           <div class="offline-shelf-item-sub">${escapeHtml(subtitle)}</div>
         </div>
         <button type="button" class="offline-shelf-del-btn" title="${escapeHtml(t('pwa.shelfRemoveTitle'))}" aria-label="${escapeHtml(t('pwa.shelfRemoveAria'))}">✕</button>

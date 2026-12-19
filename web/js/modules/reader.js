@@ -1,17 +1,21 @@
 import { renderWelcomeDashboard } from './dashboard.js';
+import { copyContextForAgent, renderCodeDoc, renderErrorDocument, renderHtmlDoc, renderPdfDoc } from './doc-viewers.js';
 import { isFavorite, loadRecentCreated, recordRecentRead, renderFavorites, renderRecentReads, toggleFavorite } from './favorites.js';
 import { SVG_ICONS } from './icons.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
-import { enhanceCodeBlocksAsync, getLanguageInfo, renderMarkdownDoc } from './markdown.js';
+import { renderMarkdownDoc, scrollToAnchor } from './markdown.js';
 import { openDocMindmap } from './mindmap.js';
 import { renderDocPagination } from './pagination.js';
 import { cancelBackgroundPrefetch, scheduleSiblingDirectoryPrefetch } from './prefetch.js';
 import { openMobileSidebar } from './preferences.js';
+import { cacheCurrentDocOffline } from './pwa-offline.js';
 import { showPwaToast, updatePwaBackBtnVisibility } from './pwa.js';
+import { highlightAndScrollToSearchMatch } from './search.js';
 import { openShareModal } from './share-admin.js';
 import { el, state } from './state.js';
 import { expandPathToNode, findRepoForRoute, getExpandedDirs, loadTree, renderRepoDropdownMenu, restoreSidebarScroll } from './tree.js';
-import { copyTextToClipboard, escapeHtml, safeDecodeURIComponent } from './utils.js';
+import { getSavedScrollPos, saveDocScrollPos } from './user-state.js';
+import { copyTextToClipboard, escapeHtml, estimateReadingStats, formatStorageBytes, formatTimeAgo, safeDecodeURIComponent } from './utils.js';
 
 const DOC_STORAGE_PREFIX = 'doc_lens_doc_v2_';
 const DOC_REVALIDATE_MS = 20 * 1000;
@@ -192,15 +196,14 @@ export function prefetchDocument(fullRoute) {
 }
 
 export function renderDocumentSkeleton(path, targetRepo) {
+  const t = window.t || ((k) => k);
   if (el.articleHeader) el.articleHeader.style.display = 'block';
-  if (el.articlePath) el.articlePath.textContent = path;
-  if (el.articleTypePill) el.articleTypePill.style.display = 'none';
   if (el.articleMeta) {
-    el.articleMeta.innerHTML = `<span class="article-meta-item">⏳ 读取中...</span>`;
+    el.articleMeta.innerHTML = `<span class="article-meta-item">${SVG_ICONS.clock}<span>${escapeHtml(t('common.loading'))}</span></span>`;
   }
   if (el.articleActions) el.articleActions.innerHTML = '';
-  if (el.tocList) el.tocList.innerHTML = '<div class="section-empty-hint">目录解析中...</div>';
-  if (el.mobileTocList) el.mobileTocList.innerHTML = '<div class="section-empty-hint">目录解析中...</div>';
+  if (el.tocList) el.tocList.innerHTML = '<div class="section-empty-hint">...</div>';
+  if (el.mobileTocList) el.mobileTocList.innerHTML = '<div class="section-empty-hint">...</div>';
   if (el.docPagination) el.docPagination.style.display = 'none';
 
   updateBreadcrumbs({
@@ -271,9 +274,87 @@ export function resetDocScroll() {
   setTimeout(forceTop, 250);
 }
 
-export async function routeTo(urlPath, pushState = true) {
+let progressTrackerBound = false;
+let scrollSaveTimer = null;
+
+function updateReadingProgressUI() {
+  const bar = document.getElementById('readingProgressBar');
+  const fill = document.getElementById('readingProgressFill');
+  if (!bar || !fill || !el.contentArea) return;
+  const hasDoc = !!(state.currentDoc || state.currentShareDoc);
+  const maxScroll = Math.max(0, el.contentArea.scrollHeight - el.contentArea.clientHeight);
+  if (!hasDoc || maxScroll < 160) {
+    bar.classList.remove('is-visible');
+    fill.style.width = '0%';
+    return;
+  }
+  const ratio = Math.min(1, Math.max(0, el.contentArea.scrollTop / maxScroll));
+  bar.classList.add('is-visible');
+  fill.style.width = (ratio * 100).toFixed(1) + '%';
+}
+
+function captureCurrentDocScroll(syncNow = false) {
+  if (state.isShareMode || !state.currentDoc || !state.currentPath || !el.contentArea) return;
+  const maxScroll = Math.max(0, el.contentArea.scrollHeight - el.contentArea.clientHeight);
+  const top = el.contentArea.scrollTop;
+  const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, top / maxScroll)) : 0;
+  saveDocScrollPos(state.currentPath, top, ratio, syncNow);
+}
+
+export function initReadingProgressTracker() {
+  if (progressTrackerBound || !el.contentArea) return;
+  progressTrackerBound = true;
+  el.contentArea.addEventListener('scroll', () => {
+    updateReadingProgressUI();
+    if (state.isShareMode || !state.currentDoc || !state.currentPath) return;
+    clearTimeout(scrollSaveTimer);
+    scrollSaveTimer = setTimeout(() => captureCurrentDocScroll(false), 320);
+  }, { passive: true });
+}
+
+function restoreSavedScrollOrTop(route, options = {}) {
+  const { searchQuery = '', searchSnippet = '', resetScroll = false } = options;
+  if (searchQuery) {
+    requestAnimationFrame(() => {
+      highlightAndScrollToSearchMatch(searchQuery, searchSnippet);
+      updateReadingProgressUI();
+    });
+    return;
+  }
+  if (!resetScroll && typeof window !== 'undefined' && window.location.hash) {
+    requestAnimationFrame(() => {
+      scrollToAnchor(window.location.hash);
+      updateReadingProgressUI();
+    });
+    return;
+  }
+  if (!resetScroll && !state.isShareMode) {
+    const saved = getSavedScrollPos(route);
+    if (saved && saved.top > 120 && saved.ratio > 0.04 && saved.ratio < 0.97 && el.contentArea) {
+      const applyPos = () => {
+        if (state.currentPath !== route || !el.contentArea) return;
+        const maxScroll = Math.max(0, el.contentArea.scrollHeight - el.contentArea.clientHeight);
+        const targetTop = maxScroll > 0 ? Math.min(saved.top, maxScroll) : saved.top;
+        el.contentArea.scrollTop = targetTop;
+        updateReadingProgressUI();
+      };
+      requestAnimationFrame(() => {
+        applyPos();
+        requestAnimationFrame(applyPos);
+      });
+      setTimeout(applyPos, 160);
+      return;
+    }
+  }
+  resetDocScroll();
+  requestAnimationFrame(updateReadingProgressUI);
+}
+
+export async function routeTo(urlPath, pushState = true, options = {}) {
   // P0 绝对优先：切换文档瞬间立刻中止一切后台低优目录预缓，绝不抢占当前文章带宽
   cancelBackgroundPrefetch();
+  captureCurrentDocScroll(true);
+  const routeOpts = (options && typeof options === 'object') ? options : {};
   const decodedPath = safeDecodeURIComponent(urlPath).replace(/\/+$/, '') || '/';
   if (pushState) {
     history.pushState(null, '', decodedPath);
@@ -291,7 +372,6 @@ export async function routeTo(urlPath, pushState = true) {
   if (targetRepo && (!state.currentRepo || state.currentRepo.ID !== targetRepo.ID)) {
     state.currentRepo = targetRepo;
     state.expandedDirs = getExpandedDirs(targetRepo.ID);
-    if (el.repoSelect) el.repoSelect.value = targetRepo.ID;
     const titleEl = document.getElementById('currentRepoName');
     if (titleEl) titleEl.textContent = targetRepo.Name;
     renderRepoDropdownMenu();
@@ -331,8 +411,9 @@ export async function routeTo(urlPath, pushState = true) {
     recordRecentRead(doc);
     if (preserveScroll) {
       if (el.contentArea) el.contentArea.scrollTop = prevScrollTop;
+      updateReadingProgressUI();
     } else {
-      resetDocScroll();
+      restoreSavedScrollOrTop(decodedPath, routeOpts);
     }
     if (!state.isShareMode) {
       scheduleSiblingDirectoryPrefetch(doc, targetRepo);
@@ -422,63 +503,102 @@ export async function routeTo(urlPath, pushState = true) {
   }
 }
 
+let closeMoreMenuListener = null;
+
+function closeArticleMoreMenu() {
+  const menu = document.getElementById('articleMoreMenu');
+  const btn = document.getElementById('docMoreMenuBtn');
+  if (menu) menu.style.display = 'none';
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
 export function renderDocument(doc) {
   if (el.articleHeader) el.articleHeader.style.display = 'block';
 
   updateBreadcrumbs(doc);
 
-  if (el.articlePath) el.articlePath.textContent = doc.path;
-  if (el.articleTypePill) el.articleTypePill.style.display = 'none';
-
   const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
-  const dateStr = new Date(doc.mod_time * 1000).toLocaleString(curLang, { hour12: false });
-  const linesText = window.t ? window.t('article.lines') : '行';
-  el.articleMeta.innerHTML = `
-    <span class="article-meta-item">📅 ${dateStr}</span>
-    <span class="article-meta-item">📏 ${doc.lines} ${linesText}</span>
-    <span class="article-meta-item">🏷️ ${escapeHtml(doc.repo_name)}</span>
-  `;
+  const fullDateStr = new Date((doc.mod_time || 0) * 1000).toLocaleString(curLang, { hour12: false });
+  const relTimeStr = formatTimeAgo((doc.mod_time || 0) * 1000);
+  const t = window.t || ((k) => k);
+  const isMarkdown = doc.type === 'markdown';
+  const isPdf = doc.type === 'pdf';
+
+  const metaParts = [
+    `<span class="article-meta-item" title="${escapeHtml(fullDateStr)}">${SVG_ICONS.clock}<span>${escapeHtml(t('article.updatedAgo', { time: relTimeStr }))}</span></span>`
+  ];
+  if (isMarkdown) {
+    const stats = estimateReadingStats(doc.content || '');
+    metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${SVG_ICONS.bookOpen}<span>${escapeHtml(t('article.readingTime', { min: stats.minutes }))}</span></span>`);
+    metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${escapeHtml(t('article.wordsCount', { count: stats.chars.toLocaleString() }))}</span>`);
+  } else if (isPdf) {
+    metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${SVG_ICONS.pdf}<span>PDF · ${escapeHtml(formatStorageBytes(doc.size || 0))}</span></span>`);
+  } else {
+    metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${doc.lines || 0} ${escapeHtml(t('article.lines'))}</span>`);
+    if (doc.size) {
+      metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${escapeHtml(formatStorageBytes(doc.size))}</span>`);
+    }
+  }
+  el.articleMeta.innerHTML = metaParts.join('');
 
   const fav = isFavorite(doc.path);
-  const isMarkdown = doc.type === 'markdown';
-  const t = window.t || ((k) => k);
+  const canOffline = !state.isShareMode && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !isPdf;
   el.articleActions.innerHTML = `
-    ${isMarkdown ? `
-    <button class="btn btn-mindmap" id="docMindmapBtn" title="${t('article.mindmapTitle')}">
-      ${SVG_ICONS.mindmap}
-      <span class="btn-text-full">${t('article.mindmap')}</span>
-      <span class="btn-text-short">${t('article.mindmapShort')}</span>
-    </button>` : ''}
-    <button class="btn ${fav ? 'btn-favorite-active' : ''}" id="favoriteBtn" title="${fav ? t('article.unstarDocTitle') : t('article.starDocTitle')}">
+    <button class="btn-ghost btn-ghost-icon ${fav ? 'btn-favorite-active' : ''}" id="favoriteBtn" title="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}" aria-label="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}">
       ${fav ? SVG_ICONS.starFilled : SVG_ICONS.star}
-      <span class="btn-text-full">${fav ? t('article.favorited') : t('article.favorite')}</span>
-      <span class="btn-text-short">${fav ? t('article.favorited') : t('article.favorite')}</span>
     </button>
-    <button class="btn" id="copyLinkBtn" title="${t('article.copyLinkTitle')}">
-      ${SVG_ICONS.link}
-      <span class="btn-text-full">${t('article.copyLink')}</span>
-      <span class="btn-text-short">${t('article.copyLinkShort')}</span>
-    </button>
-    <button class="btn btn-share" id="shareDocBtn" title="${t('article.shareTitle')}">
-      ${SVG_ICONS.share}
-      <span class="btn-text-full">${t('article.share')}</span>
-      <span class="btn-text-short">${t('article.shareShort')}</span>
-    </button>
-    ${!state.isShareMode ? `
-    <button class="btn" id="copyForAiBtn" title="${t('article.copyForAiTitle')}">
-      ${SVG_ICONS.sparkles}
-      <span class="btn-text-full">${t('article.copyForAi')}</span>
-      <span class="btn-text-short">${t('article.copyForAiShort')}</span>
+    ${isMarkdown ? `
+    <button class="btn-ghost btn-mindmap" id="docMindmapBtn" title="${escapeHtml(t('article.mindmapTitle'))}">
+      ${SVG_ICONS.mindmap}
+      <span class="btn-text-full">${escapeHtml(t('article.mindmap'))}</span>
+      <span class="btn-text-short">${escapeHtml(t('article.mindmapShort'))}</span>
     </button>` : ''}
+    <button class="btn-ghost btn-share" id="shareDocBtn" title="${escapeHtml(t('article.shareTitle'))}">
+      ${SVG_ICONS.share}
+      <span class="btn-text-full">${escapeHtml(t('article.share'))}</span>
+      <span class="btn-text-short">${escapeHtml(t('article.shareShort'))}</span>
+    </button>
+    <div class="article-more-wrap">
+      <button class="btn-ghost btn-ghost-icon" id="docMoreMenuBtn" aria-haspopup="true" aria-expanded="false" title="${escapeHtml(t('article.moreActions'))}" aria-label="${escapeHtml(t('article.moreActions'))}">
+        ${SVG_ICONS.moreHorizontal}
+      </button>
+      <div class="article-more-menu" id="articleMoreMenu" style="display:none;" role="menu">
+        ${isMarkdown ? `
+        <button type="button" class="article-more-item" id="moreToggleRawBtn" role="menuitem">
+          ${SVG_ICONS.code}
+          <span id="moreToggleRawLabel">${escapeHtml(t('article.viewRawSource'))}</span>
+        </button>
+        <button type="button" class="article-more-item" id="moreCopyMdBtn" role="menuitem">
+          ${SVG_ICONS.copy}
+          <span>${escapeHtml(t('article.copyMarkdown'))}</span>
+        </button>
+        <div class="article-more-divider"></div>` : ''}
+        <button type="button" class="article-more-item" id="moreCopyLinkBtn" role="menuitem">
+          ${SVG_ICONS.link}
+          <span>${escapeHtml(t('article.copyLink'))}</span>
+        </button>
+        ${!state.isShareMode ? `
+        <button type="button" class="article-more-item" id="moreCopyAiBtn" role="menuitem">
+          ${SVG_ICONS.sparkles}
+          <span>${escapeHtml(t('article.copyForAi'))}</span>
+        </button>` : ''}
+        ${canOffline ? `
+        <button type="button" class="article-more-item" id="moreCacheOfflineBtn" role="menuitem">
+          ${SVG_ICONS.download}
+          <span>${escapeHtml(t('article.cacheOffline'))}</span>
+        </button>` : ''}
+        ${!isPdf ? `
+        <div class="article-more-divider"></div>
+        <button type="button" class="article-more-item" id="morePrintBtn" role="menuitem">
+          ${SVG_ICONS.printer}
+          <span>${escapeHtml(t('article.printPdf'))}</span>
+        </button>` : ''}
+      </div>
+    </div>
   `;
 
   if (isMarkdown) {
-    const mindmapBtn = document.getElementById('docMindmapBtn');
-    if (mindmapBtn) {
-      mindmapBtn.addEventListener('click', () => {
-        openDocMindmap(doc);
-      });
-    }
+    document.getElementById('docMindmapBtn')?.addEventListener('click', () => openDocMindmap(doc));
   }
   renderListenCurrentDocCard();
 
@@ -486,38 +606,82 @@ export function renderDocument(doc) {
     el.mobileMindmapBtn.style.display = isMarkdown ? 'inline-flex' : 'none';
   }
 
-  document.getElementById('favoriteBtn').addEventListener('click', () => {
-    toggleFavorite(doc);
-  });
+  document.getElementById('favoriteBtn')?.addEventListener('click', () => toggleFavorite(doc));
+  document.getElementById('shareDocBtn')?.addEventListener('click', () => openShareModal(doc));
 
-  document.getElementById('copyLinkBtn').addEventListener('click', async () => {
-    await copyTextToClipboard(window.location.href);
-    const b = document.getElementById('copyLinkBtn');
-    b.classList.add('copy-success');
-    const copiedText = t('article.codeCopied');
-    b.innerHTML = `${SVG_ICONS.check} <span class="btn-text-full" style="color:#10b981;">${copiedText}</span><span class="btn-text-short" style="color:#10b981;">${copiedText}</span>`;
-    setTimeout(() => {
-      b.classList.remove('copy-success');
-      b.innerHTML = `${SVG_ICONS.link} <span class="btn-text-full">${t('article.copyLink')}</span><span class="btn-text-short">${t('article.copyLinkShort')}</span>`;
-    }, 2000);
-  });
-
-  const shareBtn = document.getElementById('shareDocBtn');
-  if (shareBtn) {
-    shareBtn.addEventListener('click', () => {
-      openShareModal(doc);
+  const moreBtn = document.getElementById('docMoreMenuBtn');
+  const moreMenu = document.getElementById('articleMoreMenu');
+  if (moreBtn && moreMenu) {
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = moreMenu.style.display === 'none';
+      moreMenu.style.display = willOpen ? 'flex' : 'none';
+      moreBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
     });
+    if (closeMoreMenuListener) {
+      document.removeEventListener('click', closeMoreMenuListener);
+    }
+    closeMoreMenuListener = (e) => {
+      const m = document.getElementById('articleMoreMenu');
+      const b = document.getElementById('docMoreMenuBtn');
+      if (!m || m.style.display === 'none') return;
+      if (!m.contains(e.target) && e.target !== b && !(b && b.contains(e.target))) {
+        closeArticleMoreMenu();
+      }
+    };
+    document.addEventListener('click', closeMoreMenuListener);
   }
 
-  const copyForAiBtn = document.getElementById('copyForAiBtn');
-  if (copyForAiBtn) {
-    copyForAiBtn.addEventListener('click', () => {
-      copyContextForAgent(doc, '', copyForAiBtn);
-    });
-  }
+  let isRawMode = false;
+  document.getElementById('moreToggleRawBtn')?.addEventListener('click', () => {
+    closeArticleMoreMenu();
+    isRawMode = !isRawMode;
+    const label = document.getElementById('moreToggleRawLabel');
+    if (label) label.textContent = isRawMode ? t('article.viewRendered') : t('article.viewRawSource');
+    if (isRawMode) {
+      el.articleBody.innerHTML = `<pre class="raw-source-pre"><code class="language-markdown">${escapeHtml(doc.content || '')}</code></pre>`;
+      if (window.Prism) {
+        const codeEl = el.articleBody.querySelector('code');
+        if (codeEl) {
+          try { Prism.highlightElement(codeEl); } catch (_) {}
+        }
+      }
+    } else {
+      renderMarkdownDoc(doc.content, doc.frontmatter, doc.raw_frontmatter);
+    }
+  });
+
+  document.getElementById('moreCopyMdBtn')?.addEventListener('click', async () => {
+    closeArticleMoreMenu();
+    const ok = await copyTextToClipboard(doc.content || '');
+    showPwaToast(ok ? t('article.markdownCopiedToast') : t('pwa.copyFailToast'));
+  });
+
+  document.getElementById('moreCopyLinkBtn')?.addEventListener('click', async () => {
+    closeArticleMoreMenu();
+    const ok = await copyTextToClipboard(window.location.href);
+    showPwaToast(ok ? t('article.copyLinkSuccess') : t('pwa.copyFailToast'));
+  });
+
+  document.getElementById('moreCopyAiBtn')?.addEventListener('click', () => {
+    closeArticleMoreMenu();
+    copyContextForAgent(doc, '', null);
+  });
+
+  document.getElementById('moreCacheOfflineBtn')?.addEventListener('click', () => {
+    closeArticleMoreMenu();
+    cacheCurrentDocOffline();
+  });
+
+  document.getElementById('morePrintBtn')?.addEventListener('click', () => {
+    closeArticleMoreMenu();
+    window.print();
+  });
 
   if (doc.type === 'markdown') {
     renderMarkdownDoc(doc.content, doc.frontmatter, doc.raw_frontmatter);
+  } else if (doc.type === 'pdf') {
+    renderPdfDoc('/raw' + doc.path, doc.rel_path || doc.path);
   } else if (doc.type === 'html') {
     renderHtmlDoc(doc.path, doc.content);
   } else {
@@ -525,7 +689,6 @@ export function renderDocument(doc) {
   }
 
   renderDocPagination();
-  resetDocScroll();
 }
 
 function updateBreadcrumbs(doc) {
@@ -598,100 +761,4 @@ function updateBreadcrumbs(doc) {
   }
 }
 
-function renderErrorDocument(path, errorMsg) {
-  if (el.articleHeader) el.articleHeader.style.display = 'none';
-  el.articleBody.innerHTML = `
-    <div style="padding:48px 16px;text-align:center;background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-lg);margin-top:16px;">
-      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="1.8" style="margin-bottom:12px;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-      <h3 style="font-size:17px;font-weight:600;color:var(--text-primary);margin-bottom:8px;">文档未找到或读取异常</h3>
-      <p style="font-size:13px;color:var(--text-secondary);max-width:440px;margin:0 auto 14px;line-height:1.5;">${escapeHtml(errorMsg)}</p>
-      <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-muted);background:var(--bg-subtle);display:inline-block;padding:5px 12px;border-radius:var(--radius-sm);word-break:break-all;">${escapeHtml(path)}</div>
-    </div>
-  `;
-  el.tocList.innerHTML = '';
-  el.mobileTocList.innerHTML = '';
-}
-
-export function renderHtmlDoc(path, content) {
-  el.tocList.innerHTML = '';
-  el.mobileTocList.innerHTML = '';
-  if (el.tocLevelCtrl) el.tocLevelCtrl.style.display = 'none';
-  if (el.mobileTocLevelCtrl) el.mobileTocLevelCtrl.style.display = 'none';
-  const rawUrl = '/raw' + path;
-  const safeRawUrl = escapeHtml(rawUrl);
-  el.articleBody.innerHTML = `
-    <div style="margin-bottom:14px;display:flex;gap:10px;">
-      <button class="btn btn-primary" id="viewRenderBtn">🌐 安全沙箱预览</button>
-      <button class="btn" id="viewSourceBtn">💻 查看网页源码</button>
-    </div>
-    <div id="htmlContainer">
-      <iframe src="${safeRawUrl}" sandbox="allow-scripts allow-forms" style="width:100%;height:75vh;border:1px solid var(--border-default);border-radius:var(--radius-md);background:#ffffff;"></iframe>
-    </div>
-  `;
-
-  document.getElementById('viewRenderBtn').addEventListener('click', () => {
-    document.getElementById('htmlContainer').innerHTML = `<iframe src="${safeRawUrl}" sandbox="allow-scripts allow-forms" style="width:100%;height:75vh;border:1px solid var(--border-default);border-radius:var(--radius-md);background:#ffffff;"></iframe>`;
-    document.getElementById('viewRenderBtn').className = 'btn btn-primary';
-    document.getElementById('viewSourceBtn').className = 'btn';
-  });
-
-  document.getElementById('viewSourceBtn').addEventListener('click', () => {
-    document.getElementById('htmlContainer').innerHTML = `<pre style="max-height:75vh;"><code class="language-html">${escapeHtml(content)}</code></pre>`;
-    if (window.Prism) Prism.highlightAll();
-    document.getElementById('viewSourceBtn').className = 'btn btn-primary';
-    document.getElementById('viewRenderBtn').className = 'btn';
-  });
-}
-
-export function renderCodeDoc(content, path) {
-  el.tocList.innerHTML = '';
-  el.mobileTocList.innerHTML = '';
-  if (el.tocLevelCtrl) el.tocLevelCtrl.style.display = 'none';
-  if (el.mobileTocLevelCtrl) el.mobileTocLevelCtrl.style.display = 'none';
-  const info = getLanguageInfo(path);
-  el.articleBody.innerHTML = `
-    <pre style="max-height:80vh;"><code class="language-${info.lang}">${escapeHtml(content)}</code></pre>
-  `;
-  enhanceCodeBlocksAsync(false);
-}
-
-export async function copyContextForAgent(doc, selectedQuote = '', triggerBtn = null) {
-  const t = window.t || ((k) => k);
-  const repoName = (doc && doc.repo_name) || (state.currentRepo && state.currentRepo.Name) || '';
-  const relPath = (doc && (doc.rel_path || doc.path)) || state.currentPath || '';
-  const docUrl = window.location.href;
-  const lines = [];
-
-  if (selectedQuote && selectedQuote.trim()) {
-    lines.push(t('pwa.aiPromptQuoteHeader'));
-    if (repoName) lines.push(t('pwa.aiPromptRepo', { val: repoName }));
-    if (relPath) lines.push(t('pwa.aiPromptPath', { val: relPath }));
-    lines.push(t('pwa.aiPromptUrl', { val: docUrl }));
-    lines.push('');
-    lines.push(`> ${selectedQuote.trim().replace(/\n/g, '\n> ')}`);
-  } else {
-    lines.push(t('pwa.aiPromptDocHeader'));
-    if (repoName) lines.push(t('pwa.aiPromptRepo', { val: repoName }));
-    if (relPath) lines.push(t('pwa.aiPromptPath', { val: relPath }));
-    lines.push(t('pwa.aiPromptUrl', { val: docUrl }));
-  }
-
-  const ok = await copyTextToClipboard(lines.join('\n'));
-  if (ok) {
-    if (triggerBtn) {
-      const copiedText = t('article.codeCopied');
-      triggerBtn.classList.add('copy-success');
-      triggerBtn.innerHTML = `${SVG_ICONS.check} <span class="btn-text-full" style="color:#10b981;">${copiedText}</span><span class="btn-text-short" style="color:#10b981;">${copiedText}</span>`;
-      setTimeout(() => {
-        triggerBtn.classList.remove('copy-success');
-        triggerBtn.innerHTML = `${SVG_ICONS.sparkles} <span class="btn-text-full">${t('article.copyForAi')}</span><span class="btn-text-short">${t('article.copyForAiShort')}</span>`;
-      }, 2000);
-    }
-    if (typeof showPwaToast === 'function') {
-      showPwaToast(selectedQuote ? t('pwa.aiCopiedQuoteToast') : t('pwa.aiCopiedDocToast'), 2800);
-    }
-  } else if (typeof showPwaToast === 'function') {
-    showPwaToast(t('pwa.copyFailToast'));
-  }
-  return ok;
-}
+export { copyContextForAgent, renderCodeDoc, renderHtmlDoc, renderPdfDoc };

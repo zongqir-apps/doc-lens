@@ -411,9 +411,9 @@ function interceptMarkdownLinks() {
       let targetRoute = smartResolveMarkdownRoute(rawPath);
       if (!targetRoute) return;
 
-      // 3. 检查是否为非文档类静态资源（如图片、压缩包、PDF等），若为静态资源则通过 /raw 服务打开
+      // 3. 检查是否为非文档类静态资源（如图片、压缩包、音视频等），PDF 走站内阅读器
       const ext = targetRoute.substring(targetRoute.lastIndexOf('.')).toLowerCase();
-      const assetExts = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.pdf', '.zip', '.tar', '.gz', '.rar', '.7z', '.mp4', '.mp3'];
+      const assetExts = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.zip', '.tar', '.gz', '.rar', '.7z', '.mp4', '.mp3'];
       if (assetExts.includes(ext)) {
         window.open('/raw' + targetRoute, '_blank');
         return;
@@ -437,20 +437,21 @@ function buildPropertiesCardHtml(fm, rawYaml) {
   const keys = Object.keys(fm);
   if (keys.length === 0) return '';
 
+  const t = window.t || ((k) => k);
   // 生成折叠状态下的一行预览信息（提取 tags、date 或 author）
   const previewItems = [];
   if (fm.tags && Array.isArray(fm.tags) && fm.tags.length > 0) {
-    const previewTags = fm.tags.slice(0, 3).map(t => `<span class="prop-preview-tag">${escapeHtml(String(t))}</span>`).join('');
+    const previewTags = fm.tags.slice(0, 3).map(tag => `<span class="prop-preview-tag">${escapeHtml(String(tag))}</span>`).join('');
     previewItems.push(`<span class="prop-preview-tags">${previewTags}${fm.tags.length > 3 ? '<span class="prop-preview-more">...</span>' : ''}</span>`);
   } else if (fm.tag) {
     previewItems.push(`<span class="prop-preview-tag">${escapeHtml(String(fm.tag))}</span>`);
   }
 
   if (fm.author) {
-    previewItems.push(`<span class="prop-preview-meta">👤 ${escapeHtml(String(fm.author))}</span>`);
+    previewItems.push(`<span class="prop-preview-meta"><span class="inline-meta-svg">${SVG_ICONS.user}</span>${escapeHtml(String(fm.author))}</span>`);
   }
   if (fm.date) {
-    previewItems.push(`<span class="prop-preview-meta">📅 ${escapeHtml(String(fm.date))}</span>`);
+    previewItems.push(`<span class="prop-preview-meta"><span class="inline-meta-svg">${SVG_ICONS.calendar}</span>${escapeHtml(String(fm.date))}</span>`);
   }
 
   // 生成展开后的属性行
@@ -489,15 +490,15 @@ function buildPropertiesCardHtml(fm, rawYaml) {
 
   return `
     <div class="doc-properties-card is-collapsed" id="docPropertiesCard">
-      <div class="doc-properties-header" id="docPropertiesHeader" title="点击展开或折叠文档元数据">
+      <div class="doc-properties-header" id="docPropertiesHeader" title="${escapeHtml(t('article.propertiesTitle'))}">
         <div class="doc-properties-title">
           <span class="doc-properties-icon">${SVG_ICONS.properties}</span>
-          <span>文档属性</span>
+          <span>${escapeHtml(t('article.propertiesTitle'))}</span>
           <span class="doc-properties-count">${keys.length}</span>
         </div>
         ${previewHtml}
         <div class="doc-properties-toggle-btn">
-          <span class="toggle-text">展开</span>
+          <span class="toggle-text">${escapeHtml(t('common.expand'))}</span>
           <span class="toggle-chevron">${SVG_ICONS.chevronDown}</span>
         </div>
       </div>
@@ -508,7 +509,7 @@ function buildPropertiesCardHtml(fm, rawYaml) {
           </tbody>
         </table>
         <div class="doc-properties-footer">
-          <button type="button" class="prop-raw-toggle-btn" id="propRawToggleBtn">查看原始 YAML</button>
+          <button type="button" class="prop-raw-toggle-btn" id="propRawToggleBtn">${escapeHtml(t('article.viewRawYaml'))}</button>
           <div class="prop-raw-yaml-wrapper" id="propRawYamlWrapper" style="display:none;">
             <pre class="prop-raw-yaml-code"><code>${escapeHtml(rawYaml)}</code></pre>
           </div>
@@ -523,12 +524,13 @@ function bindPropertiesCardEvents() {
   const card = document.getElementById('docPropertiesCard');
   const header = document.getElementById('docPropertiesHeader');
   if (!card || !header) return;
+  const t = window.t || ((k) => k);
 
   header.addEventListener('click', () => {
     const isCollapsed = card.classList.toggle('is-collapsed');
     const toggleText = card.querySelector('.toggle-text');
     if (toggleText) {
-      toggleText.textContent = isCollapsed ? '展开' : '收起';
+      toggleText.textContent = isCollapsed ? t('common.expand') : t('common.collapse');
     }
   });
 
@@ -539,7 +541,7 @@ function bindPropertiesCardEvents() {
       e.stopPropagation();
       const isHidden = rawWrapper.style.display === 'none';
       rawWrapper.style.display = isHidden ? 'block' : 'none';
-      rawBtn.textContent = isHidden ? '隐藏原始 YAML' : '查看原始 YAML';
+      rawBtn.textContent = isHidden ? t('article.hideRawYaml') : t('article.viewRawYaml');
     });
   }
 }
@@ -632,9 +634,13 @@ export function getLanguageInfo(filePath) {
   return { lang: ext || 'none', display: (ext || 'CODE').toUpperCase() };
 }
 
+const CODE_AUTO_COLLAPSE_LINES = 18;
+
 export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
   const pres = Array.from(el.articleBody.querySelectorAll('pre:not([data-enhanced="true"])'));
   if (pres.length === 0) return;
+
+  const immediateHighlightQueue = [];
 
   pres.forEach(pre => {
     pre.setAttribute('data-enhanced', 'true');
@@ -652,11 +658,14 @@ export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
 
     const rawText = (code || pre).textContent || '';
     const lineCount = rawText ? rawText.replace(/\n$/, '').split('\n').length : 1;
+    const shouldCollapse = defaultCollapsed && lineCount > CODE_AUTO_COLLAPSE_LINES;
 
     const wrapper = document.createElement('div');
     wrapper.className = 'code-block-wrapper';
-    if (defaultCollapsed) {
+    if (shouldCollapse) {
       wrapper.classList.add('is-collapsed');
+    } else {
+      immediateHighlightQueue.push(pre);
     }
     pre.parentNode.insertBefore(wrapper, pre);
 
@@ -664,24 +673,19 @@ export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
     headerBar.className = 'code-header-bar';
     headerBar.setAttribute('role', 'button');
     headerBar.setAttribute('tabindex', '0');
-    headerBar.setAttribute('title', '点击展开或折叠代码块');
     const t = window.t || ((k) => k);
+    headerBar.setAttribute('title', shouldCollapse ? t('article.expandCode') : t('article.collapseCode'));
     headerBar.innerHTML = `
       <div class="code-header-left">
-        <div class="mac-traffic-lights">
-          <span class="mac-dot red"></span>
-          <span class="mac-dot yellow"></span>
-          <span class="mac-dot green"></span>
-        </div>
         <span class="code-lang-tag">${lang}</span>
         <span class="code-lines-badge">${lineCount} ${t('article.lines')}</span>
       </div>
       <div class="code-header-actions">
-        <button class="code-toggle-btn" type="button" aria-expanded="${!defaultCollapsed}" title="${defaultCollapsed ? t('article.expandCode') : t('article.collapseCode')}">
+        <button class="code-toggle-btn" type="button" aria-expanded="${!shouldCollapse}" title="${shouldCollapse ? t('article.expandCode') : t('article.collapseCode')}">
           <svg class="code-toggle-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
-          <span class="code-toggle-text">${defaultCollapsed ? t('article.expand') : t('article.collapse')}</span>
+          <span class="code-toggle-text">${shouldCollapse ? t('article.expand') : t('article.collapse')}</span>
         </button>
         <button class="code-copy-btn" type="button" title="${t('article.copyCodeTitle')}">
           ${SVG_ICONS.copy}
@@ -742,8 +746,8 @@ export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
   let idx = 0;
   function highlightNextChunk() {
     const deadline = performance.now() + 14;
-    while (idx < pres.length && performance.now() < deadline) {
-      const pre = pres[idx];
+    while (idx < immediateHighlightQueue.length && performance.now() < deadline) {
+      const pre = immediateHighlightQueue[idx];
       const code = pre.querySelector('code');
       if (window.Prism && code && !code.dataset.highlighted) {
         try {
@@ -753,7 +757,7 @@ export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
       }
       idx++;
     }
-    if (idx < pres.length) {
+    if (idx < immediateHighlightQueue.length) {
       if (window.requestIdleCallback) {
         requestIdleCallback(highlightNextChunk);
       } else {

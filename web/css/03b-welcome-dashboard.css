@@ -215,8 +215,7 @@
 }
 
 .welcome-chapters-grid.is-collapsed,
-.welcome-recent-grid.is-collapsed,
-.welcome-shares-body.is-collapsed {
+.welcome-recent-grid.is-collapsed {
   display: none !important;
 }
 
@@ -611,11 +610,4 @@
 
 .chapter-locate-btn:hover {
   color: var(--text-primary);
-}
-
-/* 模块 3：最下方的快速切换 */
-.welcome-switch-section {
-  margin-top: 48px;
-  padding-top: 24px;
-  border-top: 1px solid var(--border-default);
 }

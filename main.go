@@ -114,6 +114,7 @@ func main() {
 	tts.onMetric = metrics.RecordTTS
 	lq := NewListenQueueManagerWithContext(sigCtx, cfg.StateDir, rm, tts)
 	sm := NewShareManager(cfg.StateDir)
+	us := NewUserStateManager(cfg.StateDir)
 
 	app := &App{
 		cfg:      cfg,
@@ -121,6 +122,7 @@ func main() {
 		tts:      tts,
 		lq:       lq,
 		sm:       sm,
+		us:       us,
 		sessions: sessions,
 		metrics:  metrics,
 		cfgPath:  actualCfgPath,

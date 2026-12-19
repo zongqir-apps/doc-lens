@@ -13,7 +13,7 @@
     bottom: 0;
     z-index: 120;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     align-items: center;
     height: calc(56px + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -390,6 +390,13 @@
   cursor: pointer;
 }
 
+.audio-sleep-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
 .audio-sleep-btn.is-active,
 .podcast-pill-btn.is-active {
   background: var(--accent-subtle);
@@ -557,6 +564,10 @@
 }
 
 .podcast-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   border: 1px solid var(--border-default);
   background: var(--bg-subtle);
   color: var(--text-secondary);

@@ -257,6 +257,12 @@ func isAllowedShareRawExt(item *ShareItem, ext string) bool {
 	if allowedShareMediaExtensions[ext] {
 		return true
 	}
+	if ext == ".pdf" {
+		if item.Type == "folder" {
+			return true
+		}
+		return strings.EqualFold(filepath.Ext(item.RelPath), ".pdf")
+	}
 	if allowedShareWebExtensions[ext] {
 		if item.Type == "folder" {
 			return true
@@ -447,6 +453,7 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 			"expires_at":   item.ExpiresAt,
 			"view_count":   item.ViewCount,
 			"has_passcode": item.Passcode != "",
+			"tts_enabled":  a.ttsAvailable(),
 		}
 		if cachedDoc != nil {
 			resp["doc_title"] = filepath.Base(activeSubpath)
@@ -497,6 +504,7 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 		"expires_at":   item.ExpiresAt,
 		"view_count":   item.ViewCount,
 		"has_passcode": item.Passcode != "",
+		"tts_enabled":  a.ttsAvailable(),
 	}
 	if len(cachedDoc.Resp.Frontmatter) > 0 {
 		resp["frontmatter"] = cachedDoc.Resp.Frontmatter
@@ -698,6 +706,10 @@ func (a *App) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 	} else if ext == ".svg" {
 		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:;")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+	} else if ext == ".pdf" {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; object-src 'self'; frame-ancestors 'self'")
+		w.Header().Set("Content-Disposition", "inline")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 	}
 

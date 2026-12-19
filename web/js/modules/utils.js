@@ -1,9 +1,46 @@
-export function getStoredTheme() {
+export function getStoredThemeMode() {
   try {
-    return localStorage.getItem('doc_lens_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    const mode = localStorage.getItem('doc_lens_theme_mode');
+    if (mode === 'system' || mode === 'light' || mode === 'dark') return mode;
+    const legacy = localStorage.getItem('doc_lens_theme');
+    if (legacy === 'light' || legacy === 'dark') return legacy;
+    return 'system';
+  } catch (e) {
+    return 'system';
+  }
+}
+
+export function resolveEffectiveTheme(mode) {
+  if (mode === 'light' || mode === 'dark') return mode;
+  try {
+    return (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+      ? 'dark'
+      : 'light';
   } catch (e) {
     return 'dark';
   }
+}
+
+export function getStoredTheme() {
+  return resolveEffectiveTheme(getStoredThemeMode());
+}
+
+export function estimateReadingStats(content) {
+  if (!content || typeof content !== 'string') return { chars: 0, minutes: 1 };
+  // 剥离 YAML frontmatter、代码块与 Markdown 符号，得到真实可读文本量
+  const stripped = content
+    .replace(/^---[\s\S]*?---\s*/, '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`]*`/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*_~|-]+/g, ' ');
+  const cjkCount = (stripped.match(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g) || []).length;
+  const latinWords = (stripped.replace(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g, ' ').match(/[A-Za-z0-9]+/g) || []).length;
+  const totalUnits = cjkCount + latinWords;
+  // 按中文 350 字/分钟 + 英文 220 词/分钟估算深度阅读时长
+  const minutes = Math.max(1, Math.round(cjkCount / 350 + latinWords / 220));
+  return { chars: totalUnits, minutes };
 }
 
 // 安全的 URL 解码器，彻底解决文件名包含 %（如 100%完成.md）、非法转义字符时抛出 URI malformed 导致页面无响应的问题

@@ -1,15 +1,18 @@
+import { renderWelcomeDashboard } from './dashboard.js';
 import { loadRecentCreated, renderFavorites, renderRecentReads } from './favorites.js';
 import { SVG_ICONS } from './icons.js';
-import { renderListenQueue, syncPodcastSheetUI, updateSleepTimerUI } from './listen-queue.js';
+import { closeListenQueue, renderListenQueue, syncPodcastSheetUI, updateSleepTimerUI } from './listen-queue.js';
 import { initMermaid, renderSingleMermaidChart } from './mermaid.js';
 import { hideFocusPill, updateMindmapTheme } from './mindmap.js';
 import { renderOfflineShelfData } from './pwa-offline.js';
+import { clearPwaPrivateCache, showPwaToast } from './pwa.js';
 import { renderDocument } from './reader.js';
 import { openQuickSearchModal } from './search.js';
 import { renderSharedDocument, renderSharedFolder } from './share-reader.js';
 import { el, pwaState, state } from './state.js';
 import { toggleDesktopSidebar, toggleDesktopToc } from './toc.js';
 import { closeRepoDropdown } from './tree.js';
+import { resolveEffectiveTheme } from './utils.js';
 
 // ==========================================
 // 手机端双悬浮球 (AI创作 + 目录大纲) 拖拽、左右贴边吸附与位置持久化记忆
@@ -276,25 +279,56 @@ export function bindGlobalKeybindings() {
   });
 }
 
-export function applyTheme(theme) {
-  state.theme = theme;
-  document.documentElement.setAttribute('data-theme', theme);
+let systemThemeMediaBound = false;
+
+export function applyTheme(themeOrMode) {
+  const mode = (themeOrMode === 'system' || themeOrMode === 'light' || themeOrMode === 'dark')
+    ? themeOrMode
+    : 'system';
+  const resolved = resolveEffectiveTheme(mode);
+  state.themeMode = mode;
+  state.theme = resolved;
+
+  document.documentElement.setAttribute('data-theme', resolved);
+  document.documentElement.setAttribute('data-theme-mode', mode);
   const metaTheme = document.getElementById('metaThemeColor');
   if (metaTheme) {
-    metaTheme.setAttribute('content', theme === 'dark' ? '#141519' : '#ffffff');
+    metaTheme.setAttribute('content', resolved === 'dark' ? '#141519' : '#ffffff');
   }
   try {
-    localStorage.setItem('doc_lens_theme', theme);
+    localStorage.setItem('doc_lens_theme_mode', mode);
+    if (mode === 'system') {
+      localStorage.removeItem('doc_lens_theme');
+    } else {
+      localStorage.setItem('doc_lens_theme', resolved);
+    }
   } catch (e) {}
 
   const themeIcon = document.getElementById('themeIcon');
   if (themeIcon) {
-    themeIcon.innerHTML = theme === 'dark' ? SVG_ICONS.moon : SVG_ICONS.sun;
+    themeIcon.innerHTML = mode === 'system'
+      ? SVG_ICONS.monitor
+      : (resolved === 'dark' ? SVG_ICONS.moon : SVG_ICONS.sun);
   }
 
   document.querySelectorAll('.theme-opt-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.getAttribute('data-theme') === theme);
+    btn.classList.toggle('active', btn.getAttribute('data-theme') === mode);
   });
+
+  if (!systemThemeMediaBound && typeof window !== 'undefined' && window.matchMedia) {
+    systemThemeMediaBound = true;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSystemChange = () => {
+      if (state.themeMode === 'system') {
+        applyTheme('system');
+      }
+    };
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onSystemChange);
+    } else if (typeof mq.addListener === 'function') {
+      mq.addListener(onSystemChange);
+    }
+  }
 
   if (window.mermaid) {
     initMermaid();
@@ -307,9 +341,88 @@ export function applyTheme(theme) {
   updateMindmapTheme();
 }
 
-function toggleTheme() {
-  const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
-  applyTheme(nextTheme);
+export function applyReadingWidth(width) {
+  const normalized = width === 'wide' ? 'wide' : 'standard';
+  state.readingWidth = normalized;
+  document.documentElement.setAttribute('data-reading-width', normalized);
+  try {
+    localStorage.setItem('doc_lens_reading_width', normalized);
+  } catch (_) {}
+  document.querySelectorAll('.width-opt-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-width') === normalized);
+  });
+}
+
+export function applyTtsCapability(enabled) {
+  const isEnabled = enabled !== false;
+  state.ttsEnabled = isEnabled;
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.toggle('tts-disabled', !isEnabled);
+    if (document.body) {
+      document.body.classList.toggle('tts-disabled', !isEnabled);
+    }
+  }
+  if (!isEnabled) {
+    closeListenQueue();
+    if (el.docAudioBar) el.docAudioBar.style.display = 'none';
+  }
+}
+
+export function initSessionSecurityActions() {
+  const logoutBtn = document.getElementById('logoutBtn');
+  const revokeAllBtn = document.getElementById('revokeAllSessionsBtn');
+
+  const finishLogoutUI = (msg) => {
+    state.authenticated = false;
+    state.repos = [];
+    state.currentRepo = null;
+    state.currentDoc = null;
+    clearPwaPrivateCache();
+    const pop = document.getElementById('fontPopover');
+    if (pop) pop.style.display = 'none';
+    closeAllModals();
+    closeMobileSidebar();
+    if (msg) showPwaToast(msg);
+    if (el.loginModal) {
+      openModal(el.loginModal);
+      if (el.loginPass) {
+        el.loginPass.value = '';
+        el.loginPass.focus();
+      }
+    }
+  };
+
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', async () => {
+      const t = window.t || ((k) => k);
+      logoutBtn.disabled = true;
+      try {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+        finishLogoutUI(t('auth.loggedOutToast'));
+      } catch (_) {
+        showPwaToast(t('auth.logoutFailToast'));
+      } finally {
+        logoutBtn.disabled = false;
+      }
+    });
+  }
+
+  if (revokeAllBtn) {
+    revokeAllBtn.addEventListener('click', async () => {
+      const t = window.t || ((k) => k);
+      if (!confirm(t('auth.revokeAllConfirm'))) return;
+      revokeAllBtn.disabled = true;
+      try {
+        const res = await fetch('/api/auth/revoke-all', { method: 'POST', credentials: 'same-origin' });
+        if (!res.ok) throw new Error('revoke failed');
+        finishLogoutUI(t('auth.revokedAllToast'));
+      } catch (_) {
+        showPwaToast(t('auth.revokeAllFailToast'));
+      } finally {
+        revokeAllBtn.disabled = false;
+      }
+    });
+  }
 }
 
 // 字体与排版喜好管理
@@ -330,6 +443,7 @@ export function initFontPreferences() {
 
   applyFontStyle(savedFont);
   applyFontSize(savedSize);
+  applyReadingWidth(state.readingWidth || 'standard');
 
   const fontBtn = document.getElementById('fontSettingBtn');
   const popover = document.getElementById('fontPopover');
@@ -337,7 +451,7 @@ export function initFontPreferences() {
 
   // 同步外观主题按钮的初始激活状态
   popover.querySelectorAll('.theme-opt-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.getAttribute('data-theme') === state.theme);
+    btn.classList.toggle('active', btn.getAttribute('data-theme') === state.themeMode);
   });
 
   // 同步语言切换按钮的初始激活状态
@@ -360,9 +474,18 @@ export function initFontPreferences() {
 
   popover.querySelectorAll('.theme-opt-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      const targetTheme = btn.getAttribute('data-theme');
-      if (targetTheme && targetTheme !== state.theme) {
-        applyTheme(targetTheme);
+      const targetMode = btn.getAttribute('data-theme');
+      if (targetMode && targetMode !== state.themeMode) {
+        applyTheme(targetMode);
+      }
+    });
+  });
+
+  popover.querySelectorAll('.width-opt-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetWidth = btn.getAttribute('data-width');
+      if (targetWidth) {
+        applyReadingWidth(targetWidth);
       }
     });
   });
@@ -419,6 +542,8 @@ export function initI18nListener() {
       }
     } else if (state.currentDoc) {
       renderDocument(state.currentDoc);
+    } else if (!state.isShareMode && state.repos && state.repos.length > 0) {
+      renderWelcomeDashboard();
     }
 
     // 刷新收藏、最近阅读与动态 PWA / 播客 / 离线书架文案

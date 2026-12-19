@@ -1,0 +1,188 @@
+import { state } from './state.js';
+
+const SCROLL_STORAGE_KEY = 'doc_lens_scroll_positions_v1';
+const FAVORITES_KEY = 'doc_lens_favorites';
+const RECENT_READS_KEY = 'doc_lens_recent_reads';
+const MAX_LOCAL_SCROLLS = 160;
+
+let pendingScrollPatch = {};
+let scrollSyncTimer = null;
+
+function readScrollMap() {
+  try {
+    const raw = localStorage.getItem(SCROLL_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function writeScrollMap(map) {
+  try {
+    const entries = Object.entries(map || {});
+    if (entries.length > MAX_LOCAL_SCROLLS) {
+      entries.sort((a, b) => ((b[1]?.updatedAt || 0) - (a[1]?.updatedAt || 0)));
+      map = Object.fromEntries(entries.slice(0, MAX_LOCAL_SCROLLS));
+    }
+    localStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(map));
+  } catch (_) {}
+}
+
+export function getSavedScrollPos(route) {
+  if (!route) return null;
+  const map = readScrollMap();
+  const entry = map[route];
+  if (!entry || typeof entry.top !== 'number' || entry.top < 0) return null;
+  return entry;
+}
+
+export function saveDocScrollPos(route, top, ratio, syncNow = false) {
+  if (!route || typeof top !== 'number' || !Number.isFinite(top) || top < 0) return;
+  const clampedRatio = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+  const entry = {
+    top: Math.round(top),
+    ratio: Math.round(clampedRatio * 1000) / 1000,
+    updatedAt: Date.now()
+  };
+
+  const map = readScrollMap();
+  map[route] = entry;
+  writeScrollMap(map);
+
+  if (state.isShareMode || !state.authenticated) return;
+  pendingScrollPatch[route] = entry;
+
+  if (syncNow) {
+    flushPendingScrollSync();
+  } else if (!scrollSyncTimer) {
+    scrollSyncTimer = setTimeout(flushPendingScrollSync, 2200);
+  }
+}
+
+export function flushPendingScrollSync() {
+  if (scrollSyncTimer) {
+    clearTimeout(scrollSyncTimer);
+    scrollSyncTimer = null;
+  }
+  const keys = Object.keys(pendingScrollPatch);
+  if (keys.length === 0 || state.isShareMode || !state.authenticated) return;
+  const batch = pendingScrollPatch;
+  pendingScrollPatch = {};
+  pushUserStatePatch({ scroll_positions: batch }, true);
+}
+
+export function pushUserStatePatch(patch, useKeepalive = false) {
+  if (state.isShareMode || !state.authenticated || !patch) return Promise.resolve(false);
+  return fetch('/api/user-state', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+    keepalive: !!useKeepalive
+  })
+    .then((res) => res.ok)
+    .catch(() => false);
+}
+
+export function mergeFavoritesLists(serverFavs, localFavs) {
+  const byKey = new Map();
+  const ingest = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!item || !item.path) continue;
+      const type = item.type === 'dir' ? 'dir' : 'file';
+      const key = `${type}|${item.repoId || ''}|${item.path}`;
+      const existing = byKey.get(key);
+      if (!existing || (item.timestamp || 0) > (existing.timestamp || 0)) {
+        byKey.set(key, { ...item, type });
+      }
+    }
+  };
+  ingest(localFavs);
+  ingest(serverFavs);
+  return Array.from(byKey.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 300);
+}
+
+export function mergeRecentReadsLists(serverRecent, localRecent) {
+  const byPath = new Map();
+  const ingest = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!item || !item.path) continue;
+      const existing = byPath.get(item.path);
+      if (!existing || (item.timestamp || 0) > (existing.timestamp || 0)) {
+        byPath.set(item.path, item);
+      }
+    }
+  };
+  ingest(localRecent);
+  ingest(serverRecent);
+  return Array.from(byPath.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 80);
+}
+
+export function mergeScrollPositionMaps(serverMap, localMap) {
+  const out = {};
+  const ingest = (src) => {
+    if (!src || typeof src !== 'object') return;
+    for (const [k, v] of Object.entries(src)) {
+      if (!k || !v || typeof v.top !== 'number') continue;
+      const prev = out[k];
+      if (!prev || (v.updatedAt || 0) >= (prev.updatedAt || 0)) {
+        out[k] = v;
+      }
+    }
+  };
+  ingest(localMap);
+  ingest(serverMap);
+  return out;
+}
+
+export async function syncUserStateFromServer() {
+  if (state.isShareMode || !state.authenticated) return false;
+  try {
+    const res = await fetch('/api/user-state', { cache: 'no-store' });
+    if (!res.ok) return false;
+    const remote = await res.json();
+    if (!remote || typeof remote !== 'object') return false;
+
+    let localFavs = [];
+    let localRecent = [];
+    try {
+      const f = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]');
+      if (Array.isArray(f)) localFavs = f;
+    } catch (_) {}
+    try {
+      const r = JSON.parse(localStorage.getItem(RECENT_READS_KEY) || '[]');
+      if (Array.isArray(r)) localRecent = r;
+    } catch (_) {}
+    const localScrolls = readScrollMap();
+
+    const remoteFavs = Array.isArray(remote.favorites) ? remote.favorites : [];
+    const remoteRecent = Array.isArray(remote.recent_reads) ? remote.recent_reads : [];
+    const remoteScrolls = (remote.scroll_positions && typeof remote.scroll_positions === 'object') ? remote.scroll_positions : {};
+
+    // 服务器有数据时优先信任服务器（支持跨设备删除生效），仅首次冷迁移（server updated_at == 0）时合并本地数据并回写
+    const isServerEmpty = !remote.updated_at;
+    const finalFavs = isServerEmpty ? mergeFavoritesLists(remoteFavs, localFavs) : remoteFavs;
+    const finalRecent = isServerEmpty ? mergeRecentReadsLists(remoteRecent, localRecent) : mergeRecentReadsLists(remoteRecent, localRecent);
+    const finalScrolls = mergeScrollPositionMaps(remoteScrolls, localScrolls);
+
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(finalFavs));
+      localStorage.setItem(RECENT_READS_KEY, JSON.stringify(finalRecent));
+    } catch (_) {}
+    writeScrollMap(finalScrolls);
+
+    if (isServerEmpty && (finalFavs.length > 0 || finalRecent.length > 0 || Object.keys(finalScrolls).length > 0)) {
+      pushUserStatePatch({
+        favorites: finalFavs,
+        recent_reads: finalRecent,
+        scroll_positions: finalScrolls
+      });
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}

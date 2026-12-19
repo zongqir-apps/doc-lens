@@ -14,11 +14,14 @@
   --bg-surface: #ffffff;
   --bg-surface-elevated: #ffffff;
   --bg-surface-hover: #f1f5f9;
+  --bg-surface-active: #e2e8f0;
+  --hover-surface: #f1f5f9;
   --bg-subtle: #f8fafc;
   --bg-overlay: rgba(15, 23, 42, 0.45);
 
   --border-subtle: #f1f5f9;
   --border-default: #e2e8f0;
+  --border-hover: #cbd5e1;
   --border-strong: #cbd5e1;
   --border-focus: #3b82f6;
 
@@ -28,9 +31,16 @@
   --text-accent: #2563eb;
 
   --accent-color: #2563eb;
+  --accent-primary: #2563eb;
+  --primary: #2563eb;
+  --primary-light: rgba(37, 99, 235, 0.1);
   --accent-hover: #1d4ed8;
   --accent-subtle: rgba(37, 99, 235, 0.08);
   --accent-glow: rgba(37, 99, 235, 0.2);
+
+  --danger-color: #dc2626;
+  --success-color: #10b981;
+  --warning-color: #f59e0b;
 
   --code-bg: #f8fafc;
   --code-header-bg: #f1f5f9;
@@ -64,11 +74,14 @@
   --bg-surface: #141519;
   --bg-surface-elevated: #1a1c22;
   --bg-surface-hover: #22252c;
+  --bg-surface-active: #2b2f38;
+  --hover-surface: #22252c;
   --bg-subtle: #17181e;
   --bg-overlay: rgba(0, 0, 0, 0.75);
 
   --border-subtle: rgba(255, 255, 255, 0.05);
   --border-default: rgba(255, 255, 255, 0.09);
+  --border-hover: rgba(255, 255, 255, 0.18);
   --border-strong: rgba(255, 255, 255, 0.16);
   --border-focus: #3b82f6;
 
@@ -78,9 +91,16 @@
   --text-accent: #60a5fa;
 
   --accent-color: #3b82f6;
+  --accent-primary: #3b82f6;
+  --primary: #3b82f6;
+  --primary-light: rgba(59, 130, 246, 0.16);
   --accent-hover: #60a5fa;
   --accent-subtle: rgba(59, 130, 246, 0.14);
   --accent-glow: rgba(59, 130, 246, 0.28);
+
+  --danger-color: #f87171;
+  --success-color: #34d399;
+  --warning-color: #fbbf24;
 
   --code-bg: #111216;
   --code-header-bg: #17181d;
@@ -145,6 +165,7 @@ body.modal-open {
    顶部导航栏 (Glassmorphism Header)
    ========================================================================== */
 .header {
+  position: relative;
   height: var(--header-height);
   background-color: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(20px);

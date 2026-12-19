@@ -1,6 +1,5 @@
 import { openAudioPlayerSheet, toggleListenQueue } from './listen-queue.js';
 import { closeAllModals, closeMobileSidebar, openMobileSidebar } from './preferences.js';
-import { openOfflineShelfModal } from './pwa-offline.js';
 import { routeTo } from './reader.js';
 import { openQuickSearchModal } from './search.js';
 import { audioState, el, state } from './state.js';
@@ -45,10 +44,6 @@ export function initMobileNativeTabBarAndKeyboard() {
         } else {
           toggleListenQueue();
         }
-      } else if (tab === 'offline') {
-        closeMobileSidebar();
-        setActiveMobileTab('offline');
-        openOfflineShelfModal();
       }
     });
   }
@@ -137,9 +132,9 @@ export function initSwipeChapterGesture() {
     if (elapsed > 600 || Math.abs(dx) < 88 || Math.abs(dx) < Math.abs(dy) * 2.1) return;
 
     if (dx > 0 && state.prevDoc && state.prevDoc.fullRoute) {
-      routeTo(state.prevDoc.fullRoute);
+      routeTo(state.prevDoc.fullRoute, true, { resetScroll: true });
     } else if (dx < 0 && state.nextDoc && state.nextDoc.fullRoute) {
-      routeTo(state.nextDoc.fullRoute);
+      routeTo(state.nextDoc.fullRoute, true, { resetScroll: true });
     }
   }, { passive: true });
 
