@@ -1013,7 +1013,7 @@
     document.documentElement.setAttribute('data-theme', theme);
     const metaTheme = document.getElementById('metaThemeColor');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#0e0f12' : '#ffffff');
+      metaTheme.setAttribute('content', theme === 'dark' ? '#141519' : '#ffffff');
     }
     try {
       localStorage.setItem('doc_lens_theme', theme);
@@ -10046,11 +10046,67 @@
 
   function detectStandaloneMode() {
     const standalone =
-      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      (window.matchMedia && (
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: window-controls-overlay)').matches
+      )) ||
       window.navigator.standalone === true;
     pwaState.isStandalone = standalone;
     document.documentElement.classList.toggle('is-pwa-standalone', standalone);
     updatePwaBackBtnVisibility();
+  }
+
+  function initWindowControlsOverlay() {
+    const root = document.documentElement;
+    const wco = navigator.windowControlsOverlay;
+    const wcoMq = window.matchMedia ? window.matchMedia('(display-mode: window-controls-overlay)') : null;
+    let rafId = 0;
+
+    const syncWcoGeometry = () => {
+      rafId = 0;
+      const visible = !!(wco && wco.visible) || !!(wcoMq && wcoMq.matches);
+      root.classList.toggle('is-wco', visible);
+      if (document.body) document.body.classList.toggle('is-wco', visible);
+
+      if (!visible) {
+        root.style.removeProperty('--wco-inset-left');
+        root.style.removeProperty('--wco-inset-right');
+        root.style.removeProperty('--wco-height');
+        return;
+      }
+
+      if (wco && typeof wco.getTitlebarAreaRect === 'function') {
+        try {
+          const rect = wco.getTitlebarAreaRect();
+          if (rect && rect.width > 0) {
+            const leftInset = Math.max(0, Math.round(rect.x));
+            const rightInset = Math.max(0, Math.round(window.innerWidth - (rect.x + rect.width)));
+            const h = Math.max(40, Math.round(rect.height || 0));
+            root.style.setProperty('--wco-inset-left', `${leftInset}px`);
+            root.style.setProperty('--wco-inset-right', `${rightInset}px`);
+            root.style.setProperty('--wco-height', `${h}px`);
+          }
+        } catch (_) {}
+      }
+    };
+
+    const scheduleSync = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(syncWcoGeometry);
+    };
+
+    syncWcoGeometry();
+
+    if (wco && typeof wco.addEventListener === 'function') {
+      wco.addEventListener('geometrychange', scheduleSync);
+    }
+    if (wcoMq && typeof wcoMq.addEventListener === 'function') {
+      wcoMq.addEventListener('change', () => {
+        detectStandaloneMode();
+        scheduleSync();
+      });
+    }
+    window.addEventListener('resize', scheduleSync, { passive: true });
   }
 
   function updatePwaBackBtnVisibility() {
@@ -11017,6 +11073,7 @@
     }
 
     detectStandaloneMode();
+    initWindowControlsOverlay();
     updateOnlineBadge();
     initNativeBrowserMenuGuard();
     initPwaV2Features();

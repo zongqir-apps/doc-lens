@@ -8424,6 +8424,80 @@ textarea {
   height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
 }
 
+/* 桌面端 Edge / Chrome PWA 一体化标题栏 (Window Controls Overlay) */
+@media (display-mode: window-controls-overlay) {
+  :root {
+    --header-height: max(44px, var(--wco-height, env(titlebar-area-height, 44px)));
+  }
+}
+
+:root.is-wco {
+  --header-height: max(44px, var(--wco-height, env(titlebar-area-height, 44px)));
+}
+
+@media (display-mode: window-controls-overlay) {
+  .header {
+    background-color: #ffffff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding-top: 0;
+    padding-left: calc(14px + var(--wco-inset-left, env(titlebar-area-x, 0px)));
+    padding-right: calc(14px + var(--wco-inset-right, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))));
+    height: var(--header-height);
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  [data-theme="dark"] .header {
+    background-color: #141519;
+  }
+
+  .header button,
+  .header a,
+  .header input,
+  .header select,
+  .header .breadcrumb-item,
+  .header .breadcrumb-current,
+  .header .quick-search-trigger,
+  .header .header-doc-nav-group,
+  .header .font-settings-popover,
+  .header .font-settings-popover * {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+}
+
+:root.is-wco .header {
+  background-color: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding-top: 0;
+  padding-left: calc(14px + var(--wco-inset-left, env(titlebar-area-x, 0px)));
+  padding-right: calc(14px + var(--wco-inset-right, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))));
+  height: var(--header-height);
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+[data-theme="dark"]:root.is-wco .header,
+:root.is-wco[data-theme="dark"] .header {
+  background-color: #141519;
+}
+
+:root.is-wco .header button,
+:root.is-wco .header a,
+:root.is-wco .header input,
+:root.is-wco .header select,
+:root.is-wco .header .breadcrumb-item,
+:root.is-wco .header .breadcrumb-current,
+:root.is-wco .header .quick-search-trigger,
+:root.is-wco .header .header-doc-nav-group,
+:root.is-wco .header .font-settings-popover,
+:root.is-wco .header .font-settings-popover * {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
 .doc-audio-bar {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }

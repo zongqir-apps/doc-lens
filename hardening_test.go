@@ -338,8 +338,9 @@ func TestPWA_ManifestServiceWorkerAndVersionAPI(t *testing.T) {
 		t.Fatalf("expected 200 for /manifest.webmanifest, got %d", wMan.Code)
 	}
 	var manifest struct {
-		Display string `json:"display"`
-		Icons   []struct {
+		Display         string   `json:"display"`
+		DisplayOverride []string `json:"display_override"`
+		Icons           []struct {
 			Src string `json:"src"`
 		} `json:"icons"`
 		ShareTarget struct {
@@ -349,7 +350,7 @@ func TestPWA_ManifestServiceWorkerAndVersionAPI(t *testing.T) {
 	if err := json.Unmarshal(wMan.Body.Bytes(), &manifest); err != nil {
 		t.Fatalf("manifest json invalid: %v", err)
 	}
-	if manifest.Display != "standalone" || len(manifest.Icons) < 3 || manifest.ShareTarget.Action == "" {
+	if manifest.Display != "standalone" || len(manifest.DisplayOverride) == 0 || manifest.DisplayOverride[0] != "window-controls-overlay" || len(manifest.Icons) < 3 || manifest.ShareTarget.Action == "" {
 		t.Fatalf("unexpected manifest content: %+v", manifest)
 	}
 
