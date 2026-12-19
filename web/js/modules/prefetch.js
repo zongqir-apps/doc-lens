@@ -1,3 +1,4 @@
+import { isLocalFolderActive } from './local-dir-provider.js';
 import { getMemoryDocEntry, isPrimaryDocLoading, putMemoryDocCache, touchMemoryDocCheckedAt } from './reader.js';
 import { state } from './state.js';
 
@@ -11,7 +12,7 @@ let prefetchIdleHandle = null;
 let prefetchAbortController = null;
 
 export function shouldSkipBackgroundPrefetch(env = null) {
-  if (state.isShareMode || state.isStaticMode || state.isLocalFolderMode) return true;
+  if (state.isShareMode || state.isStaticMode || isLocalFolderActive() || state.isLocalFolderMode) return true;
   const nav = env && 'navigator' in env ? env.navigator : (typeof navigator !== 'undefined' ? navigator : null);
   if (!nav) return false;
   if (nav.onLine === false) return true;
@@ -140,8 +141,9 @@ export function findParentDirNode(rootNode, relPath) {
 
 async function runDirectoryBatchPrefetch(plan) {
   if (!plan.length) return;
-  if (shouldSkipBackgroundPrefetch() || isPrimaryDocLoading()) return;
+  if (shouldSkipBackgroundPrefetch() || isPrimaryDocLoading() || !state.authenticated) return;
 
+  const startRepoId = state.currentRepo?.ID || '';
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   prefetchAbortController = controller;
 
@@ -159,6 +161,7 @@ async function runDirectoryBatchPrefetch(plan) {
     const res = await fetch('/api/content/batch', fetchOpts);
     if (!res.ok) return;
     if (controller && controller.signal.aborted) return;
+    if (!state.authenticated || state.isShareMode || (startRepoId && state.currentRepo?.ID !== startRepoId)) return;
 
     const payload = await res.json();
     const items = payload && Array.isArray(payload.items) ? payload.items : [];

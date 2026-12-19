@@ -3,7 +3,6 @@ import {
   clearAudioSleepTimer,
   clearListenQueue,
   closeListenQueue,
-  loadListenQueue,
   playAdjacentQueueItem,
   playListenItem,
   positionListenQueue,
@@ -14,8 +13,25 @@ import {
 } from './listen-queue.js';
 import { icon } from './icons.js';
 import { cacheListenQueueOffline } from './pwa-offline.js';
-import { showPwaToast } from './pwa.js';
-import { audioSleepState, audioState, el, state } from './state.js';
+import { postMessageToSW, showPwaToast } from './pwa.js';
+import { audioSleepState, audioState, el, offlineCachedAudioUrls, state } from './state.js';
+
+let playSeq = 0;
+let playAbortCtrl = null;
+let isSeeking = false;
+let activeSharedAudio = null;
+
+export function setActiveSharedAudio(ctx) {
+  activeSharedAudio = ctx || null;
+}
+
+export function cancelPendingAudioFetch() {
+  playSeq += 1;
+  if (playAbortCtrl) {
+    try { playAbortCtrl.abort(); } catch (_) {}
+    playAbortCtrl = null;
+  }
+}
 
 export function initAudioPlayer() {
   el.docAudioBar = document.getElementById('docAudioBar');
@@ -74,20 +90,23 @@ export function initAudioPlayer() {
   if (el.audioPrevBtn) el.audioPrevBtn.addEventListener('click', () => playAdjacentQueueItem(-1));
   if (el.audioNextBtn) el.audioNextBtn.addEventListener('click', () => playAdjacentQueueItem(1));
   initMediaSession();
-  loadListenQueue().catch(() => {});
 
   // 恢复历史音色偏好
   if (el.audioVoiceSelect) {
     el.audioVoiceSelect.value = audioState.voice;
     el.audioVoiceSelect.addEventListener('change', () => {
       audioState.voice = el.audioVoiceSelect.value;
-      localStorage.setItem('doc_lens_tts_voice', audioState.voice);
+      try { localStorage.setItem('doc_lens_tts_voice', audioState.voice); } catch (_) {}
+      const resumeAt = (audioState.audio && Number.isFinite(audioState.audio.currentTime)) ? audioState.audio.currentTime : 0;
       if (audioState.currentDoc) {
-        playDocAudio(audioState.currentDoc, true);
+        audioState.restorePosition = resumeAt;
+        playDocAudio(audioState.currentDoc, false);
       } else if (audioState.queueItem && audioState.queueItem.share_id) {
         const item = audioState.queueItem;
-        item.position = audioState.audio.currentTime || 0;
+        item.position = resumeAt;
         playListenItem(item, true);
+      } else if (activeSharedAudio && typeof activeSharedAudio.replay === 'function') {
+        activeSharedAudio.replay(resumeAt);
       }
     });
   }
@@ -103,7 +122,8 @@ export function initAudioPlayer() {
       audioState.speed = speeds[idx];
       audioState.audio.playbackRate = audioState.speed;
       el.audioSpeedBtn.textContent = audioState.speed + 'x';
-      localStorage.setItem('doc_lens_tts_speed', audioState.speed.toString());
+      try { localStorage.setItem('doc_lens_tts_speed', audioState.speed.toString()); } catch (_) {}
+      updateMediaSessionPosition();
     });
   }
 
@@ -112,7 +132,7 @@ export function initAudioPlayer() {
     el.audioPlayToggleBtn.addEventListener('click', () => {
       if (!audioState.audio.src) return;
       if (audioState.audio.paused) {
-        audioState.audio.play();
+        audioState.audio.play().catch(() => {});
       } else {
         audioState.audio.pause();
       }
@@ -121,7 +141,17 @@ export function initAudioPlayer() {
 
   // 进度条拖动
   if (el.audioProgressSlider) {
+    const startSeek = () => { isSeeking = true; };
+    const endSeek = () => { isSeeking = false; };
+    el.audioProgressSlider.addEventListener('pointerdown', startSeek);
+    el.audioProgressSlider.addEventListener('mousedown', startSeek);
+    el.audioProgressSlider.addEventListener('touchstart', startSeek, { passive: true });
+    el.audioProgressSlider.addEventListener('pointerup', endSeek);
+    el.audioProgressSlider.addEventListener('mouseup', endSeek);
+    el.audioProgressSlider.addEventListener('touchend', endSeek, { passive: true });
+    el.audioProgressSlider.addEventListener('pointercancel', endSeek);
     el.audioProgressSlider.addEventListener('input', () => {
+      isSeeking = true;
       el.audioProgressSlider.style.setProperty('--audio-pct', `${el.audioProgressSlider.value}%`);
       if (audioState.audio.duration) {
         const seekTime = (el.audioProgressSlider.value / 100) * audioState.audio.duration;
@@ -129,8 +159,10 @@ export function initAudioPlayer() {
       }
     });
     el.audioProgressSlider.addEventListener('change', () => {
+      isSeeking = false;
       if (audioState.audio.duration) {
         audioState.audio.currentTime = (el.audioProgressSlider.value / 100) * audioState.audio.duration;
+        updateMediaSessionPosition();
       }
     });
   }
@@ -138,10 +170,12 @@ export function initAudioPlayer() {
   // 音频核心事件监听
   audioState.audio.addEventListener('timeupdate', () => {
     if (!audioState.audio.duration) return;
-    const pct = (audioState.audio.currentTime / audioState.audio.duration) * 100;
-    el.audioProgressSlider.value = pct;
-    el.audioProgressSlider.style.setProperty('--audio-pct', `${pct.toFixed(2)}%`);
-    el.audioCurrentTime.textContent = formatAudioTime(audioState.audio.currentTime);
+    if (!isSeeking) {
+      const pct = (audioState.audio.currentTime / audioState.audio.duration) * 100;
+      el.audioProgressSlider.value = pct;
+      el.audioProgressSlider.style.setProperty('--audio-pct', `${pct.toFixed(2)}%`);
+      el.audioCurrentTime.textContent = formatAudioTime(audioState.audio.currentTime);
+    }
     syncPodcastSheetUI();
     if (audioState.queueItem && Date.now() - audioState.lastProgressSave > 10000) {
       audioState.lastProgressSave = Date.now();
@@ -205,6 +239,7 @@ export function initAudioPlayer() {
     if (sharedBtn) sharedBtn.classList.remove('is-playing');
     renderListenCurrentDocCard();
     if (audioSleepState.mode === 'after-track') {
+      setMediaSessionPlaybackState('none');
       clearAudioSleepTimer();
       showPwaToast(window.t ? window.t('audio.sleepTrackEnded') : '本篇已播完，睡前定时关闭已生效');
       if (audioState.queueItem) {
@@ -212,23 +247,34 @@ export function initAudioPlayer() {
       }
       return;
     }
-    if (audioState.queueItem) advanceListenQueueAfterEnd(audioState.queueItem);
+    if (audioState.queueItem) {
+      advanceListenQueueAfterEnd(audioState.queueItem);
+    } else {
+      setMediaSessionPlaybackState('none');
+    }
   });
 
   audioState.audio.addEventListener('error', () => {
     audioState.isPlaying = false;
+    setMediaSessionPlaybackState('none');
     updateAudioPlayButtonUI(false);
     if (el.audioStatusPill) {
       el.audioStatusPill.textContent = window.t ? window.t('audio.statusLoadError') : '加载失败';
       el.audioStatusPill.className = 'audio-status-pill';
     }
     if (el.listenQueueBtn) el.listenQueueBtn.classList.remove('is-playing');
+    const sharedBtn = document.getElementById('sharedAudioBtn');
+    if (sharedBtn) sharedBtn.classList.remove('is-playing');
     renderListenCurrentDocCard();
   });
 
   // 关闭音频播放器
   if (el.audioCloseBtn) {
     el.audioCloseBtn.addEventListener('click', () => {
+      cancelPendingAudioFetch();
+      activeSharedAudio = null;
+      clearAudioSleepTimer();
+      setMediaSessionPlaybackState('none');
       if (audioState.audio) {
         audioState.audio.pause();
       }
@@ -261,7 +307,7 @@ function updateAudioPlayButtonUI(isPlaying) {
 function initMediaSession() {
   if (!('mediaSession' in navigator)) return;
   const handlers = {
-    play: () => audioState.audio && audioState.audio.play(),
+    play: () => audioState.audio && audioState.audio.play().catch(() => {}),
     pause: () => audioState.audio && audioState.audio.pause(),
     previoustrack: () => playAdjacentQueueItem(-1),
     nexttrack: () => playAdjacentQueueItem(1),
@@ -335,6 +381,12 @@ export async function toggleDocAudio(doc) {
 
 export async function playDocAudio(doc, forceRegenerate) {
   if (!doc) return;
+  cancelPendingAudioFetch();
+  const seq = playSeq;
+  const ctrl = new AbortController();
+  playAbortCtrl = ctrl;
+  const signal = ctrl.signal;
+  activeSharedAudio = null;
   audioState.currentDoc = doc;
   const repoId = doc.repo_id || (state.currentRepo ? state.currentRepo.ID : '');
   const relPath = (doc.rel_path || doc.path || '').replace(/^\/+/, '');
@@ -362,16 +414,36 @@ export async function playDocAudio(doc, forceRegenerate) {
 
   try {
     if (!forceRegenerate) {
+      if (offlineCachedAudioUrls.has(audioUrl) || !navigator.onLine) {
+        if (seq !== playSeq || signal.aborted) return;
+        startAudioPlayback(audioUrl, docTitle);
+        return;
+      }
       // 先检查是否有现成缓存
-      const checkRes = await fetch(`${audioUrl}&check=true`);
-      if (checkRes.ok) {
-        const checkData = await checkRes.json();
-        if (checkData.cached) {
+      try {
+        const checkRes = await fetch(`${audioUrl}&check=true`, { signal });
+        if (seq !== playSeq || signal.aborted) return;
+        if (checkRes.ok) {
+          const checkData = await checkRes.json();
+          if (seq !== playSeq || signal.aborted) return;
+          if (checkData.cached) {
+            startAudioPlayback(audioUrl, docTitle);
+            return;
+          }
+        }
+      } catch (checkErr) {
+        if (seq !== playSeq || signal.aborted || (checkErr && checkErr.name === 'AbortError')) return;
+        const swRes = await postMessageToSW({ type: 'QUERY_OFFLINE_URLS', urls: [audioUrl] }, 2500);
+        if (seq !== playSeq || signal.aborted) return;
+        if (swRes && Array.isArray(swRes.cachedUrls) && swRes.cachedUrls.includes(audioUrl)) {
+          offlineCachedAudioUrls.add(audioUrl);
           startAudioPlayback(audioUrl, docTitle);
           return;
         }
       }
     }
+
+    if (seq !== playSeq || signal.aborted) return;
 
     // 未缓存或强制切换：调用生成
     if (el.audioStatusPill) {
@@ -381,12 +453,14 @@ export async function playDocAudio(doc, forceRegenerate) {
     const genRes = await fetch('/api/audio/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal,
       body: JSON.stringify({
         repo: repoId,
         path: relPath,
         voice: voice
       })
     });
+    if (seq !== playSeq || signal.aborted) return;
 
     if (!genRes.ok) {
       const errJson = await genRes.json().catch(() => ({}));
@@ -394,8 +468,10 @@ export async function playDocAudio(doc, forceRegenerate) {
     }
 
     const genData = await genRes.json();
+    if (seq !== playSeq || signal.aborted) return;
     startAudioPlayback(genData.url || audioUrl, docTitle);
   } catch (err) {
+    if (seq !== playSeq || signal.aborted || (err && err.name === 'AbortError')) return;
     console.error('[Audio] Error synthesizing audio:', err);
     if (el.audioStatusPill) {
       const failPrefix = window.t ? window.t('audio.statusSynthFailed') : '合成失败: ';
@@ -405,6 +481,8 @@ export async function playDocAudio(doc, forceRegenerate) {
     if (el.audioPlayToggleBtn) {
       el.audioPlayToggleBtn.disabled = false;
     }
+  } finally {
+    if (playAbortCtrl === ctrl) playAbortCtrl = null;
   }
 }
 

@@ -157,15 +157,21 @@ func TestBuildStaticPagesSingleBookEndToEnd(t *testing.T) {
 	}
 	headersStr := string(headersBytes)
 	for _, want := range []string{
-		"/raw/*.html",
+		"/raw/*",
+		"/raw/book/assets/widget.html",
+		"! Content-Security-Policy",
 		"sandbox allow-scripts allow-forms",
-		"/raw/*.svg",
-		"/raw/*.pdf",
-		"/book/*",
+		"\n/book\n",
+		"\n/book/*\n",
 		"X-Content-Type-Options: nosniff",
 	} {
 		if !strings.Contains(headersStr, want) {
-			t.Fatalf("_headers missing required security directive %q", want)
+			t.Fatalf("_headers missing required security directive %q\n%s", want, headersStr)
+		}
+	}
+	for _, bad := range []string{"/raw/*.html", "/raw/*.htm", "/raw/*.svg", "/raw/*.pdf", "/*.html"} {
+		if strings.Contains(headersStr, bad) {
+			t.Fatalf("_headers must not contain unsupported suffix wildcard %q\n%s", bad, headersStr)
 		}
 	}
 

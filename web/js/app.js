@@ -1,11 +1,11 @@
-import { applyStaticBranding, getActiveLocaleInfo, initRuntimeMode, isMultiLocaleStaticBook, resolveLocaleForRoute, updateStaticLocalFolderControls } from './modules/api.js';
+import { applyStaticBranding, getActiveLocaleInfo, initRuntimeMode, isMultiLocaleStaticBook, resolveLocaleForRoute, translateRouteToLocale, updateStaticLocalFolderControls } from './modules/api.js';
 import { initLucideIcons } from './modules/icons.js';
 import { initAudioPlayer } from './modules/audio.js';
 import { renderWelcomeDashboard } from './modules/dashboard.js';
 import { clearRecentReads, loadRecentCreated, renderFavorites, renderRecentReads } from './modules/favorites.js';
-import { clearLocalFolderSession, openLocalDirectoryHandle, openLocalFileList } from './modules/local-dir-provider.js';
+import { clearLocalFolderSession, isLocalFolderActive, openLocalDirectoryHandle, openLocalFileList } from './modules/local-dir-provider.js';
 import { loadListenQueue } from './modules/listen-queue.js';
-import { initMarkdownParser } from './modules/markdown.js';
+import { initMarkdownParser, registerShareChapterHandler } from './modules/markdown.js';
 import { initMermaid } from './modules/mermaid.js';
 import { initMermaidLightboxEvents } from './modules/mermaid-lightbox.js';
 import { initMindmapEvents, openDocMindmap } from './modules/mindmap.js';
@@ -13,14 +13,14 @@ import { applyTheme, applyTtsCapability, bindGlobalKeybindings, closeAllModals, 
 import { handlePwaShortcutAction, initPwaExperience, replaceAppHistory, showPwaToast, syncPwaNavIndexFromHistory } from './modules/pwa.js';
 import { initReadingProgressTracker, routeTo } from './modules/reader.js';
 import { clearModalSearch, onModalSearchInput, onModalSearchKeydown, openQuickSearchModal, switchSearchMode, triggerModalSearch } from './modules/search.js';
-import { copyActiveSharePasscode, copyMainShareUrl, copySafeShareUrl, generateRandomPasscode, handleActiveExpireChange, handleActiveRemovePasscode, handleActiveSavePasscode, handleCancelShare, handleStartShare, setShareChannel } from './modules/share-admin.js';
+import { copyActiveSharePasscode, copyMainShareUrl, copySafeShareUrl, generateRandomPasscode, getCurrentShareTargetUrl, handleActiveExpireChange, handleActiveRemovePasscode, handleActiveSavePasscode, handleCancelShare, handleStartShare, setShareChannel } from './modules/share-admin.js';
 import { loadAllShares, openSharesHub } from './modules/share-hub.js';
 import { getStoredSharePasscode, handleGuestPasscodeSubmit, loadSharedDoc, setStoredSharePasscode, switchSharedChapter } from './modules/share-reader.js';
 import { el, state } from './modules/state.js';
 import { initDesktopSidebar, initDesktopToc, initTocLevelControl, toggleDesktopSidebar } from './modules/toc.js';
 import { checkAuth, clearSearch, closeRepoDropdown, collapseAllTreeNodes, handleLoginSubmit, loadRepos, loadTree, onSearchInput, selectRepo, toggleRepoDropdown } from './modules/tree.js';
 import { flushPendingScrollSync, syncUserStateFromServer } from './modules/user-state.js';
-import { copyTextToClipboard } from './modules/utils.js';
+import { copyTextToClipboard, safeDecodeURIComponent } from './modules/utils.js';
 
 async function initApp() {
   try {
@@ -51,6 +51,7 @@ async function initApp() {
   applyTtsCapability(state.ttsEnabled);
   initReadingProgressTracker();
   initMarkdownParser();
+  registerShareChapterHandler(switchSharedChapter);
   initMermaid();
   initMermaidLightboxEvents();
   initTocLevelControl();
@@ -85,18 +86,21 @@ async function initApp() {
     const sm = window.location.pathname.match(/^\/(s|share)\/([a-zA-Z0-9_-]+)\/?$/);
     if (sm) {
       const targetShareId = sm[2];
-      const hashSub = decodeURIComponent((window.location.hash || '').replace(/^#/, ''));
-      // 如果已处于该专栏分享中，仅仅是 hash (subpath) 变动（如浏览器前进/后退），只平滑切章节
+      const hashSub = safeDecodeURIComponent((window.location.hash || '').replace(/^#/, ''));
+      // 如果已处于该专栏分享中，仅仅是 hash (subpath) 变动（含回退至默认根章节空 hash），只平滑切章节不重计 view_count
       if (state.isShareMode && state.shareId === targetShareId && state.currentShareDoc && state.currentShareDoc.is_folder) {
-        if (hashSub && hashSub !== state.sharedActiveSubpath) {
-          switchSharedChapter(hashSub);
+        const targetSub = hashSub || state.sharedDefaultSubpath || '';
+        if (targetSub && targetSub !== state.sharedActiveSubpath) {
+          switchSharedChapter(targetSub);
+          return;
+        }
+        if (hashSub === state.sharedActiveSubpath || (!hashSub && state.sharedActiveSubpath === state.sharedDefaultSubpath)) {
           return;
         }
       }
       state.isShareMode = true;
       state.shareId = targetShareId;
       document.body.classList.add('is-share-mode');
-      loadListenQueue().catch(() => {});
       if (el.sharedBadge) el.sharedBadge.style.display = 'inline-flex';
       if (el.sharedHomeBtn) el.sharedHomeBtn.style.display = 'inline-flex';
       const effectivePass = state.sharePasscode || getStoredSharePasscode(targetShareId) || '';
@@ -107,10 +111,21 @@ async function initApp() {
         state.shareId = null;
         state.sharedFolderTree = null;
         state.sharedActiveSubpath = '';
+        state.sharedDefaultSubpath = '';
         document.body.classList.remove('is-share-mode', 'is-share-folder');
-        loadListenQueue().catch(() => {});
         if (el.sharedBadge) el.sharedBadge.style.display = 'none';
         if (el.sharedHomeBtn) el.sharedHomeBtn.style.display = 'none';
+      }
+      const nextPath = safeDecodeURIComponent(window.location.pathname).replace(/\/+$/, '') || '/';
+      if (nextPath === state.currentPath && window.location.hash) {
+        return;
+      }
+      if (isMultiLocaleStaticBook()) {
+        const routeLocale = resolveLocaleForRoute(nextPath);
+        if (routeLocale && window.i18n?.getLang && window.i18n.getLang() !== routeLocale) {
+          window.i18n.setLang(routeLocale, { silent: true });
+          applyStaticBranding(state.staticManifest, routeLocale);
+        }
       }
       routeTo(window.location.pathname, false, { restoreScroll: true });
     }
@@ -121,16 +136,16 @@ async function initApp() {
     state.isShareMode = true;
     state.shareId = shareMatch[2];
     document.body.classList.add('is-share-mode');
-    loadListenQueue().catch(() => {});
     if (el.sharedBadge) el.sharedBadge.style.display = 'inline-flex';
     if (el.sharedHomeBtn) el.sharedHomeBtn.style.display = 'inline-flex';
-    const initSubpath = decodeURIComponent((window.location.hash || '').replace(/^#/, ''));
+    const initSubpath = safeDecodeURIComponent((window.location.hash || '').replace(/^#/, ''));
     window.addEventListener('hashchange', () => {
       if (state.isInternalHashChange) return;
       if (state.isShareMode && state.currentShareDoc && state.currentShareDoc.is_folder) {
-        const newSub = decodeURIComponent((window.location.hash || '').replace(/^#/, ''));
-        if (newSub && newSub !== state.sharedActiveSubpath) {
-          switchSharedChapter(newSub);
+        const newSub = safeDecodeURIComponent((window.location.hash || '').replace(/^#/, ''));
+        const targetSub = newSub || state.sharedDefaultSubpath || '';
+        if (targetSub && targetSub !== state.sharedActiveSubpath) {
+          switchSharedChapter(targetSub);
         }
       }
     });
@@ -159,6 +174,9 @@ async function initApp() {
     if (!state.isStaticMode && state.capabilities?.serverUserState !== false) {
       await syncUserStateFromServer();
     }
+    if (state.ttsEnabled && !state.isShareMode && !state.isStaticMode && !isLocalFolderActive()) {
+      loadListenQueue().catch(() => {});
+    }
     renderFavorites();
     renderRecentReads();
     await loadRepos();
@@ -167,11 +185,11 @@ async function initApp() {
     }
     const initPath = window.location.pathname;
     if (initPath && initPath !== '/') {
-      // 如果访客直接打开特定语种链接（如 /en/02-mermaid-and-mindmap），先自动同步界面语言避免图文割裂
+      // 如果访客直接打开特定语种链接（如 /en/02-mermaid-and-mindmap），静默同步界面语言避免触发 syncStaticBookLocale 竞态覆写深链
       if (isMultiLocaleStaticBook()) {
         const routeLocale = resolveLocaleForRoute(initPath);
         if (routeLocale && window.i18n && window.i18n.getLang && window.i18n.getLang() !== routeLocale) {
-          window.i18n.setLang(routeLocale);
+          window.i18n.setLang(routeLocale, { silent: true });
           applyStaticBranding(state.staticManifest, routeLocale);
         }
       }
@@ -182,11 +200,14 @@ async function initApp() {
       const savedRepoId = isMultiLocaleStaticBook() ? '' : localStorage.getItem('doc_lens_last_repo');
       const defaultRepo = state.repos.find(r => r.ID === manifestDefaultRepo) || state.repos.find(r => r.ID === savedRepoId) || state.repos.find(r => r.ID === 'world_lens') || state.repos[0];
       await selectRepo(defaultRepo.ID, true, { replaceHistory: true });
-      const manifestDefaultDoc = state.staticManifest?.default_doc || '';
+      const rawDefaultDoc = state.staticManifest?.default_doc || '';
+      const manifestDefaultDoc = (isMultiLocaleStaticBook() && rawDefaultDoc)
+        ? (translateRouteToLocale(rawDefaultDoc, window.i18n?.getLang?.() || '') || rawDefaultDoc)
+        : rawDefaultDoc;
       if (window.location.pathname === '/' || window.location.pathname === defaultRepo.RoutePrefix) {
         const lastDoc = localStorage.getItem('doc_lens_last_active_' + defaultRepo.ID);
         if (!lastDoc && manifestDefaultDoc) {
-          await routeTo(manifestDefaultDoc, false);
+          await routeTo(manifestDefaultDoc, false, { replaceState: true });
         } else if (!lastDoc) {
           renderWelcomeDashboard();
         }
@@ -558,20 +579,25 @@ function bindDOMElements() {
       e.preventDefault();
       e.stopPropagation();
       if (el.mobileTocModal) closeModal(el.mobileTocModal);
-      if (state.currentDoc) {
-        openDocMindmap(state.currentDoc);
+      const targetDoc = state.isShareMode ? state.currentShareDoc : state.currentDoc;
+      if (targetDoc) {
+        openDocMindmap(targetDoc);
       }
     });
   }
   if (el.copyOriginDocLinkBtn) {
+    let originCopyTimer = null;
     el.copyOriginDocLinkBtn.addEventListener('click', async () => {
       const t = window.t || ((k) => k);
-      await copyTextToClipboard(window.location.href);
-      const originalText = el.copyOriginLinkText ? el.copyOriginLinkText.textContent : t('share.copyOriginLinkBtn');
+      const targetUrl = getCurrentShareTargetUrl() || window.location.href;
+      const ok = await copyTextToClipboard(targetUrl);
+      if (!ok) return;
+      if (originCopyTimer) clearTimeout(originCopyTimer);
       if (el.copyOriginLinkText) el.copyOriginLinkText.textContent = t('article.copySuccessTip');
       el.copyOriginDocLinkBtn.style.color = '#10b981';
-      setTimeout(() => {
-        if (el.copyOriginLinkText) el.copyOriginLinkText.textContent = originalText;
+      originCopyTimer = setTimeout(() => {
+        originCopyTimer = null;
+        if (el.copyOriginLinkText) el.copyOriginLinkText.textContent = t('share.copyOriginLinkBtn');
         el.copyOriginDocLinkBtn.style.color = '';
       }, 2000);
     });
@@ -619,6 +645,17 @@ function bindDOMElements() {
   if (brandTitle) {
     brandTitle.addEventListener('click', (e) => {
       e.preventDefault();
+      if (state.isShareMode) {
+        if (state.isSharedFolder && state.sharedDefaultSubpath) {
+          switchSharedChapter(state.sharedDefaultSubpath);
+        }
+        return;
+      }
+      if (isMultiLocaleStaticBook() && !isLocalFolderActive()) {
+        const info = getActiveLocaleInfo();
+        routeTo(info?.route_prefix || '/', true);
+        return;
+      }
       routeTo('/', true);
     });
   }
@@ -701,11 +738,11 @@ function bindDOMElements() {
 
 
 
-  // 通用模态框关闭与遮罩背景点击过滤（确认弹层由 dialog.js 独立处理 Promise 返回）
+  // 通用模态框关闭与遮罩背景点击过滤（确认弹层与强制鉴权弹窗禁止点击背景误关）
   document.querySelectorAll('.modal-overlay').forEach(overlay => {
     if (overlay.id === 'appConfirmModal') return;
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) {
+      if (e.target === overlay && overlay.dataset.dismissible !== 'false') {
         closeAllModals();
       }
     });

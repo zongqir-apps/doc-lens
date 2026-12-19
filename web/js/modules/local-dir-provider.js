@@ -36,7 +36,8 @@ const localSession = {
   rawFilesByRel: new Map(),
   blobUrls: new Map(),
   recentFiles: [],
-  searchIndex: null
+  searchIndex: null,
+  indexBuildPromise: null
 };
 
 function getExt(name) {
@@ -107,11 +108,10 @@ export function clearLocalFolderSession() {
   localSession.blobUrls.clear();
   localSession.recentFiles = [];
   localSession.searchIndex = null;
+  localSession.indexBuildPromise = null;
 }
 
 function ingestFileEntries(folderName, entries) {
-  clearLocalFolderSession();
-
   const t = (typeof window !== 'undefined' && typeof window.t === 'function') ? window.t : null;
   const repo = {
     ID: LOCAL_REPO_ID,
@@ -128,6 +128,8 @@ function ingestFileEntries(folderName, entries) {
     children: []
   };
   const dirMap = new Map([['', rootNode]]);
+  const nextRawFiles = new Map();
+  const nextFilesByRoute = new Map();
 
   const ensureDir = (dirRel) => {
     if (dirMap.has(dirRel)) return dirMap.get(dirRel);
@@ -168,7 +170,7 @@ function ingestFileEntries(folderName, entries) {
     if (!fileObj) continue;
 
     if (IMAGE_OR_RAW_EXTS.has(ext)) {
-      localSession.rawFilesByRel.set(rel, fileObj);
+      nextRawFiles.set(rel, fileObj);
     }
 
     if (!isAllowedDoc(name)) continue;
@@ -190,11 +192,11 @@ function ingestFileEntries(folderName, entries) {
     parentNode.children.push(fileNode);
     if (modSec > (parentNode.mod_time || 0)) parentNode.mod_time = modSec;
 
-    localSession.filesByRoute.set(fullRoute, { file: fileObj, relPath: rel, name, ext, modSec });
+    nextFilesByRoute.set(fullRoute, { file: fileObj, relPath: rel, name, ext, modSec });
     if (MARKDOWN_EXTS.has(ext)) {
       const cleanRoute = fullRoute.slice(0, -ext.length);
-      if (!localSession.filesByRoute.has(cleanRoute)) {
-        localSession.filesByRoute.set(cleanRoute, { file: fileObj, relPath: rel, name, ext, modSec });
+      if (!nextFilesByRoute.has(cleanRoute)) {
+        nextFilesByRoute.set(cleanRoute, { file: fileObj, relPath: rel, name, ext, modSec });
       }
     }
 
@@ -209,14 +211,27 @@ function ingestFileEntries(folderName, entries) {
     });
   }
 
+  // 空目录保护：无任何可预览文档时绝不覆盖或清空当前托管站点会话
+  if (count === 0) {
+    return {
+      repo: null,
+      tree: null,
+      fileCount: 0,
+      firstRoute: ''
+    };
+  }
+
   pruneEmptyDirs(rootNode);
   sortTreeRecursive(rootNode);
   recent.sort((a, b) => (b.mod_time || 0) - (a.mod_time || 0));
 
+  clearLocalFolderSession();
   localSession.active = true;
   localSession.folderName = repo.Name;
   localSession.repo = repo;
   localSession.tree = rootNode;
+  localSession.rawFilesByRel = nextRawFiles;
+  localSession.filesByRoute = nextFilesByRoute;
   localSession.recentFiles = recent.slice(0, 50);
 
   return {
@@ -285,25 +300,27 @@ function getOrCreateBlobUrl(relPath, fileObj) {
   return url;
 }
 
-function rewriteLocalMarkdownImages(markdown, docRelPath) {
-  if (!markdown || localSession.rawFilesByRel.size === 0) return markdown;
-  const docDir = docRelPath.includes('/') ? docRelPath.slice(0, docRelPath.lastIndexOf('/')) : '';
-  return markdown.replace(/(!\[[^\]]*\]\()([^)\s]+)([^)]*\))/g, (full, pre, rawUrl, post) => {
-    if (/^(https?:|data:|blob:|\/)/i.test(rawUrl)) return full;
-    const cleanTarget = safeDecodeURIComponent(rawUrl.replace(/^\.\//, ''));
-    const parts = (docDir ? `${docDir}/${cleanTarget}` : cleanTarget).split('/');
-    const norm = [];
-    for (const seg of parts) {
-      if (!seg || seg === '.') continue;
-      if (seg === '..') norm.pop();
-      else norm.push(seg);
-    }
-    const resolvedRel = norm.join('/');
-    const fileObj = localSession.rawFilesByRel.get(resolvedRel);
-    if (!fileObj) return full;
-    const blobUrl = getOrCreateBlobUrl(resolvedRel, fileObj);
-    return blobUrl ? `${pre}${blobUrl}${post}` : full;
-  });
+// DOMPurify 清洗后的相对资源 URL 解析：保持原始 Markdown 不被改写，按需生成同源 blob: URL
+export function resolveLocalAssetUrl(rawUrl, docRelPath = '') {
+  if (!localSession.active || !rawUrl || localSession.rawFilesByRel.size === 0) return '';
+  const trimmed = String(rawUrl).trim();
+  if (!trimmed || /^(https?:|data:|blob:)/i.test(trimmed)) return '';
+  const cleanRelDoc = String(docRelPath || '').replace(/^\/+/, '');
+  const docDir = cleanRelDoc.includes('/') ? cleanRelDoc.slice(0, cleanRelDoc.lastIndexOf('/')) : '';
+  const withoutQuery = trimmed.split('#')[0].split('?')[0];
+  const decoded = safeDecodeURIComponent(withoutQuery.replace(/^\.\//, ''));
+  const combined = withoutQuery.startsWith('/') ? decoded.replace(/^\/+/, '') : (docDir ? `${docDir}/${decoded}` : decoded);
+  const parts = combined.split('/');
+  const norm = [];
+  for (const seg of parts) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') norm.pop();
+    else norm.push(seg);
+  }
+  const resolvedRel = norm.join('/');
+  const fileObj = localSession.rawFilesByRel.get(resolvedRel);
+  if (!fileObj) return '';
+  return getOrCreateBlobUrl(resolvedRel, fileObj);
 }
 
 export async function getLocalDocument(fullRoute) {
@@ -358,7 +375,7 @@ export async function getLocalDocument(fullRoute) {
       frontmatter = parsed.frontmatter;
       rawFrontmatter = parsed.rawYaml || '';
     }
-    content = rewriteLocalMarkdownImages(parsed ? parsed.body : stripFrontmatterBlock(rawText), relPath);
+    content = parsed ? parsed.body : stripFrontmatterBlock(rawText);
   } else if (HTML_EXTS.has(ext)) {
     type = 'html';
     content = rawText;
@@ -388,19 +405,14 @@ export async function getLocalDocument(fullRoute) {
 
 export async function searchLocalDocs(query, mode = 'title', limit = 35) {
   if (!localSession.active) return [];
-  if (!localSession.searchIndex) {
-    const entries = [];
+  // 标题检索直接扫内存元数据，无需预读全部正文文件
+  if (mode !== 'content') {
+    const titleEntries = [];
     const seenRel = new Set();
-    for (const [route, info] of localSession.filesByRoute.entries()) {
+    for (const info of localSession.filesByRoute.values()) {
       if (seenRel.has(info.relPath)) continue;
       seenRel.add(info.relPath);
-      let text = '';
-      if (info.ext !== '.pdf' && (info.file.size || 0) <= 512 * 1024) {
-        try {
-          text = await info.file.text();
-        } catch (_) {}
-      }
-      entries.push({
+      titleEntries.push({
         repo_id: localSession.repo.ID,
         repo_name: localSession.repo.Name,
         path: info.relPath,
@@ -408,10 +420,43 @@ export async function searchLocalDocs(query, mode = 'title', limit = 35) {
         title: info.name.replace(/\.[^.]+$/, ''),
         ext: info.ext,
         mod_time: info.modSec,
-        text: text.slice(0, 20000)
+        text: ''
       });
     }
-    localSession.searchIndex = entries;
+    return searchStaticEntries(titleEntries, query, 'title', limit);
   }
-  return searchStaticEntries(localSession.searchIndex, query, mode, limit);
+  if (!localSession.searchIndex) {
+    if (!localSession.indexBuildPromise) {
+      localSession.indexBuildPromise = (async () => {
+        const entries = [];
+        const seenRel = new Set();
+        for (const info of localSession.filesByRoute.values()) {
+          if (seenRel.has(info.relPath)) continue;
+          seenRel.add(info.relPath);
+          let text = '';
+          if (info.ext !== '.pdf' && (info.file.size || 0) <= 512 * 1024) {
+            try {
+              text = await info.file.text();
+            } catch (_) {}
+          }
+          entries.push({
+            repo_id: localSession.repo.ID,
+            repo_name: localSession.repo.Name,
+            path: info.relPath,
+            full_route: `${LOCAL_ROUTE_PREFIX}/${info.relPath}`,
+            title: info.name.replace(/\.[^.]+$/, ''),
+            ext: info.ext,
+            mod_time: info.modSec,
+            text: text.slice(0, 20000)
+          });
+        }
+        localSession.searchIndex = entries;
+        return entries;
+      })().finally(() => {
+        localSession.indexBuildPromise = null;
+      });
+    }
+    await localSession.indexBuildPromise;
+  }
+  return searchStaticEntries(localSession.searchIndex || [], query, mode, limit);
 }

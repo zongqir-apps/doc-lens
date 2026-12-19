@@ -307,7 +307,7 @@ test('api.js switches cleanly between static mode and server mode without leakin
 
     const doc = await fetchDocumentContent('/book/intro.md');
     assert.equal(doc.doc.content, '# Hi');
-    assert.equal(resolveOfflineContentUrl('/book/intro.md'), '/static-data/docs/book/111.json');
+    assert.equal(await resolveOfflineContentUrl('/book/intro.md'), '/static-data/docs/book/111.json');
 
     const search = await searchDocuments({ q: 'static', repo: 'book', mode: 'content' });
     assert.equal(search.length, 1);

@@ -54,7 +54,7 @@
     box-shadow: var(--shadow-lg);
     width: 88vw;
     max-width: 360px;
-    z-index: 150;
+    z-index: var(--z-sidebar-mobile);
     overscroll-behavior: contain;
     touch-action: pan-y;
     overflow: hidden;
@@ -507,7 +507,7 @@
   }
 
   /* 手机端输入框防止 iOS 自动变焦 (font-size 必须 >= 16px) */
-  .text-input, .search-input, .custom-select {
+  .text-input, .search-input, .custom-select, .search-modal-input, .recent-filter-input, .shares-search-input, .share-pass-drawer-input {
     font-size: 16px !important;
   }
 

@@ -191,4 +191,3 @@ func TestFolderShareHTTP(t *testing.T) {
 		t.Errorf("expected 403 Forbidden for path traversal, got %d", w3.Code)
 	}
 }
-

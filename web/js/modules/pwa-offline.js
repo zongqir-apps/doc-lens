@@ -1,5 +1,5 @@
 import { resolveOfflineContentUrl } from './api.js';
-import { buildAudioUrl, playDocAudio } from './audio.js';
+import { buildAudioUrl, cancelPendingAudioFetch, playDocAudio, startAudioPlayback } from './audio.js';
 import { showConfirmDialog } from './dialog.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { closeAllModals, closeHeaderPopovers, openModal } from './preferences.js';
@@ -12,7 +12,7 @@ let offlineQueryInFlight = false;
 
 export async function refreshListenQueueOfflineStatus() {
   const items = Array.isArray(audioState.queue?.items) ? audioState.queue.items : [];
-  if (offlineQueryInFlight || state.isShareMode || !items.length) return;
+  if (offlineQueryInFlight || state.isShareMode || state.isLocalFolderMode || !items.length) return;
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
   offlineQueryInFlight = true;
   try {
@@ -59,7 +59,7 @@ export async function refreshListenQueueOfflineStatus() {
 
 export async function cacheListenQueueOffline() {
   const items = Array.isArray(audioState.queue?.items) ? audioState.queue.items : [];
-  if (!el.listenQueueCacheBtn || state.isShareMode || !items.length) return;
+  if (!el.listenQueueCacheBtn || state.isShareMode || state.isLocalFolderMode || !items.length) return;
   const t = window.t || ((k) => k);
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
     showPwaToast(t('pwa.swNeedHttps'), 3400);
@@ -131,7 +131,8 @@ export async function cacheDirectoryOffline(dirNode, routePrefix) {
     return;
   }
   showPwaToast(t('pwa.dirCachingToast', { name: dirNode.name, count: routes.length }), 8000);
-  const urls = routes.map((r) => resolveOfflineContentUrl(r)).filter(Boolean);
+  const resolved = await Promise.all(routes.map((r) => resolveOfflineContentUrl(r)));
+  const urls = resolved.filter(Boolean);
   if (!urls.length) {
     showPwaToast(t('pwa.dirCacheFail'));
     return;
@@ -155,7 +156,7 @@ export async function cacheCurrentDocOffline() {
     showPwaToast(t('pwa.swNeedHttps'));
     return;
   }
-  const cacheUrl = resolveOfflineContentUrl(state.currentPath);
+  const cacheUrl = await resolveOfflineContentUrl(state.currentPath);
   if (!cacheUrl) {
     showPwaToast(t('pwa.docCacheFail'));
     return;
@@ -238,7 +239,7 @@ function renderOfflineShelfList() {
       : `${item.path}${item.size ? ' · ' + formatStorageBytes(item.size) : ''}`;
     return `
       <div class="offline-shelf-item" data-url="${escapeHtml(item.url)}" data-path="${escapeHtml(item.path || '')}" data-repo="${escapeHtml(item.repo || '')}">
-        <div class="offline-shelf-item-main">
+        <div class="offline-shelf-item-main" role="button" tabindex="0">
           <div class="offline-shelf-item-title"><span class="inline-meta-svg">${isDocs ? SVG_ICONS.markdown : SVG_ICONS.headphones}</span>${escapeHtml(cleanDocTitle(item.title || item.path))}</div>
           <div class="offline-shelf-item-sub">${escapeHtml(subtitle)}</div>
         </div>
@@ -251,12 +252,31 @@ function renderOfflineShelfList() {
     const url = row.getAttribute('data-url');
     const path = row.getAttribute('data-path');
     const repo = row.getAttribute('data-repo');
-    row.querySelector('.offline-shelf-item-main').addEventListener('click', () => {
+    const mainEl = row.querySelector('.offline-shelf-item-main');
+    const openItem = () => {
       closeAllModals();
       if (isDocs && path) {
         routeTo(path);
+      } else if (!isDocs && url) {
+        const title = cleanDocTitle(row.querySelector('.offline-shelf-item-title')?.textContent || path || '');
+        cancelPendingAudioFetch();
+        audioState.currentDoc = (repo && path) ? { repo_id: repo, rel_path: path, path } : null;
+        audioState.queueItem = null;
+        if (el.docAudioBar) el.docAudioBar.style.display = 'block';
+        if (el.audioTrackTitle) {
+          el.audioTrackTitle.textContent = title;
+          el.audioTrackTitle.title = title;
+        }
+        startAudioPlayback(url, title);
       } else if (!isDocs && repo && path) {
         playDocAudio({ repo_id: repo, rel_path: path, path }, false);
+      }
+    };
+    mainEl.addEventListener('click', openItem);
+    mainEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openItem();
       }
     });
     row.querySelector('.offline-shelf-del-btn').addEventListener('click', async (e) => {

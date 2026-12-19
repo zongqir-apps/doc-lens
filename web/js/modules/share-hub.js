@@ -14,7 +14,7 @@ import {
 } from './share-admin.js';
 import { el, state } from './state.js';
 import { expandPathToNode, selectRepo } from './tree.js';
-import { copyTextToClipboard, escapeHtml } from './utils.js';
+import { copyTextToClipboard, escapeHtml, joinRoute } from './utils.js';
 
 // =========================================================================
 // 全局公开链接统一管理核心引擎 (Public Shares Management Hub · 单真源弹窗)
@@ -132,14 +132,14 @@ function renderShareItemHtml(item, nowSec) {
   const expireHtml = formatShareExpireText(item.expires_at, nowSec);
   const repo = (state.repos || []).find(r => r.ID === item.repo_id);
   const repoName = repo ? repo.Name : (item.repo_id || t('header.repoBreadcrumb'));
-  const fullDocRoute = '/' + (repo ? (repo.RoutePrefix || '').replace(/^\/+|\/+$/g, '') : '') + '/' + item.rel_path.replace(/^\/+/, '');
+  const fullDocRoute = joinRoute(repo ? repo.RoutePrefix : '', item.rel_path || '');
   const activeCh = getActiveShareChannelConfig();
   const hasPass = !!item.passcode;
   const cleanShareUrl = getShareUrl(item.id, false);
   const directShareUrl = getShareUrl(item.id, hasPass, item.passcode);
 
   const cleanRelPath = (item.rel_path || '').replace(/^\/+|\/+$/g, '');
-  const cleanTitle = (item.doc_title || '').trim();
+  const cleanTitle = (item.doc_title || item.rel_path || item.id || '').trim();
   const showPathRow = !!cleanRelPath && cleanRelPath !== cleanTitle && cleanRelPath.replace(/\.md$/i, '') !== cleanTitle;
 
   const passHtml = hasPass
@@ -166,7 +166,7 @@ function renderShareItemHtml(item, nowSec) {
     : '';
 
   return `
-    <div class="share-card-item ${status.cls}" data-id="${escapeHtml(item.id)}" data-repo="${escapeHtml(item.repo_id)}" data-relpath="${escapeHtml(item.rel_path)}" data-title="${escapeHtml(item.doc_title.toLowerCase())}">
+    <div class="share-card-item ${status.cls}" data-id="${escapeHtml(item.id)}" data-repo="${escapeHtml(item.repo_id)}" data-relpath="${escapeHtml(item.rel_path)}" data-title="${escapeHtml(cleanTitle.toLowerCase())}">
       <div class="share-card-top-row">
         <div class="share-card-title-group">
           <span class="share-card-type-tag ${isFolder ? 'is-folder' : 'is-doc'}">
@@ -178,7 +178,7 @@ function renderShareItemHtml(item, nowSec) {
           </span>
           <a href="${escapeHtml(fullDocRoute)}" class="share-card-doc-link" data-path="${escapeHtml(fullDocRoute)}" data-is-folder="${isFolder ? 'true' : 'false'}" data-repo="${escapeHtml(item.repo_id)}" data-rel-path="${escapeHtml(item.rel_path)}">
             <span class="doc-icon">${isFolder ? SVG_ICONS.folder : SVG_ICONS.markdown}</span>
-            <span class="doc-title-text">${escapeHtml(item.doc_title)}</span>
+            <span class="doc-title-text">${escapeHtml(cleanTitle)}</span>
           </a>
         </div>
         <div class="share-card-meta-tags">
@@ -203,7 +203,7 @@ function renderShareItemHtml(item, nowSec) {
             <span>${escapeHtml(copyPrimaryLabel)}</span>
           </button>
           ${safeCopyBtnHtml}
-          <a href="${escapeHtml(directShareUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-open-share-card" title="${escapeHtml(t('share.previewTitle'))}">
+          <a href="${escapeHtml(directShareUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-open-share-card" title="${escapeHtml(t('share.previewTitle'))}">
             ${SVG_ICONS.externalLink}
             <span>${escapeHtml(t('share.previewBtn'))}</span>
           </a>
@@ -355,11 +355,15 @@ function bindSharesListEvents(container) {
           : (action === 'enable'
             ? { share_id: shareId, disabled: false }
             : { share_id: shareId, expire_days: 7, disabled: false });
-        await fetch('/api/shares', {
+        const res = await fetch('/api/shares', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body)
         });
+        if (!res.ok) {
+          showPwaToast(t('common.operationFailed'), 3200);
+          return;
+        }
         await loadAllShares();
       } catch (err) {
         showPwaToast(t('common.operationFailed'), 3200);
@@ -514,4 +518,7 @@ export function openSharesHub(targetFilter = null) {
   syncHubChannelBar();
   renderModalSharesList();
   openModal(el.sharesHubModal);
+  if (!state.isStaticMode && !state.isLocalFolderMode) {
+    loadAllShares();
+  }
 }

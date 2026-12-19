@@ -63,15 +63,7 @@ func (p *EdgeCLITTSProvider) SynthesizeToFile(ctx context.Context, speechText, v
 	args := append(append([]string(nil), extraArgs...), "--voice", voice, "--file", "-", "--write-media", outPath)
 
 	ttsCmd := exec.CommandContext(ctx, cmdPath, args...)
-	stdin, err := ttsCmd.StdinPipe()
-	if err != nil {
-		return fmt.Errorf("failed to open stdin pipe: %w", err)
-	}
-
-	go func() {
-		defer stdin.Close()
-		_, _ = io.WriteString(stdin, speechText)
-	}()
+	ttsCmd.Stdin = strings.NewReader(speechText)
 
 	output, err := ttsCmd.CombinedOutput()
 	if err != nil {
@@ -131,7 +123,8 @@ func NewOpenAICompatTTSProvider(cfg TTSConfig) *OpenAICompatTTSProvider {
 	}
 }
 
-func (p *OpenAICompatTTSProvider) Name() string { return "openai" }
+func (p *OpenAICompatTTSProvider) Name() string  { return "openai" }
+func (p *OpenAICompatTTSProvider) Model() string { return p.model }
 
 func (p *OpenAICompatTTSProvider) Available() bool {
 	return p != nil && p.endpoint != ""

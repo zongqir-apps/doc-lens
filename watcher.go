@@ -255,10 +255,12 @@ func (rw *RepoWatcher) registerAllRepos() {
 		}
 
 		var addedNew []string
+		var incrementedExisting []string
 		failed := false
 		for _, d := range dirs {
 			if rw.watchedDirs[d] > 0 {
 				rw.watchedDirs[d]++
+				incrementedExisting = append(incrementedExisting, d)
 				continue
 			}
 			if err := rw.watcher.Add(d); err != nil {
@@ -272,21 +274,14 @@ func (rw *RepoWatcher) registerAllRepos() {
 		}
 
 		if failed {
-			// 回滚本仓新增 watch，避免泄漏额度
+			// 仅回滚本仓真实新增与真实递增过的引用计数，避免误减其他仓 watch 计数
 			for _, d := range addedNew {
 				_ = rw.watcher.Remove(d)
 				delete(rw.watchedDirs, d)
 			}
-			// 减少复用的已存在目录引用计数
-			addedSet := make(map[string]struct{}, len(addedNew))
-			for _, d := range addedNew {
-				addedSet[d] = struct{}{}
-			}
-			for _, d := range dirs {
-				if _, isNew := addedSet[d]; !isNew {
-					if rw.watchedDirs[d] > 1 {
-						rw.watchedDirs[d]--
-					}
+			for _, d := range incrementedExisting {
+				if rw.watchedDirs[d] > 1 {
+					rw.watchedDirs[d]--
 				}
 			}
 			meta.mode = "swr"
@@ -340,21 +335,30 @@ func (rw *RepoWatcher) handleEvent(event fsnotify.Event) {
 		}
 	}
 
+	type pendingEvent struct {
+		repoID string
+		reason string
+	}
+	var toNotify []pendingEvent
+
 	rw.mu.Lock()
-	defer rw.mu.Unlock()
 	if rw.closed {
+		rw.mu.Unlock()
 		return
 	}
 
-	// 删除/重命名时顺手回收已追踪的目录 watch
+	// 删除/重命名时回收已追踪目录及其全部子目录 watch，防止目录树移动/删除后 watch 泄漏
 	wasWatchedDir := false
 	if isRemoveOrRename {
-		if _, exists := rw.watchedDirs[eventPath]; exists {
-			wasWatchedDir = true
-			if rw.watcher != nil {
-				_ = rw.watcher.Remove(eventPath)
+		prefix := eventPath + string(filepath.Separator)
+		for watchedPath := range rw.watchedDirs {
+			if watchedPath == eventPath || strings.HasPrefix(watchedPath, prefix) {
+				wasWatchedDir = true
+				if rw.watcher != nil {
+					_ = rw.watcher.Remove(watchedPath)
+				}
+				delete(rw.watchedDirs, watchedPath)
 			}
-			delete(rw.watchedDirs, eventPath)
 		}
 	}
 
@@ -366,12 +370,14 @@ func (rw *RepoWatcher) handleEvent(event fsnotify.Event) {
 	if !isNewDir && !wasWatchedDir && !isDocFile {
 		// 对未在 watchedDirs 里但被删除的空目录/重命名目录也放行（无扩展名且 Remove/Rename）
 		if !(isRemoveOrRename && ext == "") {
+			rw.mu.Unlock()
 			return
 		}
 	}
 
 	// 仅对 Create/Remove/Rename/Write 命中受影响仓库（支持嵌套父子仓库联动刷新）
 	if !isCreate && !isRemoveOrRename && !isWrite {
+		rw.mu.Unlock()
 		return
 	}
 
@@ -396,12 +402,26 @@ func (rw *RepoWatcher) handleEvent(event fsnotify.Event) {
 			continue
 		}
 
-		// 若该仓处于 fsnotify 模式且有新建子目录，动态递归纳管新目录树（仍受全局 maxDirs 硬预算约束）
+		// 若该仓处于 fsnotify 模式且有新建子目录，动态递归纳管新目录树（若耗尽预算则自动降级 SWR）
 		if isNewDir && meta.mode == "fsnotify" && rw.watcher != nil {
-			rw.watchNewSubtreeLocked(meta, eventPath, rel)
+			if !rw.watchNewSubtreeLocked(meta, eventPath, rel) {
+				meta.mode = "swr"
+				slog.Info("dynamic watch budget exhausted; downgrading repo to on-demand SWR",
+					"repo", meta.id, "max_dirs", rw.maxDirs)
+			}
 		}
 
-		rw.scheduleRefreshLocked(meta.id, reason)
+		if rw.scheduleRefreshLocked(meta.id) {
+			toNotify = append(toNotify, pendingEvent{repoID: meta.id, reason: reason})
+		}
+	}
+	onEvent := rw.onEvent
+	rw.mu.Unlock()
+
+	if onEvent != nil {
+		for _, ev := range toNotify {
+			onEvent(ev.repoID, ev.reason)
+		}
 	}
 }
 
@@ -417,24 +437,27 @@ func relativeWithinRoot(realRoot, absPath string) (string, bool) {
 	return filepath.ToSlash(rel), true
 }
 
-func (rw *RepoWatcher) watchNewSubtreeLocked(meta *repoWatchMeta, absDir, relSlash string) {
+func (rw *RepoWatcher) watchNewSubtreeLocked(meta *repoWatchMeta, absDir, relSlash string) bool {
 	depth := strings.Count(relSlash, "/") + 1
 	if depth > maxTreeScanDepth {
-		return
+		return true
 	}
+	budgetOK := true
 	var walk func(curAbs, curRel string, curDepth int)
 	walk = func(curAbs, curRel string, curDepth int) {
-		if curDepth > maxTreeScanDepth {
+		if !budgetOK || curDepth > maxTreeScanDepth {
 			return
 		}
 		if rw.watchedDirs[curAbs] > 0 {
 			rw.watchedDirs[curAbs]++
 		} else {
 			if len(rw.watchedDirs) >= rw.maxDirs {
+				budgetOK = false
 				return
 			}
 			if err := rw.watcher.Add(curAbs); err != nil {
 				slog.Warn("failed to watch newly created subdirectory", "repo", meta.id, "error", err)
+				budgetOK = false
 				return
 			}
 			rw.watchedDirs[curAbs] = 1
@@ -444,6 +467,9 @@ func (rw *RepoWatcher) watchNewSubtreeLocked(meta *repoWatchMeta, absDir, relSla
 			return
 		}
 		for _, entry := range entries {
+			if !budgetOK {
+				return
+			}
 			if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
 				continue
 			}
@@ -459,22 +485,23 @@ func (rw *RepoWatcher) watchNewSubtreeLocked(meta *repoWatchMeta, absDir, relSla
 		}
 	}
 	walk(absDir, relSlash, depth)
+	return budgetOK
 }
 
-func (rw *RepoWatcher) scheduleRefreshLocked(repoID, reason string) {
+func (rw *RepoWatcher) scheduleRefreshLocked(repoID string) bool {
 	if rw.closed {
-		return
-	}
-	if rw.onEvent != nil {
-		rw.onEvent(repoID, reason)
+		return false
 	}
 	if t, exists := rw.timers[repoID]; exists {
-		t.Reset(rw.debounce)
-		return
-	}
-	rw.timers[repoID] = time.AfterFunc(rw.debounce, func() {
-		rw.mu.Lock()
+		t.Stop()
 		delete(rw.timers, repoID)
+	}
+	var timer *time.Timer
+	timer = time.AfterFunc(rw.debounce, func() {
+		rw.mu.Lock()
+		if rw.timers[repoID] == timer {
+			delete(rw.timers, repoID)
+		}
 		if rw.closed || rw.ctx.Err() != nil {
 			rw.mu.Unlock()
 			return
@@ -487,6 +514,8 @@ func (rw *RepoWatcher) scheduleRefreshLocked(repoID, reason string) {
 			slog.Warn("watcher tree refresh failed", "repo", repoID, "error", err)
 		}
 	})
+	rw.timers[repoID] = timer
+	return true
 }
 
 func (rw *RepoWatcher) IsRepoWatched(repoID string) bool {

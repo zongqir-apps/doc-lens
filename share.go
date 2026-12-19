@@ -36,6 +36,7 @@ type ShareManager struct {
 	dirty        bool
 	lastViewSave time.Time
 	stopCh       chan struct{}
+	wg           sync.WaitGroup
 	closeOnce    sync.Once
 }
 
@@ -70,11 +71,13 @@ func NewShareManager(stateDir string) *ShareManager {
 	}
 	_ = os.MkdirAll(stateDir, 0755)
 	sm.loadShares()
+	sm.wg.Add(1)
 	go sm.flushLoop()
 	return sm
 }
 
 func (sm *ShareManager) flushLoop() {
+	defer sm.wg.Done()
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -92,9 +95,10 @@ func (sm *ShareManager) Flush() {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 	if sm.dirty {
-		sm.saveShares()
-		sm.dirty = false
-		sm.lastViewSave = time.Now()
+		if err := sm.saveShares(); err == nil {
+			sm.dirty = false
+			sm.lastViewSave = time.Now()
+		}
 	}
 }
 
@@ -102,6 +106,7 @@ func (sm *ShareManager) Close() {
 	sm.closeOnce.Do(func() {
 		close(sm.stopCh)
 	})
+	sm.wg.Wait()
 	sm.Flush()
 }
 
@@ -129,23 +134,32 @@ func (sm *ShareManager) loadShares() {
 			continue
 		}
 		// 单篇文档/目录只保留最新的一条有效分享（覆盖旧的）
-		cleanRel := filepath.ToSlash(filepath.Clean(item.RelPath))
+		cleanRel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(item.RelPath)))
 		cleanRel = strings.TrimPrefix(cleanRel, "/")
+		item.RelPath = cleanRel
 		if item.Type == "" {
 			item.Type = "doc"
 		}
+		keepNew := true
 		for oldID, old := range sm.shares {
 			if old.RepoID == item.RepoID && old.RelPath == cleanRel {
-				if item.CreatedAt.After(old.CreatedAt) {
-					delete(sm.shares, oldID)
+				if item.CreatedAt.Before(old.CreatedAt) {
+					keepNew = false
+					break
 				}
+				delete(sm.shares, oldID)
 			}
 		}
-		sm.shares[item.ID] = item
+		if keepNew {
+			if prev, exists := sm.shares[item.ID]; exists && item.CreatedAt.Before(prev.CreatedAt) {
+				continue
+			}
+			sm.shares[item.ID] = item
+		}
 	}
 }
 
-func (sm *ShareManager) saveShares() {
+func (sm *ShareManager) saveShares() error {
 	list := make([]*ShareItem, 0, len(sm.shares))
 	for _, item := range sm.shares {
 		list = append(list, item)
@@ -153,13 +167,19 @@ func (sm *ShareManager) saveShares() {
 
 	data, err := json.MarshalIndent(list, "", "  ")
 	if err != nil {
-		return
+		return err
 	}
 
 	tmpFile := sm.filePath + ".tmp"
-	if err := os.WriteFile(tmpFile, data, 0600); err == nil {
-		_ = os.Rename(tmpFile, sm.filePath)
+	if err := os.WriteFile(tmpFile, data, 0600); err != nil {
+		_ = os.Remove(tmpFile)
+		return err
 	}
+	if err := os.Rename(tmpFile, sm.filePath); err != nil {
+		_ = os.Remove(tmpFile)
+		return err
+	}
+	return nil
 }
 
 // CreateShare 为文档或专栏目录创建/更新分享链接（每篇文档/目录始终唯一，覆盖之前的分享）
@@ -220,8 +240,15 @@ func (sm *ShareManager) CreateShare(repoID, relPath, docTitle string, expireDays
 		Disabled:  false,
 	}
 
+	prevShares := make(map[string]*ShareItem, len(sm.shares))
+	for k, v := range sm.shares {
+		prevShares[k] = v
+	}
 	sm.shares[newID] = item
-	sm.saveShares()
+	if err := sm.saveShares(); err != nil {
+		sm.shares = prevShares
+		return nil, err
+	}
 	sm.dirty = false
 
 	copyItem := *item
@@ -255,6 +282,7 @@ func (sm *ShareManager) UpdateShare(id string, expireDays *int, passcode *string
 		return nil, ErrShareNotFound
 	}
 
+	prev := *item
 	if expireDays != nil {
 		if *expireDays > 0 {
 			item.ExpiresAt = time.Now().AddDate(0, 0, *expireDays).Unix()
@@ -269,7 +297,10 @@ func (sm *ShareManager) UpdateShare(id string, expireDays *int, passcode *string
 		item.Disabled = *disabled
 	}
 	item.UpdatedAt = time.Now()
-	sm.saveShares()
+	if err := sm.saveShares(); err != nil {
+		*item = prev
+		return nil, err
+	}
 	sm.dirty = false
 
 	copyItem := *item
@@ -308,9 +339,12 @@ func (sm *ShareManager) IncrementViewCount(id string) {
 		item.ViewCount++
 		now := time.Now()
 		if sm.lastViewSave.IsZero() || now.Sub(sm.lastViewSave) >= 3*time.Second {
-			sm.saveShares()
-			sm.dirty = false
-			sm.lastViewSave = now
+			if err := sm.saveShares(); err == nil {
+				sm.dirty = false
+				sm.lastViewSave = now
+			} else {
+				sm.dirty = true
+			}
 		} else {
 			sm.dirty = true
 		}
@@ -326,8 +360,12 @@ func (sm *ShareManager) DeleteShare(id string) error {
 		return ErrShareNotFound
 	}
 
+	prev := sm.shares[id]
 	delete(sm.shares, id)
-	sm.saveShares()
+	if err := sm.saveShares(); err != nil {
+		sm.shares[id] = prev
+		return err
+	}
 	sm.dirty = false
 	return nil
 }

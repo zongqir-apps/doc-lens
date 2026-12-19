@@ -110,7 +110,7 @@ function healMermaidLineOnePass(line) {
       continue;
     }
 
-    // 3. 匹配节点形状
+    // 3. 匹配节点形状（同一开启符存在多种闭合符时，如 [/../] 与 [/..\]，优先选用行内实际存在的闭合符）
     let matchedShape = null;
     for (const shape of shapes) {
       if (line.startsWith(shape.open, i)) {
@@ -120,8 +120,10 @@ function healMermaidLineOnePass(line) {
             continue;
           }
         }
-        matchedShape = shape;
-        break;
+        if (line.indexOf(shape.close, i + shape.open.length) !== -1) {
+          matchedShape = shape;
+          break;
+        }
       }
     }
 
@@ -191,19 +193,24 @@ export function autoHealMermaidSyntax(code) {
   healed = healed.replace(/[\u2014\u2015\u2500\uFF0D]{2,}>/g, '-->');
   healed = healed.replace(/[\u2014\u2015\u2500\uFF0D]{2,}/g, '---');
 
-  const lines = healed.split('\n');
-  const healedLines = lines.map(healMermaidLineOnePass);
+  const rawLines = healed.split('\n');
+  const firstNonEmptyRaw = rawLines.map(l => l.trim()).find(l => l && !l.startsWith('%%'));
+  const firstWordRaw = firstNonEmptyRaw ? firstNonEmptyRaw.split(/[\s\n(]/)[0].toLowerCase() : '';
+  const knownDiagramTypes = [
+    'flowchart', 'graph', 'sequencediagram', 'classdiagram', 'statediagram',
+    'statediagram-v2', 'erdiagram', 'journey', 'gantt', 'pie', 'gitgraph',
+    'mindmap', 'quadrantchart', 'requirementdiagram', 'c4context', 'c4container',
+    'c4component', 'c4dynamic', 'c4deployment', 'timeline', 'zenuml', 'sankey-beta', 'block-beta'
+  ];
+  const isFlowchartLike = firstWordRaw === 'flowchart' || firstWordRaw === 'graph' ||
+    (!knownDiagramTypes.includes(firstWordRaw) && (healed.includes('-->') || healed.includes('---')));
+
+  const healedLines = isFlowchartLike ? rawLines.map(healMermaidLineOnePass) : rawLines;
   healed = healedLines.join('\n');
 
   // 3. 补全缺失的图表类型声明（例如直接以 A --> B 起手）
   const firstNonEmpty = healedLines.map(l => l.trim()).find(l => l && !l.startsWith('%%'));
   if (firstNonEmpty) {
-    const knownDiagramTypes = [
-      'flowchart', 'graph', 'sequencediagram', 'classdiagram', 'statediagram',
-      'statediagram-v2', 'erdiagram', 'journey', 'gantt', 'pie', 'gitgraph',
-      'mindmap', 'quadrantchart', 'requirementdiagram', 'c4context', 'c4container',
-      'c4component', 'c4dynamic', 'c4deployment', 'timeline', 'zenuml', 'sankey-beta', 'block-beta'
-    ];
     const firstWord = firstNonEmpty.split(/[\s\n(]/)[0].toLowerCase();
     if (!knownDiagramTypes.includes(firstWord)) {
       if (healed.includes('-->') || healed.includes('---')) {
@@ -212,9 +219,9 @@ export function autoHealMermaidSyntax(code) {
     }
   }
 
-  // 4. 补全缺失的 subgraph 闭合关键字 end
+  // 4. 补全缺失的 subgraph 闭合关键字 end（仅匹配独立 end 行，避免误计 endpoint 等单词）
   const subgraphCount = (healed.match(/^\s*subgraph\b/gmi) || []).length;
-  const endCount = (healed.match(/^\s*end\b/gmi) || []).length;
+  const endCount = (healed.match(/^\s*end\s*$/gmi) || []).length;
   if (subgraphCount > endCount) {
     const diff = subgraphCount - endCount;
     healed = healed + '\n' + Array(diff).fill('end').join('\n');
@@ -253,7 +260,7 @@ export function autoWrapLongMermaidLabels(code) {
   if (!code || typeof code !== 'string') return code;
 
   function wrapText(text, maxLen = 16) {
-    if (!text || text.length <= maxLen || text.includes('<br') || text.includes('\n')) {
+    if (!text || text.length <= maxLen || text.includes('<br') || text.includes('\n') || /https?:\/\//i.test(text)) {
       return text;
     }
 
@@ -284,20 +291,23 @@ export function autoWrapLongMermaidLabels(code) {
   }
 
   let result = code;
+  const isFlowchart = getMermaidFlowchartInfo(code) !== null;
 
-  // 1. 匹配带双引号的各类节点内容: ["..."], ("..."), {"..."}, (["..."]), [\"...\"]
-  result = result.replace(/(\[\"|\(\"|\{\")([^\"\r\n]+)(\"\]|\"\)|\"\})/g, (match, open, content, close) => {
-    return open + wrapText(content, 16) + close;
-  });
+  if (isFlowchart) {
+    // 1. 匹配带双引号的各类节点内容: ["..."], ("..."), {"..."}, (["..."]), [\"...\"]
+    result = result.replace(/(\[\"|\(\"|\{\")([^\"\r\n]+)(\"\]|\"\)|\"\})/g, (match, open, content, close) => {
+      return open + wrapText(content, 16) + close;
+    });
 
-  // 2. 匹配不带引号的长节点内容（且长度大于 18 个字符）
-  result = result.replace(/(\[|\()([^\r\n\[\]\(\)\{\}\"]{20,})(\]|\))/g, (match, open, content, close) => {
-    const trimmed = content.trim();
-    if (trimmed.startsWith('subgraph') || trimmed.startsWith('class') || trimmed.startsWith('style') || trimmed.startsWith('click')) {
-      return match;
-    }
-    return open + wrapText(content, 16) + close;
-  });
+    // 2. 匹配不带引号的长节点内容（且长度大于 18 个字符）
+    result = result.replace(/(\[|\()([^\r\n\[\]\(\)\{\}\"]{20,})(\]|\))/g, (match, open, content, close) => {
+      const trimmed = content.trim();
+      if (trimmed.startsWith('subgraph') || trimmed.startsWith('class') || trimmed.startsWith('style') || trimmed.startsWith('click')) {
+        return match;
+      }
+      return open + wrapText(content, 16) + close;
+    });
+  }
 
   // 3. 匹配时序图 Note 文本: Note over X: ...
   result = result.replace(/(\bNote\s+(?:over|left\s+of|right\s+of)\s+[^:\n]+:\s*)([^\r\n]{22,})/gi, (match, prefix, content) => {

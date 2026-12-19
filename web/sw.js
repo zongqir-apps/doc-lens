@@ -12,7 +12,6 @@ const PRECACHE_SHELL = /*__DOCLENS_PRECACHE_SHELL__*/;
 const NEVER_CACHE_PREFIXES = [
   '/api/version',
   '/static-data/version.json',
-  '/static-data/manifest.json',
   '/api/auth/',
   '/api/shares',
   '/api/share/',
@@ -30,32 +29,36 @@ const OFFLINE_API_PREFIXES = [
   '/api/tree',
   '/api/repos',
   '/api/recent',
-  '/api/listen-queue'
+  '/api/listen-queue',
+  '/static-data/manifest.json'
 ];
 
 function isImmutableStaticPath(pathname) {
   return (
     pathname.startsWith('/fonts/') ||
-    pathname.startsWith('/icons/') ||
+    (pathname.startsWith('/icons/') && pathname !== '/icons/icon-192.png') ||
     pathname.startsWith('/favicon.') ||
     pathname.includes('mermaid.min.js') ||
     pathname.includes('markmap.min.js') ||
-    pathname.includes('markdown-it.min.js') ||
-    pathname.includes('markdown-it-task-lists.min.js') ||
-    pathname.includes('purify.min.js') ||
-    pathname.includes('panzoom.min.js') ||
-    pathname.includes('prism.min.') ||
     pathname.includes('katex.min.')
   );
 }
 
 function isCoreAppAsset(pathname) {
   return (
-    (pathname.startsWith('/css/') && !pathname.includes('prism.min.') && !pathname.includes('katex.min.')) ||
+    (pathname.startsWith('/css/') && !pathname.includes('katex.min.')) ||
     pathname === '/js/app.js' ||
     pathname === '/js/i18n.js' ||
+    pathname === '/js/i18n-zh.js' ||
+    pathname === '/js/i18n-en.js' ||
+    pathname === '/js/lucide.min.js' ||
     pathname === '/js/theme-boot.js' ||
     pathname.startsWith('/js/modules/') ||
+    pathname.includes('markdown-it') ||
+    pathname.includes('purify.min.js') ||
+    pathname.includes('panzoom.min.js') ||
+    pathname.includes('prism.min.') ||
+    pathname === '/icons/icon-192.png' ||
     pathname === '/manifest.webmanifest'
   );
 }
@@ -66,7 +69,7 @@ function isNeverCachePath(pathname) {
 
 function isOfflineApiPath(pathname) {
   return OFFLINE_API_PREFIXES.some((p) => pathname === p) ||
-    (pathname.startsWith('/static-data/') && pathname !== '/static-data/version.json' && pathname !== '/static-data/manifest.json');
+    (pathname.startsWith('/static-data/') && pathname !== '/static-data/version.json');
 }
 
 function isAudioStreamPath(pathname) {
@@ -89,14 +92,31 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
+      let deletedOldShell = false;
       await Promise.all(
         keys.map((key) => {
           if (key.startsWith('doclens-shell-') && key !== SHELL_CACHE) {
+            deletedOldShell = true;
             return caches.delete(key);
           }
           return Promise.resolve();
         })
       );
+      if (deletedOldShell) {
+        try {
+          const staticCache = await caches.open(STATIC_CACHE);
+          const staticKeys = await staticCache.keys();
+          await Promise.all(
+            staticKeys.map((req) => {
+              const u = new URL(req.url);
+              if (u.searchParams.has('v')) {
+                return staticCache.delete(req);
+              }
+              return Promise.resolve();
+            })
+          );
+        } catch (_) {}
+      }
       await self.clients.claim();
     })()
   );
@@ -229,6 +249,11 @@ async function handleCoreAsset(request) {
   if (url.searchParams.has('v')) {
     const exactCached = await cache.match(request);
     if (exactCached) return exactCached;
+    try {
+      const staticCache = await caches.open(STATIC_CACHE);
+      const staticCached = await staticCache.match(request);
+      if (staticCached) return staticCached;
+    } catch (_) {}
   }
   try {
     const networkResp = await fetch(request);
@@ -243,7 +268,15 @@ async function handleCoreAsset(request) {
   } catch (_) {
     const cached = (await cache.match(request)) || (await cache.match(url.pathname));
     if (cached) return cached;
-    throw new Error('Core asset offline miss');
+    try {
+      const staticCache = await caches.open(STATIC_CACHE);
+      const staticFallback = (await staticCache.match(request)) || (await staticCache.match(url.pathname));
+      if (staticFallback) return staticFallback;
+    } catch (_) {}
+    return new Response('Offline asset unavailable', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+    });
   }
 }
 
@@ -274,19 +307,21 @@ async function handleImmutableStatic(request) {
 }
 
 async function handleOfflineApi(request) {
+  const url = new URL(request.url);
   const cache = await caches.open(OFFLINE_DATA_CACHE);
+  const expectType = (url.pathname.startsWith('/api/') || url.pathname.startsWith('/static-data/')) ? 'application/json' : '';
   try {
     const networkResp = await fetch(request);
     if (networkResp.status === 401) {
       caches.delete(OFFLINE_DATA_CACHE).catch(() => {});
       return networkResp;
     }
-    if (networkResp && networkResp.ok && networkResp.status === 200) {
+    if (isCacheableSameOriginResponse(networkResp, expectType)) {
       cache.put(request, networkResp.clone()).then(() => pruneOfflineCache(cache)).catch(() => {});
     }
     return networkResp;
   } catch (_) {
-    const cached = await cache.match(request);
+    const cached = await cache.match(request, { ignoreVary: true });
     if (cached) {
       const headers = new Headers(cached.headers);
       headers.set('X-DocLens-Offline-Cache', '1');
@@ -308,7 +343,7 @@ async function handleAudioRequest(request) {
   const cacheKey = url.origin + url.pathname + url.search;
   const rangeHeader = request.headers.get('range');
   const cache = await caches.open(OFFLINE_DATA_CACHE);
-  const cached = await cache.match(cacheKey);
+  const cached = await cache.match(cacheKey, { ignoreVary: true });
   if (cached) {
     if (rangeHeader) {
       return buildRangeResponse(cached, rangeHeader);
@@ -393,7 +428,7 @@ self.addEventListener('message', (event) => {
           const u = new URL(req.url);
           if (u.pathname === '/api/content' || u.pathname.startsWith('/static-data/docs/')) {
             let p = u.searchParams.get('path') || '';
-            const res = await cache.match(req);
+            const res = await cache.match(req, { ignoreVary: true });
             let title = p.split('/').pop() || u.pathname.split('/').pop() || p;
             let repoName = '';
             let size = 0;
@@ -414,7 +449,7 @@ self.addEventListener('message', (event) => {
             const pathParam = u.searchParams.get('path') || '';
             const voiceParam = u.searchParams.get('voice') || '';
             const repoParam = u.searchParams.get('repo') || '';
-            const res = await cache.match(req);
+            const res = await cache.match(req, { ignoreVary: true });
             let size = 0;
             if (res) {
               const cl = res.headers.get('content-length');
@@ -441,7 +476,7 @@ self.addEventListener('message', (event) => {
       (async () => {
         const cache = await caches.open(OFFLINE_DATA_CACHE);
         const abs = new URL(data.url, self.location.origin).href;
-        const ok = await cache.delete(abs);
+        const ok = await cache.delete(abs, { ignoreVary: true });
         reply({ ok });
       })()
     );
@@ -454,9 +489,12 @@ self.addEventListener('message', (event) => {
         const cache = await caches.open(OFFLINE_DATA_CACHE);
         const cachedUrls = [];
         for (const rawUrl of data.urls) {
-          const abs = new URL(rawUrl, self.location.origin).href;
-          const hit = await cache.match(abs);
-          if (hit) cachedUrls.push(rawUrl);
+          try {
+            const u = new URL(rawUrl, self.location.origin);
+            if (u.origin !== self.location.origin) continue;
+            const hit = await cache.match(u.href, { ignoreVary: true });
+            if (hit) cachedUrls.push(rawUrl);
+          } catch (_) {}
         }
         reply({ cachedUrls });
       })()
@@ -473,15 +511,26 @@ self.addEventListener('message', (event) => {
         const cachedUrls = [];
         for (const rawUrl of data.urls) {
           try {
-            const abs = new URL(rawUrl, self.location.origin).href;
-            const existing = await cache.match(abs);
+            const u = new URL(rawUrl, self.location.origin);
+            if (u.origin !== self.location.origin || isNeverCachePath(u.pathname)) {
+              failedCount++;
+              continue;
+            }
+            const abs = u.href;
+            const existing = await cache.match(abs, { ignoreVary: true });
             if (existing) {
               cachedCount++;
               cachedUrls.push(rawUrl);
               continue;
             }
+            let expectType = '';
+            if (isAudioStreamPath(u.pathname)) {
+              expectType = 'audio/';
+            } else if (u.pathname.startsWith('/api/') || u.pathname.startsWith('/static-data/')) {
+              expectType = 'application/json';
+            }
             const resp = await fetch(new Request(abs, { credentials: 'same-origin' }));
-            if (resp && resp.ok && resp.status === 200) {
+            if (isCacheableSameOriginResponse(resp, expectType)) {
               await cache.put(abs, resp.clone());
               cachedCount++;
               cachedUrls.push(rawUrl);

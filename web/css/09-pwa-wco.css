@@ -408,7 +408,7 @@ textarea {
   left: 50%;
   bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
-  z-index: 2600;
+  z-index: var(--z-toast);
   display: flex;
   align-items: center;
   gap: 10px;

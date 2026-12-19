@@ -51,7 +51,7 @@ export function saveDocScrollPos(route, top, ratio, syncNow = false) {
   map[route] = entry;
   writeScrollMap(map);
 
-  if (state.isShareMode || !state.authenticated) return;
+  if (state.isShareMode || state.isStaticMode || state.capabilities?.serverUserState === false || !state.authenticated) return;
   pendingScrollPatch[route] = entry;
 
   if (syncNow) {
@@ -70,15 +70,26 @@ export function flushPendingScrollSync() {
   if (keys.length === 0 || state.isShareMode || state.isStaticMode || state.capabilities?.serverUserState === false || !state.authenticated) return;
   const batch = pendingScrollPatch;
   pendingScrollPatch = {};
-  pushUserStatePatch({ scroll_positions: batch }, true);
+  pushUserStatePatch({ scroll_positions: batch, positions_updated_at: Date.now() }, true);
 }
 
 export function pushUserStatePatch(patch, useKeepalive = false) {
   if (state.isShareMode || state.isStaticMode || state.capabilities?.serverUserState === false || !state.authenticated || !patch) return Promise.resolve(false);
+  const now = Date.now();
+  const payload = { ...patch };
+  if (Array.isArray(payload.favorites) && !payload.favorites_updated_at) {
+    payload.favorites_updated_at = now;
+  }
+  if (Array.isArray(payload.recent_reads) && !payload.recent_updated_at) {
+    payload.recent_updated_at = now;
+  }
+  if (payload.scroll_positions && !payload.positions_updated_at) {
+    payload.positions_updated_at = now;
+  }
   return fetch('/api/user-state', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(patch),
+    body: JSON.stringify(payload),
     keepalive: !!useKeepalive
   })
     .then((res) => res.ok)
@@ -162,10 +173,12 @@ export async function syncUserStateFromServer() {
     const remoteRecent = Array.isArray(remote.recent_reads) ? remote.recent_reads : [];
     const remoteScrolls = (remote.scroll_positions && typeof remote.scroll_positions === 'object') ? remote.scroll_positions : {};
 
-    // 服务器有数据时优先信任服务器（支持跨设备删除生效），仅首次冷迁移（server updated_at == 0）时合并本地数据并回写
-    const isServerEmpty = !remote.updated_at;
-    const finalFavs = isServerEmpty ? mergeFavoritesLists(remoteFavs, localFavs) : remoteFavs;
-    const finalRecent = isServerEmpty ? mergeRecentReadsLists(remoteRecent, localRecent) : mergeRecentReadsLists(remoteRecent, localRecent);
+    // 分域时间戳判定：新版服务端按 favorites/recent/positions 独立维护时间戳，避免纯滚动同步误覆盖收藏或最近阅读；旧数据无分域字段时回退 global updated_at
+    const isLegacyServer = !remote.favorites_updated_at && !remote.recent_updated_at && !remote.positions_updated_at;
+    const hasRemoteFavs = isLegacyServer ? !!remote.updated_at : !!remote.favorites_updated_at;
+    const hasRemoteRecent = isLegacyServer ? !!remote.updated_at : !!remote.recent_updated_at;
+    const finalFavs = hasRemoteFavs ? remoteFavs : mergeFavoritesLists(remoteFavs, localFavs);
+    const finalRecent = hasRemoteRecent ? remoteRecent : mergeRecentReadsLists(remoteRecent, localRecent);
     const finalScrolls = mergeScrollPositionMaps(remoteScrolls, localScrolls);
 
     try {
@@ -174,7 +187,7 @@ export async function syncUserStateFromServer() {
     } catch (_) {}
     writeScrollMap(finalScrolls);
 
-    if (isServerEmpty && (finalFavs.length > 0 || finalRecent.length > 0 || Object.keys(finalScrolls).length > 0)) {
+    if ((!hasRemoteFavs && finalFavs.length > 0) || (!hasRemoteRecent && finalRecent.length > 0) || (!remote.updated_at && Object.keys(finalScrolls).length > 0)) {
       pushUserStatePatch({
         favorites: finalFavs,
         recent_reads: finalRecent,

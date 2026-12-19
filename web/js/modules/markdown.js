@@ -1,4 +1,6 @@
 import { icon, SVG_ICONS } from './icons.js';
+import { isLocalFolderActive, resolveLocalAssetUrl } from './local-dir-provider.js';
+import { enhanceCodeBlocksAsync, getLanguageInfo } from './markdown-code.js';
 import MarkdownItGitHubAlerts from './markdown-it-github-alerts.js';
 import { setupLazyMermaidObserver } from './mermaid.js';
 import { openImageLightbox } from './mermaid-lightbox.js';
@@ -7,7 +9,13 @@ import { routeTo } from './reader.js';
 import { extractMathPlaceholders, fixBrokenEmphasis, parseYamlFrontmatter, sanitizeRenderedHtml, stripFrontmatterBlock } from './sanitize.js';
 import { el, mathStore, mermaidStore, state } from './state.js';
 import { generateTOC } from './toc.js';
-import { copyTextToClipboard, escapeHtml, mergeOverlappingPaths, normalizePath, unescapeHtml, versionedAssetUrl } from './utils.js';
+import { copyTextToClipboard, encodeRoutePath, escapeHtml, joinRoute, mergeOverlappingPaths, normalizePath, safeDecodeURIComponent, versionedAssetUrl } from './utils.js';
+
+let shareChapterHandler = null;
+
+export function registerShareChapterHandler(fn) {
+  shareChapterHandler = typeof fn === 'function' ? fn : null;
+}
 
 let katexLoadingPromise = null;
 
@@ -92,6 +100,95 @@ async function renderMathFormulasAsync() {
   }
 }
 
+function hydrateMathPlaceholders(container) {
+  if (!container || mathStore.size === 0 || typeof document.createTreeWalker !== 'function') return;
+  const tokenRe = /DOCLENS(MATHBLOCK|MATHINLINE)(\d+)END/g;
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const val = node.nodeValue || '';
+      if (!val.includes('DOCLENSMATH')) return NodeFilter.FILTER_REJECT;
+      const p = node.parentElement;
+      if (!p || p.closest('code, pre, script, style, .doc-properties-card')) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  const textNodes = [];
+  let current;
+  while ((current = walker.nextNode())) {
+    textNodes.push(current);
+  }
+  const blockNodes = [];
+  for (const textNode of textNodes) {
+    const val = textNode.nodeValue || '';
+    tokenRe.lastIndex = 0;
+    let match;
+    let lastIndex = 0;
+    let changed = false;
+    const frag = document.createDocumentFragment();
+    while ((match = tokenRe.exec(val)) !== null) {
+      const kind = match[1];
+      const id = match[2];
+      const entry = mathStore.get(id);
+      if (!entry) continue;
+      changed = true;
+      if (match.index > lastIndex) {
+        frag.appendChild(document.createTextNode(val.slice(lastIndex, match.index)));
+      }
+      const isBlock = kind === 'MATHBLOCK';
+      const elNode = document.createElement(isBlock ? 'div' : 'span');
+      elNode.className = isBlock ? 'doclens-math-block' : 'doclens-math-inline';
+      elNode.dataset.mathKey = id;
+      elNode.textContent = entry.tex;
+      frag.appendChild(elNode);
+      if (isBlock) blockNodes.push(elNode);
+      lastIndex = match.index + match[0].length;
+    }
+    if (!changed) continue;
+    if (lastIndex < val.length) {
+      frag.appendChild(document.createTextNode(val.slice(lastIndex)));
+    }
+    textNode.parentNode.replaceChild(frag, textNode);
+  }
+  // 若 <p> 中仅包含单个块级公式节点，则解包 <p> 保持合法 HTML 结构
+  for (const node of blockNodes) {
+    const parent = node.parentElement;
+    if (parent && parent.tagName === 'P') {
+      const meaningful = Array.from(parent.childNodes).filter((n) => n.nodeType !== Node.TEXT_NODE || n.nodeValue.trim() !== '');
+      if (meaningful.length === 1 && meaningful[0] === node && parent.parentNode) {
+        parent.parentNode.replaceChild(node, parent);
+      }
+    }
+  }
+}
+
+function hydrateMermaidBlocks(container) {
+  if (!container) return;
+  const t = window.t || ((k) => k);
+  let mermaidCounter = 0;
+  const codeNodes = Array.from(container.querySelectorAll('pre > code.language-mermaid'));
+  for (const codeEl of codeNodes) {
+    const preEl = codeEl.parentElement;
+    if (!preEl || !preEl.parentNode) continue;
+    mermaidCounter++;
+    const uniqueKey = `mermaid-${Date.now()}-${mermaidCounter}`;
+    const cleanCode = (codeEl.textContent || '').trim();
+    mermaidStore.set(uniqueKey, cleanCode);
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'mermaid-wrapper';
+    wrapper.dataset.chartKey = uniqueKey;
+    wrapper.innerHTML = `
+      <div style="color:var(--text-muted);font-size:12.5px;display:flex;align-items:center;gap:6px;padding:20px 18px;">
+        ${icon('loader-circle', { size: 15, className: 'spin-icon' })}
+        <span>${escapeHtml(t('article.mermaidParsing'))}</span>
+      </div>
+    `;
+    preEl.parentNode.replaceChild(wrapper, preEl);
+  }
+}
+
 export function renderMarkdownDoc(rawMarkdown, serverFrontmatter = null, serverRawYaml = '') {
   mermaidStore.clear();
   mathStore.clear();
@@ -113,41 +210,13 @@ export function renderMarkdownDoc(rawMarkdown, serverFrontmatter = null, serverR
 
   const mathProtected = extractMathPlaceholders(body, mathStore);
   const preprocessed = fixBrokenEmphasis(mathProtected);
-  let html = mdParser ? sanitizeRenderedHtml(mdParser.render(preprocessed)) : '<pre>' + escapeHtml(body) + '</pre>';
-
-  if (mathStore.size > 0) {
-    const renderBlockTag = (id) => {
-      const entry = mathStore.get(id);
-      return entry ? `<div class="doclens-math-block" data-math-key="${id}">${escapeHtml(entry.tex)}</div>` : '';
-    };
-    const renderInlineTag = (id) => {
-      const entry = mathStore.get(id);
-      return entry ? `<span class="doclens-math-inline" data-math-key="${id}">${escapeHtml(entry.tex)}</span>` : '';
-    };
-    html = html.replace(/<p>\s*DOCLENSMATHBLOCK(\d+)END\s*<\/p>/g, (_, id) => renderBlockTag(id));
-    html = html.replace(/DOCLENSMATHBLOCK(\d+)END/g, (_, id) => renderBlockTag(id));
-    html = html.replace(/DOCLENSMATHINLINE(\d+)END/g, (_, id) => renderInlineTag(id));
-  }
-
-  let mermaidCounter = 0;
-  const t = window.t || ((k) => k);
-  html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/gi, (match, code) => {
-    mermaidCounter++;
-    const uniqueKey = `mermaid-${Date.now()}-${mermaidCounter}`;
-    const cleanCode = unescapeHtml(code.trim());
-    mermaidStore.set(uniqueKey, cleanCode);
-
-    return `
-      <div class="mermaid-wrapper" data-chart-key="${uniqueKey}">
-        <div style="color:var(--text-muted);font-size:12.5px;display:flex;align-items:center;gap:6px;padding:20px 18px;">
-          ${icon('loader-circle', { size: 15, className: 'spin-icon' })}
-          <span>${escapeHtml(t('article.mermaidParsing'))}</span>
-        </div>
-      </div>
-    `;
-  });
+  const html = mdParser ? sanitizeRenderedHtml(mdParser.render(preprocessed)) : '<pre>' + escapeHtml(body) + '</pre>';
 
   el.articleBody.innerHTML = `<div class="markdown-body">${propertiesHtml}${html}</div>`;
+  const mdContainer = el.articleBody.querySelector('.markdown-body');
+  // 严禁在 DOMPurify 之后执行字符串正则替换 HTML：改为纯 DOM 文本节点/元素替换，彻底杜绝属性逃逸注入
+  hydrateMathPlaceholders(mdContainer);
+  hydrateMermaidBlocks(mdContainer);
 
   // 表格外包滚动容器：窄表保持满宽无右侧空洞，宽表仍顺滑横滚
   el.articleBody.querySelectorAll('.markdown-body table:not(.doc-properties-table)').forEach((tbl) => {
@@ -170,51 +239,55 @@ export function renderMarkdownDoc(rawMarkdown, serverFrontmatter = null, serverR
   });
 }
 
-// 资源与图片 URL 智能解析器：相对当前文档目录 -> /raw 静态服务地址（自动消除重复目录段）
+// 资源与图片 URL 智能解析器：相对当前文档目录 -> 本地 blob: / 分享 /api/share/raw / 托管 /raw
 function resolveAssetUrl(url) {
   if (!url) return '';
   const trimmed = url.trim();
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+  if (/^(https?:|data:|blob:)/i.test(trimmed)) {
     return trimmed;
   }
   if (trimmed.startsWith('/raw/')) {
     return trimmed;
   }
 
+  // 本地文件夹零上传预览模式：在 DOMPurify 清洗后按需解析相对图片为同源 blob: URL
+  if (isLocalFolderActive()) {
+    const localUrl = resolveLocalAssetUrl(trimmed, state.currentDoc?.rel_path || '');
+    if (localUrl) return localUrl;
+  }
+
   // 若处于单篇或专栏只读分享模式，所有相对静态资源经由免密沙箱 /api/share/raw 加载
-  // 安全边界：不再在图片 URL 拼接明文 passcode，依赖解锁后服务端签发的 HttpOnly 限域 Cookie
   if (state.isShareMode && state.shareId) {
     const relFile = trimmed.replace(/^\.\//, '');
     const subParam = state.sharedActiveSubpath ? '&subpath=' + encodeURIComponent(state.sharedActiveSubpath) : '';
     return `/api/share/raw?id=${encodeURIComponent(state.shareId)}&file=${encodeURIComponent(relFile)}${subParam}`;
   }
 
-  const repoPrefix = '/' + (state.currentRepo?.RoutePrefix || '').replace(/^\/+|\/+$/g, '');
+  const repoPrefix = (state.currentRepo?.RoutePrefix || '').replace(/^\/+|\/+$/g, '');
+  const fullPrefix = repoPrefix ? '/' + repoPrefix : '';
   let fullRoute;
 
   if (trimmed.startsWith('/')) {
-    // 绝对路径：如果已经带了当前仓库前缀，则直接保留；否则拼接当前仓库前缀
-    if (repoPrefix && (trimmed === repoPrefix || trimmed.startsWith(repoPrefix + '/'))) {
+    if (fullPrefix && (trimmed === fullPrefix || trimmed.startsWith(fullPrefix + '/'))) {
       fullRoute = normalizePath(trimmed);
     } else {
-      fullRoute = normalizePath(`${repoPrefix}/${trimmed.replace(/^\/+/, '')}`);
+      fullRoute = normalizePath(joinRoute(repoPrefix, trimmed));
     }
   } else {
-    // 相对路径：基于当前文档所在目录进行相对计算并消除目录重叠
-    let curPath = state.currentDoc?.path || state.currentPath || '';
+    const curPath = state.currentDoc?.path || state.currentPath || '';
     let currentDir;
     if (/\.[a-zA-Z0-9]+$/.test(curPath)) {
       currentDir = curPath.substring(0, curPath.lastIndexOf('/'));
     } else {
       currentDir = curPath.replace(/\/+$/, '');
     }
-    if (!currentDir) currentDir = repoPrefix || '';
+    if (!currentDir) currentDir = fullPrefix || '';
 
     const stripped = trimmed.replace(/^\.\//, '');
     fullRoute = normalizePath(mergeOverlappingPaths(currentDir, stripped));
   }
 
-  return '/raw' + fullRoute;
+  return '/raw' + encodeRoutePath(fullRoute);
 }
 
 // 智能图片链接处理：自动将相对图片路径改写为 /raw 地址，支持懒加载与点击放大
@@ -231,7 +304,9 @@ function resolveMarkdownImages() {
     const alt = img.getAttribute('alt');
     img.setAttribute('title', alt ? t('article.imgZoomHintWithAlt', { alt }) : t('article.imgZoomHint'));
 
-    img.addEventListener('click', () => {
+    img.addEventListener('click', (e) => {
+      if (img.closest('a')) return;
+      e.stopPropagation();
       openImageLightbox(img.src, alt || '');
     });
 
@@ -368,16 +443,16 @@ function smartResolveMarkdownRoute(rawPath) {
 // 平滑滚动至页面标题锚点
 export function scrollToAnchor(hash) {
   if (!hash) return;
-  const cleanHash = decodeURIComponent(hash.replace(/^#/, ''));
+  const cleanHash = safeDecodeURIComponent(hash.replace(/^#/, ''));
   if (!cleanHash) return;
 
-  let target = document.getElementById(cleanHash);
+  let target = document.getElementById(cleanHash) || document.getElementById('doc-h-' + cleanHash);
   if (!target && el.articleBody) {
     const headings = Array.from(el.articleBody.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+    const targetClean = cleanHash.toLowerCase();
     target = headings.find(h => {
-      const text = h.textContent.trim().toLowerCase();
-      const targetClean = cleanHash.toLowerCase();
-      return text === targetClean || h.id.toLowerCase() === targetClean || text.replace(/^[0-9一二三四五六七八九十\.\s、]+/, '').trim() === targetClean;
+      const rawHeadingText = (h.dataset.headingText || h.textContent || '').trim().toLowerCase();
+      return rawHeadingText === targetClean || h.id.toLowerCase() === targetClean || rawHeadingText.replace(/^[0-9一二三四五六七八九十\.\s、]+/, '').trim() === targetClean;
     });
   }
 
@@ -386,14 +461,15 @@ export function scrollToAnchor(hash) {
   }
 }
 
-// Markdown 文档内链全量智能拦截器：处理绝对/相对路径、上级 ../ 跳转、文档缺省扩展名与纯锚点
+// Markdown 文档内链全量智能拦截器：处理绝对/相对路径、上级 ../ 跳转、分享专栏切章、本地预览与纯锚点
 function interceptMarkdownLinks() {
+  const assetExts = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif', '.zip', '.tar', '.gz', '.rar', '.7z', '.mp4', '.webm', '.mp3', '.wav', '.ogg'];
   el.articleBody.querySelectorAll('.markdown-body a').forEach(a => {
     const href = a.getAttribute('href');
     if (!href) return;
 
-    // 1. 外部协议直接新标签页打开
-    if (href.startsWith('http://') || href.startsWith('https://') || href.startsWith('mailto:') || href.startsWith('tel:')) {
+    // 1. 外部协议（大小写不敏感）直接新标签页打开
+    if (/^(https?:|mailto:|tel:)/i.test(href)) {
       a.setAttribute('target', '_blank');
       a.setAttribute('rel', 'noopener noreferrer');
       return;
@@ -411,33 +487,52 @@ function interceptMarkdownLinks() {
     a.addEventListener('click', (e) => {
       e.preventDefault();
 
-      // 拆分 path 与 hash 锚点
       const [rawPath, hashPart] = href.split('#');
-
       if (!rawPath && hashPart) {
         scrollToAnchor('#' + hashPart);
+        return;
+      }
+
+      const lowerPath = rawPath.toLowerCase();
+      const dotIdx = lowerPath.lastIndexOf('.');
+      const rawExt = dotIdx !== -1 ? lowerPath.slice(dotIdx) : '';
+
+      // 分享模式：严禁调用 routeTo 跳出 /s/:id 触发 401
+      if (state.isShareMode && state.shareId) {
+        if (assetExts.includes(rawExt)) {
+          const shareAssetUrl = resolveAssetUrl(rawPath);
+          if (shareAssetUrl) {
+            window.open(shareAssetUrl, '_blank', 'noopener,noreferrer');
+          }
+          return;
+        }
+        if (shareChapterHandler && state.isSharedFolder) {
+          const curSub = String(state.sharedActiveSubpath || '');
+          const curSubDir = curSub.includes('/') ? curSub.slice(0, curSub.lastIndexOf('/')) : '';
+          const combined = rawPath.startsWith('/') ? rawPath.replace(/^\/+/, '') : (curSubDir ? `${curSubDir}/${rawPath}` : rawPath);
+          let nextSub = normalizePath('/' + combined).replace(/^\/+/, '');
+          if (!/\.[a-z0-9]+$/i.test(nextSub)) nextSub += '.md';
+          shareChapterHandler(nextSub, hashPart ? '#' + hashPart : '');
+        }
         return;
       }
 
       let targetRoute = smartResolveMarkdownRoute(rawPath);
       if (!targetRoute) return;
 
-      // 3. 检查是否为非文档类静态资源（如图片、压缩包、音视频等），PDF 走站内阅读器
-      const ext = targetRoute.substring(targetRoute.lastIndexOf('.')).toLowerCase();
-      const assetExts = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.zip', '.tar', '.gz', '.rar', '.7z', '.mp4', '.mp3'];
+      const targetExtIdx = targetRoute.lastIndexOf('.');
+      const ext = targetExtIdx !== -1 ? targetRoute.substring(targetExtIdx).toLowerCase() : '';
       if (assetExts.includes(ext)) {
-        window.open('/raw' + targetRoute, '_blank');
+        const assetUrl = isLocalFolderActive()
+          ? (resolveLocalAssetUrl(rawPath, state.currentDoc?.rel_path || '') || '')
+          : ('/raw' + encodeRoutePath(targetRoute));
+        if (assetUrl) {
+          window.open(assetUrl, '_blank', 'noopener,noreferrer');
+        }
         return;
       }
 
-      routeTo(targetRoute, true);
-
-      // 4. 若带有跨文档锚点，在文章加载后自动平滑滚动
-      if (hashPart) {
-        setTimeout(() => {
-          scrollToAnchor('#' + hashPart);
-        }, 250);
-      }
+      routeTo(targetRoute, true, hashPart ? { hash: hashPart } : undefined);
     });
   });
 }
@@ -501,7 +596,7 @@ function buildPropertiesCardHtml(fm, rawYaml) {
 
   return `
     <div class="doc-properties-card is-collapsed" id="docPropertiesCard">
-      <div class="doc-properties-header" id="docPropertiesHeader" title="${escapeHtml(t('article.propertiesTitle'))}">
+      <div class="doc-properties-header" id="docPropertiesHeader" role="button" tabindex="0" aria-expanded="false" title="${escapeHtml(t('article.propertiesTitle'))}">
         <div class="doc-properties-title">
           <span class="doc-properties-icon">${SVG_ICONS.properties}</span>
           <span>${escapeHtml(t('article.propertiesTitle'))}</span>
@@ -537,11 +632,19 @@ function bindPropertiesCardEvents() {
   if (!card || !header) return;
   const t = window.t || ((k) => k);
 
-  header.addEventListener('click', () => {
+  const toggleProps = () => {
     const isCollapsed = card.classList.toggle('is-collapsed');
+    header.setAttribute('aria-expanded', String(!isCollapsed));
     const toggleText = card.querySelector('.toggle-text');
     if (toggleText) {
       toggleText.textContent = isCollapsed ? t('common.expand') : t('common.collapse');
+    }
+  };
+  header.addEventListener('click', toggleProps);
+  header.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleProps();
     }
   });
 
@@ -557,222 +660,4 @@ function bindPropertiesCardEvents() {
   }
 }
 
-export function getLanguageInfo(filePath) {
-  if (!filePath) return { lang: 'none', display: 'CODE' };
-  const cleanPath = filePath.split('?')[0].split('#')[0];
-  const filename = cleanPath.substring(cleanPath.lastIndexOf('/') + 1).toLowerCase();
-
-  if (filename === 'dockerfile' || filename.startsWith('dockerfile.')) {
-    return { lang: 'dockerfile', display: 'DOCKER' };
-  }
-  if (filename === 'makefile' || filename === 'gnumakefile') {
-    return { lang: 'makefile', display: 'MAKE' };
-  }
-  if (filename === 'jenkinsfile') {
-    return { lang: 'groovy', display: 'GROOVY' };
-  }
-
-  const dotIndex = filename.lastIndexOf('.');
-  const ext = dotIndex !== -1 ? filename.substring(dotIndex + 1) : filename;
-
-  const extMap = {
-    // 常用标记与配置
-    yml: { lang: 'yaml', display: 'YAML' },
-    yaml: { lang: 'yaml', display: 'YAML' },
-    json: { lang: 'json', display: 'JSON' },
-    toml: { lang: 'toml', display: 'TOML' },
-    xml: { lang: 'xml', display: 'XML' },
-    svg: { lang: 'svg', display: 'SVG' },
-    html: { lang: 'html', display: 'HTML' },
-    htm: { lang: 'html', display: 'HTML' },
-    ini: { lang: 'ini', display: 'INI' },
-    conf: { lang: 'ini', display: 'CONF' },
-    properties: { lang: 'properties', display: 'PROPERTIES' },
-
-    // 常见后端与系统语言
-    java: { lang: 'java', display: 'JAVA' },
-    py: { lang: 'python', display: 'PYTHON' },
-    go: { lang: 'go', display: 'GO' },
-    rs: { lang: 'rust', display: 'RUST' },
-    rust: { lang: 'rust', display: 'RUST' },
-    c: { lang: 'c', display: 'C' },
-    h: { lang: 'c', display: 'C' },
-    cpp: { lang: 'cpp', display: 'C++' },
-    hpp: { lang: 'cpp', display: 'C++' },
-    cc: { lang: 'cpp', display: 'C++' },
-    cs: { lang: 'csharp', display: 'C#' },
-    csharp: { lang: 'csharp', display: 'C#' },
-    kt: { lang: 'kotlin', display: 'KOTLIN' },
-    kts: { lang: 'kotlin', display: 'KOTLIN' },
-    scala: { lang: 'scala', display: 'SCALA' },
-    proto: { lang: 'protobuf', display: 'PROTOBUF' },
-    protobuf: { lang: 'protobuf', display: 'PROTOBUF' },
-    gradle: { lang: 'groovy', display: 'GRADLE' },
-
-    // 运维、脚本与数据库
-    sh: { lang: 'bash', display: 'SHELL' },
-    bash: { lang: 'bash', display: 'BASH' },
-    zsh: { lang: 'bash', display: 'ZSH' },
-    shell: { lang: 'bash', display: 'SHELL' },
-    sql: { lang: 'sql', display: 'SQL' },
-    docker: { lang: 'dockerfile', display: 'DOCKER' },
-    dockerfile: { lang: 'dockerfile', display: 'DOCKER' },
-
-    // 前端语言
-    js: { lang: 'javascript', display: 'JAVASCRIPT' },
-    javascript: { lang: 'javascript', display: 'JAVASCRIPT' },
-    jsx: { lang: 'javascript', display: 'JSX' },
-    mjs: { lang: 'javascript', display: 'JAVASCRIPT' },
-    cjs: { lang: 'javascript', display: 'JAVASCRIPT' },
-    ts: { lang: 'typescript', display: 'TYPESCRIPT' },
-    typescript: { lang: 'typescript', display: 'TYPESCRIPT' },
-    tsx: { lang: 'typescript', display: 'TSX' },
-    css: { lang: 'css', display: 'CSS' },
-    scss: { lang: 'css', display: 'SCSS' },
-    less: { lang: 'css', display: 'LESS' },
-
-    // 文档与纯文本
-    md: { lang: 'markdown', display: 'MARKDOWN' },
-    markdown: { lang: 'markdown', display: 'MARKDOWN' },
-    txt: { lang: 'none', display: 'TEXT' },
-    csv: { lang: 'none', display: 'CSV' },
-    log: { lang: 'none', display: 'LOG' }
-  };
-
-  if (ext && extMap[ext]) {
-    return extMap[ext];
-  }
-  return { lang: ext || 'none', display: (ext || 'CODE').toUpperCase() };
-}
-
-const CODE_AUTO_COLLAPSE_LINES = 18;
-
-export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
-  const pres = Array.from(el.articleBody.querySelectorAll('pre:not([data-enhanced="true"])'));
-  if (pres.length === 0) return;
-
-  const immediateHighlightQueue = [];
-
-  pres.forEach(pre => {
-    pre.setAttribute('data-enhanced', 'true');
-    const code = pre.querySelector('code');
-    let lang = 'CODE';
-    if (code) {
-      const cls = code.className || '';
-      const match = cls.match(/language-([\w-]+)/);
-      if (match) {
-        const l = match[1].toLowerCase();
-        const info = getLanguageInfo('.' + l);
-        lang = info.display || l.toUpperCase();
-      }
-    }
-
-    const rawText = (code || pre).textContent || '';
-    const lineCount = rawText ? rawText.replace(/\n$/, '').split('\n').length : 1;
-    const shouldCollapse = defaultCollapsed && lineCount > CODE_AUTO_COLLAPSE_LINES;
-
-    const wrapper = document.createElement('div');
-    wrapper.className = 'code-block-wrapper';
-    if (shouldCollapse) {
-      wrapper.classList.add('is-collapsed');
-    } else {
-      immediateHighlightQueue.push(pre);
-    }
-    pre.parentNode.insertBefore(wrapper, pre);
-
-    const headerBar = document.createElement('div');
-    headerBar.className = 'code-header-bar';
-    headerBar.setAttribute('role', 'button');
-    headerBar.setAttribute('tabindex', '0');
-    const t = window.t || ((k) => k);
-    headerBar.setAttribute('title', shouldCollapse ? t('article.expandCode') : t('article.collapseCode'));
-    headerBar.innerHTML = `
-      <div class="code-header-left">
-        <span class="code-lang-tag">${lang}</span>
-        <span class="code-lines-badge">${lineCount} ${t('article.lines')}</span>
-      </div>
-      <div class="code-header-actions">
-        <button class="code-toggle-btn" type="button" aria-expanded="${!shouldCollapse}" title="${shouldCollapse ? t('article.expandCode') : t('article.collapseCode')}">
-          ${icon('chevron-down', { size: 13, strokeWidth: 2.5, className: 'code-toggle-icon' })}
-          <span class="code-toggle-text">${shouldCollapse ? t('article.expand') : t('article.collapse')}</span>
-        </button>
-        <button class="code-copy-btn" type="button" title="${t('article.copyCodeTitle')}">
-          ${SVG_ICONS.copy}
-          <span>${t('article.copyCode')}</span>
-        </button>
-      </div>
-    `;
-
-    const toggleBtn = headerBar.querySelector('.code-toggle-btn');
-    const toggleText = headerBar.querySelector('.code-toggle-text');
-    const copyBtn = headerBar.querySelector('.code-copy-btn');
-
-    function toggleCollapse() {
-      const isCollapsed = wrapper.classList.toggle('is-collapsed');
-      if (isCollapsed) {
-        toggleBtn.setAttribute('aria-expanded', 'false');
-        toggleBtn.title = t('article.expandCode');
-        toggleText.textContent = t('article.expand');
-      } else {
-        toggleBtn.setAttribute('aria-expanded', 'true');
-        toggleBtn.title = t('article.collapseCode');
-        toggleText.textContent = t('article.collapse');
-        if (window.Prism && code && !code.dataset.highlighted) {
-          try {
-            Prism.highlightElement(code);
-            code.dataset.highlighted = 'true';
-          } catch (e) {}
-        }
-      }
-    }
-
-    headerBar.addEventListener('click', (e) => {
-      if (e.target.closest('.code-copy-btn')) return;
-      toggleCollapse();
-    });
-
-    headerBar.addEventListener('keydown', (e) => {
-      if (e.target.closest('.code-copy-btn')) return;
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toggleCollapse();
-      }
-    });
-
-    copyBtn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      await copyTextToClipboard((code || pre).innerText);
-      copyBtn.innerHTML = `${SVG_ICONS.check} <span style="color:#10b981;">${t('article.codeCopied')}</span>`;
-      setTimeout(() => {
-        copyBtn.innerHTML = `${SVG_ICONS.copy} <span>${t('article.copyCode')}</span>`;
-      }, 2000);
-    });
-
-    wrapper.appendChild(headerBar);
-    wrapper.appendChild(pre);
-  });
-
-  let idx = 0;
-  function highlightNextChunk() {
-    const deadline = performance.now() + 14;
-    while (idx < immediateHighlightQueue.length && performance.now() < deadline) {
-      const pre = immediateHighlightQueue[idx];
-      const code = pre.querySelector('code');
-      if (window.Prism && code && !code.dataset.highlighted) {
-        try {
-          Prism.highlightElement(code);
-          code.dataset.highlighted = 'true';
-        } catch (e) {}
-      }
-      idx++;
-    }
-    if (idx < immediateHighlightQueue.length) {
-      if (window.requestIdleCallback) {
-        requestIdleCallback(highlightNextChunk);
-      } else {
-        setTimeout(highlightNextChunk, 16);
-      }
-    }
-  }
-  highlightNextChunk();
-}
+export { enhanceCodeBlocksAsync, getLanguageInfo };

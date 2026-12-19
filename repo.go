@@ -82,8 +82,11 @@ func naturalLess(a, b string) bool {
 			ib += sb
 		}
 	}
-	// 短串是长串的前缀 → 短串更小
-	return len(a) < len(b)
+	// 短串是长串的前缀 → 短串更小；完全相等时退回原始字节序确保大小写排序稳定
+	if len(a) != len(b) {
+		return len(a) < len(b)
+	}
+	return a < b
 }
 
 var ignoredDirNames = map[string]bool{
@@ -119,31 +122,31 @@ var ignoredDirNames = map[string]bool{
 
 // 文档与有效源码文件白名单（排除海量漫画压缩包、图片、编译二进制、字体地图等杂质）
 var allowedDocExtensions = map[string]bool{
-	".md":       true,
-	".markdown": true,
-	".mdown":    true,
-	".html":     true,
-	".htm":      true,
-	".py":       true,
-	".sh":       true,
-	".bash":     true,
-	".zsh":      true,
-	".json":     true,
-	".yaml":     true,
-	".yml":      true,
-	".go":       true,
-	".rs":       true,
-	".js":       true,
-	".ts":       true,
-	".css":      true,
-	".sql":      true,
-	".toml":     true,
-	".xml":      true,
-	".c":        true,
-	".cpp":      true,
-	".h":        true,
-	".conf":     true,
-	".ini":      true,
+	".md":         true,
+	".markdown":   true,
+	".mdown":      true,
+	".html":       true,
+	".htm":        true,
+	".py":         true,
+	".sh":         true,
+	".bash":       true,
+	".zsh":        true,
+	".json":       true,
+	".yaml":       true,
+	".yml":        true,
+	".go":         true,
+	".rs":         true,
+	".js":         true,
+	".ts":         true,
+	".css":        true,
+	".sql":        true,
+	".toml":       true,
+	".xml":        true,
+	".c":          true,
+	".cpp":        true,
+	".h":          true,
+	".conf":       true,
+	".ini":        true,
 	".txt":        true,
 	".csv":        true,
 	".java":       true,
@@ -379,6 +382,9 @@ func (rm *RepoManager) FindRepoByRoute(urlPath string) (*RepoConfig, string, err
 	for i := range rm.sortedRepos {
 		r := &rm.sortedRepos[i]
 		prefix := "/" + strings.Trim(r.RoutePrefix, "/")
+		if prefix == "/" {
+			return r, strings.TrimPrefix(cleanURL, "/"), nil
+		}
 		if prefix == cleanURL {
 			return r, "", nil
 		}
@@ -441,7 +447,26 @@ func (rm *RepoManager) SafeResolve(repo *RepoConfig, relPath string) (string, er
 	absPath := filepath.Join(repo.Path, cleanRel)
 	realRepo, err := filepath.EvalSymlinks(repo.Path)
 	if err != nil {
-		realRepo = repo.Path
+		realRepo, _ = filepath.Abs(repo.Path)
+	}
+	realRepo = filepath.Clean(realRepo)
+
+	// 严格拦截仓库内部任何符号链接（文件或中间目录），与 scanDirectory/watcher/export 保持同一安全边界
+	if cleanRel != "." && cleanRel != "" {
+		cur := realRepo
+		for _, part := range strings.Split(filepath.ToSlash(cleanRel), "/") {
+			if part == "" || part == "." {
+				continue
+			}
+			cur = filepath.Join(cur, part)
+			lInfo, lErr := os.Lstat(cur)
+			if lErr != nil {
+				break
+			}
+			if lInfo.Mode()&os.ModeSymlink != 0 {
+				return "", errors.New("security check failed: symlinks inside repository are forbidden")
+			}
+		}
 	}
 
 	realTarget, err := filepath.EvalSymlinks(absPath)
@@ -465,11 +490,18 @@ func (rm *RepoManager) SafeResolve(repo *RepoConfig, relPath string) (string, er
 		return absPath, nil
 	}
 
+	realTarget = filepath.Clean(realTarget)
 	if realTarget != realRepo && !strings.HasPrefix(realTarget, realRepo+string(filepath.Separator)) {
 		return "", errors.New("security check failed: target is outside repository root")
 	}
 
-	return absPath, nil
+	if realRel, rErr := filepath.Rel(realRepo, realTarget); rErr == nil {
+		if err := isPathPermitted(repo, realRel); err != nil {
+			return "", err
+		}
+	}
+
+	return realTarget, nil
 }
 
 func (rm *RepoManager) InvalidateCache(repoID string) {
@@ -671,7 +703,7 @@ func (rm *RepoManager) scanDirectory(realRoot, relPath string, currentDepth, max
 			continue
 		}
 
-	if !entry.IsDir() {
+		if !entry.IsDir() {
 			// 安全边界：跳过所有符号链接，杜绝目录树与全文检索跟随软链越权读取仓库外文件
 			if entry.Type()&os.ModeSymlink != 0 {
 				continue
@@ -749,7 +781,7 @@ func (rm *RepoManager) GetRecentFiles(repoID string, limit int) ([]RecentFileInf
 			return
 		}
 		if !n.IsDir {
-			if n.Ext == ".md" || n.Ext == ".markdown" {
+			if n.Ext == ".md" || n.Ext == ".markdown" || n.Ext == ".mdown" {
 				allFiles = append(allFiles, n)
 			}
 			return
@@ -773,6 +805,9 @@ func (rm *RepoManager) GetRecentFiles(repoID string, limit int) ([]RecentFileInf
 	for _, f := range allFiles {
 		cleanRel := strings.TrimPrefix(f.Path, "/")
 		fullRoute := cleanPrefix + "/" + cleanRel
+		if cleanPrefix == "/" {
+			fullRoute = "/" + cleanRel
+		}
 		results = append(results, RecentFileInfo{
 			Name:      f.Name,
 			Path:      f.Path,
@@ -804,6 +839,11 @@ func deduplicatePathSegments(pathStr string) string {
 }
 
 func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedDoc, error) {
+	normRel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(relPath)))
+	normRel = strings.TrimPrefix(normRel, "/")
+	if normRel != "" && normRel != "." {
+		relPath = normRel
+	}
 	absPath, err := rm.SafeResolve(repo, relPath)
 	if err != nil {
 		return nil, err
@@ -937,7 +977,7 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 		return nil, fmt.Errorf("failed to read file: %w", err)
 	}
 
-	fileType := detectFileType(ext)
+	fileType := detectFileType(info.Name(), ext)
 	contentStr := string(data)
 	lines := strings.Count(contentStr, "\n") + 1
 
@@ -947,8 +987,13 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 		fm, rawFm, _ = parseMarkdownFrontmatter(contentStr)
 	}
 
+	docFullRoute := "/" + strings.Trim(repo.RoutePrefix, "/") + "/" + strings.TrimPrefix(filepath.ToSlash(relPath), "/")
+	if strings.Trim(repo.RoutePrefix, "/") == "" {
+		docFullRoute = "/" + strings.TrimPrefix(filepath.ToSlash(relPath), "/")
+	}
+
 	resp := &FileContentResponse{
-		Path:           filepath.ToSlash(filepath.Join(repo.RoutePrefix, relPath)),
+		Path:           docFullRoute,
 		RelPath:        filepath.ToSlash(relPath),
 		RepoID:         repo.ID,
 		RepoName:       repo.Name,
@@ -1007,7 +1052,7 @@ func (rm *RepoManager) ReadFile(repo *RepoConfig, relPath string) (*FileContentR
 	return cached.Resp, nil
 }
 
-func detectFileType(ext string) string {
+func detectFileType(name, ext string) string {
 	switch ext {
 	case ".md", ".markdown", ".mdown":
 		return "markdown"
@@ -1021,6 +1066,10 @@ func detectFileType(ext string) string {
 		".java", ".kt", ".kts", ".scala", ".proto", ".dockerfile", ".gradle", ".properties":
 		return "code"
 	default:
+		lower := strings.ToLower(name)
+		if lower == "dockerfile" || lower == "makefile" || lower == "justfile" {
+			return "code"
+		}
 		return "text"
 	}
 }

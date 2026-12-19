@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -36,7 +38,7 @@ func buildSPACSPHeader(importMapCSPHash string, allowBlobFrames bool) string {
 		frameSrc = "'self' blob:"
 	}
 	return fmt.Sprintf(
-		"default-src 'self'; script-src %s; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-src %s; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+		"default-src 'self'; script-src %s; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-src %s; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
 		scriptSrc,
 		frameSrc,
 	)
@@ -130,7 +132,10 @@ type staticSearchEntry struct {
 
 var (
 	htmlTitleTagRe = regexp.MustCompile(`(?is)<title>.*?</title>`)
-	mdNoiseRe      = regexp.MustCompile("(?m)(^```[\\s\\S]*?^```|^#{1,6}\\s+|`([^`]+)`|\\!\\[[^\\]]*\\]\\([^)]*\\)|\\[([^\\]]+)\\]\\([^)]*\\)|[*_~>|]+)")
+	htmlLangAttrRe = regexp.MustCompile(`(?i)<html\s+lang="[^"]*"`)
+	mdNoiseRe      = regexp.MustCompile("(?m)(^```[\\s\\S]*?^```|^#{1,6}\\s+|\\!\\[[^\\]]*\\]\\([^)]*\\)|[*_~>|]+)")
+	mdInlineLinkRe = regexp.MustCompile(`\[([^\]]+)\]\([^)]*\)`)
+	mdInlineCodeRe = regexp.MustCompile("`([^`]+)`")
 )
 
 func runBuildPagesCLI(args []string) error {
@@ -179,7 +184,32 @@ func runBuildPagesCLI(args []string) error {
 	return nil
 }
 
-func validateSafeOutDir(outDir string) (string, error) {
+func resolvePathForSafety(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		abs = filepath.Clean(p)
+	}
+	if realP, err := filepath.EvalSymlinks(abs); err == nil {
+		return filepath.Clean(realP)
+	}
+	parent := filepath.Dir(abs)
+	if parent != abs {
+		if realParent, err := filepath.EvalSymlinks(parent); err == nil {
+			return filepath.Clean(filepath.Join(realParent, filepath.Base(abs)))
+		}
+	}
+	return filepath.Clean(abs)
+}
+
+func isSameOrAncestorPath(ancestor, target string) bool {
+	rel, err := filepath.Rel(ancestor, target)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
+func validateSafeOutDir(outDir string, protectedRoots ...string) (string, error) {
 	trimmed := strings.TrimSpace(outDir)
 	if trimmed == "" || trimmed == "." || trimmed == "/" {
 		return "", fmt.Errorf("unsafe output directory: %q", outDir)
@@ -191,6 +221,28 @@ func validateSafeOutDir(outDir string) (string, error) {
 	cleanOut := filepath.Clean(absOut)
 	if cleanOut == "/" || cleanOut == filepath.VolumeName(cleanOut)+string(os.PathSeparator) {
 		return "", fmt.Errorf("refusing to write to filesystem root: %q", cleanOut)
+	}
+	resolvedOut := resolvePathForSafety(cleanOut)
+	if home, hErr := os.UserHomeDir(); hErr == nil && strings.TrimSpace(home) != "" {
+		resolvedHome := resolvePathForSafety(home)
+		if resolvedOut == resolvedHome || isSameOrAncestorPath(resolvedOut, resolvedHome) {
+			return "", fmt.Errorf("refusing to wipe user home directory or its ancestor: %q", cleanOut)
+		}
+	}
+	if cwd, cErr := os.Getwd(); cErr == nil && strings.TrimSpace(cwd) != "" {
+		resolvedCWD := resolvePathForSafety(cwd)
+		if resolvedOut == resolvedCWD || isSameOrAncestorPath(resolvedOut, resolvedCWD) {
+			return "", fmt.Errorf("refusing to wipe current working directory or its ancestor: %q", cleanOut)
+		}
+	}
+	for _, root := range protectedRoots {
+		if strings.TrimSpace(root) == "" {
+			continue
+		}
+		resolvedRoot := resolvePathForSafety(root)
+		if isSameOrAncestorPath(resolvedOut, resolvedRoot) {
+			return "", fmt.Errorf("refusing to wipe source directory or its ancestor: %q (contains %q)", cleanOut, root)
+		}
 	}
 	return cleanOut, nil
 }
@@ -295,6 +347,15 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 		return nil, fmt.Errorf("failed to build web asset bundle: %w", err)
 	}
 
+	// 在清理输出目录之前先校验 protectedRoots（源目录 / config 仓库 / $HOME / CWD）
+	protectedRoots := make([]string, 0, len(repos))
+	for _, r := range repos {
+		protectedRoots = append(protectedRoots, r.Path)
+	}
+	if _, err := validateSafeOutDir(opts.OutDir, protectedRoots...); err != nil {
+		return nil, err
+	}
+
 	if err := os.RemoveAll(absOut); err != nil {
 		return nil, fmt.Errorf("failed to clean output dir: %w", err)
 	}
@@ -308,20 +369,28 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 	}
 
 	// 2. 注入静态模式标识与站点/书本元数据
-	baseStaticHTML := injectStaticModeHTML(string(bundle.indexHTML), siteTitle, siteSubtitle, opts.SiteURL, "", "")
+	baseLang := ""
+	if defaultLocale != "" {
+		baseLang = defaultLocale
+	}
+	baseStaticHTML := injectStaticModeHTML(string(bundle.indexHTML), siteTitle, siteSubtitle, opts.SiteURL, "", "", baseLang)
 	if err := writeFileAtomic(filepath.Join(absOut, "index.html"), []byte(baseStaticHTML)); err != nil {
 		return nil, err
 	}
 	if err := writeFileAtomic(filepath.Join(absOut, "sw.js"), bundle.swJS); err != nil {
 		return nil, err
 	}
-	if err := customizeStaticManifestWeb(absOut, siteTitle, siteSubtitle); err != nil {
+	if err := customizeStaticManifestWeb(absOut, siteTitle, siteSubtitle, baseLang); err != nil {
 		return nil, err
 	}
 
 	// 3. 扫描仓库并生成 static-data/、raw/ 与章级 OG HTML 壳
-	rm := NewRepoManager(repos)
+	rmCtx, rmCancel := context.WithCancel(context.Background())
+	defer rmCancel()
+	rm := NewRepoManagerWithContext(rmCtx, repos)
+	defer rm.Close()
 	staticDataDir := filepath.Join(absOut, "static-data")
+	var specialRawOverrides []rawHeaderOverride
 	for _, sub := range []string{"trees", "recent", "docs", "routes", "search"} {
 		if err := os.MkdirAll(filepath.Join(staticDataDir, sub), 0755); err != nil {
 			return nil, err
@@ -443,10 +512,24 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 			if isMarkdown && !opts.NoOGPages && report.OGPages < staticMaxOGPages {
 				cleanNoExt := strings.TrimSuffix(relPath, ext)
 				ogRelHTML := filepath.Join(strings.TrimPrefix(cleanPrefix, "/"), filepath.FromSlash(cleanNoExt)+".html")
+				if strings.EqualFold(filepath.ToSlash(ogRelHTML), "index.html") {
+					continue
+				}
 				ogAbsPath := filepath.Join(absOut, ogRelHTML)
 				brandSuffix := siteTitle
 				if len(localesMap) > 0 && strings.TrimSpace(repo.Name) != "" {
 					brandSuffix = repo.Name
+				}
+				pageLang := ""
+				for locCode, locInfo := range localesMap {
+					if locInfo.RepoID == repo.ID {
+						if strings.HasPrefix(strings.ToLower(locCode), "en") {
+							pageLang = "en"
+						} else {
+							pageLang = locCode
+						}
+						break
+					}
 				}
 				pageTitle := fmt.Sprintf("%s - %s", title, brandSuffix)
 				pageURL := ""
@@ -454,7 +537,7 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 					pageURL = siteURLClean + cleanPrefix + "/" + encodeURLPathSegments(cleanNoExt)
 					sitemapURLs = append(sitemapURLs, pageURL)
 				}
-				pageHTML := injectStaticModeHTML(string(bundle.indexHTML), pageTitle, summary, pageURL, title, summary)
+				pageHTML := injectStaticModeHTML(string(bundle.indexHTML), pageTitle, summary, pageURL, title, summary, pageLang)
 				if err := writeFileAtomic(ogAbsPath, []byte(pageHTML)); err == nil {
 					report.OGPages++
 				}
@@ -472,13 +555,14 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 		}
 
 		// 复制仓库内允许的静态附件至 raw/<prefix>/<relPath>（保留原 /raw/... 路径契约）
-		rawCopied, rawSkipped, rawWarns, rErr := exportRepoRawAssets(rm, repo, absOut)
+		rawCopied, rawSkipped, rawWarns, overrides, rErr := exportRepoRawAssets(rm, repo, absOut)
 		if rErr != nil {
 			return nil, rErr
 		}
 		report.RawFiles += rawCopied
 		report.SkippedLarge += rawSkipped
 		report.Warnings = append(report.Warnings, rawWarns...)
+		specialRawOverrides = append(specialRawOverrides, overrides...)
 	}
 
 	reposBytes, _ := json.Marshal(publicRepos)
@@ -530,7 +614,7 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 			repoPrefixes = append(repoPrefixes, p)
 		}
 	}
-	if err := writeFileAtomic(filepath.Join(absOut, "_headers"), []byte(buildCloudflareHeaders(cspHeader, repoPrefixes))); err != nil {
+	if err := writeFileAtomic(filepath.Join(absOut, "_headers"), []byte(buildCloudflareHeaders(cspHeader, repoPrefixes, specialRawOverrides))); err != nil {
 		return nil, err
 	}
 	if err := writeFileAtomic(filepath.Join(absOut, "_redirects"), []byte("/* /index.html 200\n")); err != nil {
@@ -564,11 +648,20 @@ func copyEmbeddedWebAssets(webFS fs.FS, outDir string) error {
 	})
 }
 
-func injectStaticModeHTML(rawHTML, pageTitle, description, canonicalURL, ogTitle, noscriptText string) string {
+func injectStaticModeHTML(rawHTML, pageTitle, description, canonicalURL, ogTitle, noscriptText, lang string) string {
 	out := rawHTML
+	if strings.TrimSpace(lang) != "" {
+		escLang := html.EscapeString(strings.TrimSpace(lang))
+		out = htmlLangAttrRe.ReplaceAllStringFunc(out, func(string) string {
+			return `<html lang="` + escLang + `"`
+		})
+	}
 	titleText := strings.TrimSpace(pageTitle)
 	if titleText != "" {
-		out = htmlTitleTagRe.ReplaceAllString(out, "<title>"+html.EscapeString(titleText)+"</title>")
+		replacement := "<title>" + html.EscapeString(titleText) + "</title>"
+		out = htmlTitleTagRe.ReplaceAllStringFunc(out, func(string) string {
+			return replacement
+		})
 	}
 	if ogTitle == "" {
 		ogTitle = titleText
@@ -610,7 +703,7 @@ func injectStaticModeHTML(rawHTML, pageTitle, description, canonicalURL, ogTitle
 	return out
 }
 
-func customizeStaticManifestWeb(outDir, title, subtitle string) error {
+func customizeStaticManifestWeb(outDir, title, subtitle, lang string) error {
 	manifestPath := filepath.Join(outDir, "manifest.webmanifest")
 	data, err := os.ReadFile(manifestPath)
 	if err != nil {
@@ -627,14 +720,41 @@ func customizeStaticManifestWeb(outDir, title, subtitle string) error {
 	if subtitle != "" {
 		obj["description"] = subtitle
 	}
-	updated, err := json.MarshalIndent(obj, "", "  ")
-	if err != nil {
+	if strings.TrimSpace(lang) != "" {
+		obj["lang"] = strings.TrimSpace(lang)
+	}
+	// 静态书无后端 TTS 服务，移除 /?action=listen 快捷入口
+	if rawShortcuts, ok := obj["shortcuts"].([]any); ok {
+		filtered := make([]any, 0, len(rawShortcuts))
+		for _, entry := range rawShortcuts {
+			m, ok := entry.(map[string]any)
+			if ok {
+				if u, _ := m["url"].(string); strings.Contains(u, "action=listen") {
+					continue
+				}
+			}
+			filtered = append(filtered, entry)
+		}
+		obj["shortcuts"] = filtered
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(obj); err != nil {
 		return nil
 	}
-	return writeFileAtomic(manifestPath, updated)
+	return writeFileAtomic(manifestPath, buf.Bytes())
 }
 
-func exportRepoRawAssets(rm *RepoManager, repo *RepoConfig, outDir string) (copied int, skipped int, warnings []string, err error) {
+type rawHeaderOverride struct {
+	URLPath string
+	Kind    string // "html" | "pdf"
+}
+
+const maxStaticRawDepth = 32
+
+func exportRepoRawAssets(rm *RepoManager, repo *RepoConfig, outDir string) (copied int, skipped int, warnings []string, overrides []rawHeaderOverride, err error) {
 	realRoot, rErr := filepath.EvalSymlinks(repo.Path)
 	if rErr != nil {
 		realRoot, _ = filepath.Abs(repo.Path)
@@ -662,6 +782,9 @@ func exportRepoRawAssets(rm *RepoManager, repo *RepoConfig, outDir string) (copi
 		relSlash := filepath.ToSlash(rel)
 		name := d.Name()
 		if d.IsDir() {
+			if strings.Count(relSlash, "/")+1 > maxStaticRawDepth {
+				return filepath.SkipDir
+			}
 			if strings.HasPrefix(name, ".") || ignoredDirNames[name] || ignoreMap[relSlash] {
 				return filepath.SkipDir
 			}
@@ -695,10 +818,23 @@ func exportRepoRawAssets(rm *RepoManager, repo *RepoConfig, outDir string) (copi
 		if cErr := copyFileAtomic(safeAbs, dstPath); cErr != nil {
 			return cErr
 		}
+		if ext == ".html" || ext == ".htm" {
+			u := "/raw/"
+			if cleanPrefix != "" {
+				u += cleanPrefix + "/"
+			}
+			overrides = append(overrides, rawHeaderOverride{URLPath: u + relSlash, Kind: "html"})
+		} else if ext == ".pdf" {
+			u := "/raw/"
+			if cleanPrefix != "" {
+				u += cleanPrefix + "/"
+			}
+			overrides = append(overrides, rawHeaderOverride{URLPath: u + relSlash, Kind: "pdf"})
+		}
 		copied++
 		return nil
 	})
-	return copied, skipped, warnings, err
+	return copied, skipped, warnings, overrides, err
 }
 
 func collectTreeFiles(node *TreeNode, out *[]*TreeNode) {
@@ -726,7 +862,11 @@ func deriveDocTitle(fileName string, resp *FileContentResponse) string {
 		}
 	}
 	if resp != nil && resp.Type == "markdown" && resp.Content != "" {
-		for _, line := range strings.Split(resp.Content, "\n") {
+		_, _, body := parseMarkdownFrontmatter(resp.Content)
+		if body == "" {
+			body = resp.Content
+		}
+		for _, line := range strings.Split(body, "\n") {
 			trimmed := strings.TrimSpace(line)
 			if strings.HasPrefix(trimmed, "# ") {
 				h1 := strings.TrimSpace(strings.TrimPrefix(trimmed, "# "))
@@ -734,7 +874,7 @@ func deriveDocTitle(fileName string, resp *FileContentResponse) string {
 					return h1
 				}
 			}
-			if trimmed != "" && !strings.HasPrefix(trimmed, "---") {
+			if trimmed != "" {
 				break
 			}
 		}
@@ -757,7 +897,15 @@ func deriveDocSummary(resp *FileContentResponse) string {
 	if resp.Content == "" {
 		return ""
 	}
-	cleaned := mdNoiseRe.ReplaceAllString(resp.Content, " ")
+	body := resp.Content
+	if resp.Type == "markdown" {
+		if _, _, stripped := parseMarkdownFrontmatter(resp.Content); stripped != "" {
+			body = stripped
+		}
+	}
+	cleaned := mdInlineLinkRe.ReplaceAllString(body, "$1")
+	cleaned = mdInlineCodeRe.ReplaceAllString(cleaned, "$1")
+	cleaned = mdNoiseRe.ReplaceAllString(cleaned, " ")
 	cleaned = strings.Join(strings.Fields(cleaned), " ")
 	return truncateRunes(cleaned, staticMaxSummaryRunes)
 }
@@ -792,7 +940,9 @@ func encodeURLPathSegments(relPath string) string {
 	return strings.Join(out, "/")
 }
 
-func buildCloudflareHeaders(spaCSP string, repoPrefixes []string) string {
+const maxCFHeaderRawOverrides = 50
+
+func buildCloudflareHeaders(spaCSP string, repoPrefixes []string, rawOverrides ...[]rawHeaderOverride) string {
 	lines := []string{
 		"/*",
 		"  X-Content-Type-Options: nosniff",
@@ -801,15 +951,11 @@ func buildCloudflareHeaders(spaCSP string, repoPrefixes []string) string {
 		"  Permissions-Policy: camera=(), microphone=(), geolocation=()",
 		"",
 		"/",
-		"  Cache-Control: no-cache, no-store, must-revalidate",
+		"  Cache-Control: no-cache, must-revalidate",
 		"  Content-Security-Policy: " + spaCSP,
 		"",
 		"/index.html",
-		"  Cache-Control: no-cache, no-store, must-revalidate",
-		"  Content-Security-Policy: " + spaCSP,
-		"",
-		"/*.html",
-		"  Cache-Control: no-cache, no-store, must-revalidate",
+		"  Cache-Control: no-cache, must-revalidate",
 		"  Content-Security-Policy: " + spaCSP,
 		"",
 	}
@@ -820,8 +966,12 @@ func buildCloudflareHeaders(spaCSP string, repoPrefixes []string) string {
 		}
 		seenPrefix[p] = true
 		lines = append(lines,
+			p,
+			"  Cache-Control: no-cache, must-revalidate",
+			"  Content-Security-Policy: "+spaCSP,
+			"",
 			p+"/*",
-			"  Cache-Control: no-cache, no-store, must-revalidate",
+			"  Cache-Control: no-cache, must-revalidate",
 			"  Content-Security-Policy: "+spaCSP,
 			"",
 		)
@@ -867,24 +1017,49 @@ func buildCloudflareHeaders(spaCSP string, repoPrefixes []string) string {
 		"/css/*",
 		"  Cache-Control: public, max-age=3600, must-revalidate",
 		"",
-		"/raw/*.html",
-		"  Content-Security-Policy: sandbox allow-scripts allow-forms; default-src 'self' 'unsafe-inline' data: blob: https:;",
-		"  X-Content-Type-Options: nosniff",
-		"",
-		"/raw/*.htm",
-		"  Content-Security-Policy: sandbox allow-scripts allow-forms; default-src 'self' 'unsafe-inline' data: blob: https:;",
-		"  X-Content-Type-Options: nosniff",
-		"",
-		"/raw/*.svg",
-		"  Content-Security-Policy: sandbox; default-src 'none'; img-src 'self' data:;",
-		"  X-Content-Type-Options: nosniff",
-		"",
-		"/raw/*.pdf",
-		"  Content-Security-Policy: default-src 'none'; object-src 'self'; frame-ancestors 'self'",
-		"  Content-Disposition: inline",
+		"/raw/*",
+		"  Content-Security-Policy: sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; frame-ancestors 'self'",
 		"  X-Content-Type-Options: nosniff",
 		"",
 	)
+
+	var flat []rawHeaderOverride
+	for _, group := range rawOverrides {
+		flat = append(flat, group...)
+	}
+	sort.Slice(flat, func(i, j int) bool {
+		return flat[i].URLPath < flat[j].URLPath
+	})
+	if len(flat) > maxCFHeaderRawOverrides {
+		flat = flat[:maxCFHeaderRawOverrides]
+	}
+	seenOverride := make(map[string]bool, len(flat))
+	for _, ov := range flat {
+		if ov.URLPath == "" || seenOverride[ov.URLPath] {
+			continue
+		}
+		seenOverride[ov.URLPath] = true
+		encodedPath := "/" + encodeURLPathSegments(ov.URLPath)
+		switch ov.Kind {
+		case "html":
+			lines = append(lines,
+				encodedPath,
+				"  ! Content-Security-Policy",
+				"  Content-Security-Policy: sandbox allow-scripts allow-forms; default-src 'self' 'unsafe-inline' data: blob: https:;",
+				"  X-Content-Type-Options: nosniff",
+				"",
+			)
+		case "pdf":
+			lines = append(lines,
+				encodedPath,
+				"  ! Content-Security-Policy",
+				"  Content-Security-Policy: default-src 'none'; object-src 'self'; frame-ancestors 'self'",
+				"  Content-Disposition: inline",
+				"  X-Content-Type-Options: nosniff",
+				"",
+			)
+		}
+	}
 	return strings.Join(lines, "\n")
 }
 

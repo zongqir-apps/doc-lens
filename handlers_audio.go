@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,19 +23,26 @@ func cleanDocRelPath(repo *RepoConfig, rawPath string) string {
 	p := strings.TrimSpace(rawPath)
 	prefix := "/" + strings.Trim(repo.RoutePrefix, "/") + "/"
 	norm := "/" + strings.TrimLeft(p, "/")
-	if strings.HasPrefix(norm, prefix) {
+	if prefix != "//" && strings.HasPrefix(norm, prefix) {
 		p = strings.TrimPrefix(norm, prefix)
 	}
 	p = strings.Trim(p, "/\\")
 	return filepath.ToSlash(filepath.Clean(filepath.FromSlash(p)))
 }
 
-func buildAudioStreamURL(repoID, relPath, voice string) string {
+func buildAudioStreamURL(repoID, relPath, voice string, modTime int64) string {
 	q := url.Values{}
 	q.Set("repo", repoID)
 	q.Set("path", relPath)
 	q.Set("voice", voice)
+	if modTime > 0 {
+		q.Set("v", strconv.FormatInt(modTime, 10))
+	}
 	return "/api/audio.mp3?" + q.Encode()
+}
+
+func isReadableForTTS(docType string) bool {
+	return docType == "markdown" || docType == "text"
 }
 
 type AudioGenReq struct {
@@ -74,6 +82,11 @@ func (a *App) handleAudioGenerate(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, "file not found")
 		return
 	}
+	if !isReadableForTTS(cachedDoc.Resp.Type) {
+		writeJSONError(w, http.StatusBadRequest, "document type does not support TTS")
+		return
+	}
+	cleanPath = cachedDoc.Resp.RelPath
 
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
@@ -97,7 +110,7 @@ func (a *App) handleAudioGenerate(w http.ResponseWriter, r *http.Request) {
 		"status": "ready",
 		"size":   size,
 		"voice":  voice,
-		"url":    buildAudioStreamURL(req.RepoID, cleanPath, voice),
+		"url":    buildAudioStreamURL(req.RepoID, cleanPath, voice, cachedDoc.ModTime),
 	})
 }
 
@@ -125,6 +138,11 @@ func (a *App) handleAudio(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, "file not found")
 		return
 	}
+	if !isReadableForTTS(cachedDoc.Resp.Type) {
+		writeJSONError(w, http.StatusBadRequest, "document type does not support TTS")
+		return
+	}
+	cleanPath = cachedDoc.Resp.RelPath
 
 	cacheFile := a.tts.getAudioCachePath(repoID, cleanPath, voice, cachedDoc.ModTime)
 	fi, err := os.Stat(cacheFile)
@@ -139,7 +157,7 @@ func (a *App) handleAudio(w http.ResponseWriter, r *http.Request) {
 			"cached": cached,
 			"size":   sz,
 			"voice":  voice,
-			"url":    buildAudioStreamURL(repoID, cleanPath, voice),
+			"url":    buildAudioStreamURL(repoID, cleanPath, voice, cachedDoc.ModTime),
 		})
 		return
 	}
@@ -156,12 +174,16 @@ func (a *App) handleAudio(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusInternalServerError, "audio synthesis failed")
 			return
 		}
-	} else {
+	} else if r.Header.Get("Range") == "" && r.Header.Get("If-Range") == "" && time.Since(fi.ModTime()) >= time.Hour {
 		now := time.Now()
 		_ = os.Chtimes(cacheFile, now, now)
 	}
 
 	w.Header().Set("Content-Type", "audio/mpeg")
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	if v := r.URL.Query().Get("v"); v != "" && v == strconv.FormatInt(cachedDoc.ModTime, 10) {
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+	} else {
+		w.Header().Set("Cache-Control", "private, no-cache")
+	}
 	http.ServeFile(w, r, cacheFile)
 }

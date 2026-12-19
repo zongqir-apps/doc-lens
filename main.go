@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -111,14 +112,16 @@ func main() {
 
 	sigCtx, stopSig := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSig()
+	// 独立后台上下文：先排空在途 HTTP 请求，再取消后台任务，防止 SIGTERM 瞬间掐断正常请求
+	bgCtx, bgCancel := context.WithCancel(context.Background())
 
 	metrics := NewMetricsRegistry()
 	sessions := NewSessionEpochStore(cfg.StateDir)
-	rm := NewRepoManagerWithContext(sigCtx, cfg.Repositories)
+	rm := NewRepoManagerWithContext(bgCtx, cfg.Repositories)
 	rm.StartWatcher(cfg.Watch, metrics.RecordWatchEvent)
-	tts := NewTTSManagerWithContext(sigCtx, cfg.StateDir, cfg.AudioCacheMaxMB, cfg.TTS)
+	tts := NewTTSManagerWithContext(bgCtx, cfg.StateDir, cfg.AudioCacheMaxMB, cfg.TTS)
 	tts.onMetric = metrics.RecordTTS
-	lq := NewListenQueueManagerWithContext(sigCtx, cfg.StateDir, rm, tts)
+	lq := NewListenQueueManagerWithContext(bgCtx, cfg.StateDir, rm, tts)
 	sm := NewShareManager(cfg.StateDir)
 	us := NewUserStateManager(cfg.StateDir)
 
@@ -134,8 +137,9 @@ func main() {
 		cfgPath:  actualCfgPath,
 	}
 
+	listenAddr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
 	server := &http.Server{
-		Addr:              fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
+		Addr:              listenAddr,
 		Handler:           app.routes(),
 		ReadHeaderTimeout: 15 * time.Second,
 		ReadTimeout:       60 * time.Second,
@@ -145,7 +149,7 @@ func main() {
 
 	activeWatches, _ := rm.WatcherStats()
 	slog.Info("doc-lens starting",
-		"listen", fmt.Sprintf("http://%s:%d", cfg.Host, cfg.Port),
+		"listen", "http://"+listenAddr,
 		"version", buildVersion,
 		"repos", len(cfg.Repositories),
 		"active_watches", activeWatches,
@@ -180,12 +184,14 @@ func main() {
 	}()
 
 	stopBackground := func() {
-		rm.Close()
-		tts.Close()
+		bgCancel()
 		lq.Close()
+		tts.Close()
 		sm.Close()
+		rm.Close()
 		limiter.Stop()
 		sharePassLimiter.Stop()
+		shareAggregateLimiter.Stop()
 		globalLoginLimiter.Stop()
 		globalAPILimiter.Stop()
 		globalShareTTSLimiter.Stop()
@@ -203,6 +209,7 @@ func main() {
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {
 			slog.Warn("graceful shutdown warning", "error", err)
+			_ = server.Close()
 		}
 		stopBackground()
 		slog.Info("server exited cleanly")

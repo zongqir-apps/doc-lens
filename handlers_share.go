@@ -242,8 +242,24 @@ var allowedShareMediaExtensions = map[string]bool{
 	".jpeg": true,
 	".gif":  true,
 	".webp": true,
+	".avif": true,
 	".ico":  true,
 	".svg":  true,
+	".mp4":  true,
+	".webm": true,
+	".mp3":  true,
+	".wav":  true,
+	".ogg":  true,
+}
+
+var allowedShareWebStaticExtensions = map[string]bool{
+	".css":   true,
+	".js":    true,
+	".woff2": true,
+	".woff":  true,
+	".ttf":   true,
+	".eot":   true,
+	".json":  true,
 }
 
 var allowedShareWebExtensions = map[string]bool{
@@ -263,7 +279,7 @@ func isAllowedShareRawExt(item *ShareItem, ext string) bool {
 		}
 		return strings.EqualFold(filepath.Ext(item.RelPath), ".pdf")
 	}
-	if allowedShareWebExtensions[ext] {
+	if allowedShareWebExtensions[ext] || allowedShareWebStaticExtensions[ext] {
 		if item.Type == "folder" {
 			return true
 		}
@@ -271,6 +287,28 @@ func isAllowedShareRawExt(item *ShareItem, ext string) bool {
 		return docExt == ".html" || docExt == ".htm"
 	}
 	return false
+}
+
+func isAllowedSingleDocShareRawTarget(item *ShareItem, targetRel, ext string) bool {
+	cleanShareRel := strings.TrimPrefix(filepath.ToSlash(filepath.Clean(item.RelPath)), "/")
+	cleanTargetRel := strings.TrimPrefix(filepath.ToSlash(filepath.Clean(targetRel)), "/")
+	shareExt := strings.ToLower(filepath.Ext(cleanShareRel))
+
+	if shareExt == ".pdf" {
+		return cleanTargetRel == cleanShareRel
+	}
+	if shareExt == ".html" || shareExt == ".htm" {
+		if cleanTargetRel == cleanShareRel {
+			return true
+		}
+		// 仅允许加载该 HTML 的静态附属资源，禁止读取同级其它 .html/.htm/.pdf/.md
+		if allowedShareMediaExtensions[ext] || allowedShareWebStaticExtensions[ext] {
+			return true
+		}
+		return false
+	}
+	// 单篇 Markdown / 文本分享：仅允许同级媒体资源（禁止 sibling .html/.htm/.pdf/.md/.js/.css）
+	return allowedShareMediaExtensions[ext]
 }
 
 func (a *App) shareCookieSecret() string {
@@ -292,7 +330,8 @@ func (a *App) verifySharePasscode(w http.ResponseWriter, r *http.Request, item *
 	}
 
 	limitKey := GetClientIP(r) + ":" + item.ID
-	if !sharePassLimiter.Allow(limitKey) {
+	aggKey := "share:" + item.ID
+	if !sharePassLimiter.Allow(limitKey) || !shareAggregateLimiter.AllowWithLimit(aggKey, 25) {
 		w.Header().Set("Retry-After", "900")
 		writeJSONError(w, http.StatusTooManyRequests, "too many passcode attempts, locked for 15 minutes")
 		return false
@@ -301,6 +340,7 @@ func (a *App) verifySharePasscode(w http.ResponseWriter, r *http.Request, item *
 		// 仅在访客实际提交了错误密码时计入失败次数（首次空白请求触发密码弹窗不计数）
 		if strings.TrimSpace(passcode) != "" {
 			sharePassLimiter.RecordFail(limitKey)
+			shareAggregateLimiter.RecordFail(aggKey)
 		}
 		if detailedJSON {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{
@@ -437,6 +477,11 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 				writeJSONError(w, http.StatusNotFound, "file not found")
 				return
 			}
+			// 复查解析后实际路径，防止 deduplicatePathSegments 或 .md 回退越出专栏目录
+			if !isWithinSubtree(doc.Resp.RelPath, item.RelPath) {
+				writeJSONError(w, http.StatusForbidden, "forbidden path")
+				return
+			}
 			cachedDoc = doc
 		}
 
@@ -477,7 +522,7 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 			resp["mod_time"] = item.CreatedAt.Unix()
 		}
 
-		setShareCacheControl(w, item, "public, max-age=60, stale-while-revalidate=300")
+		setShareCacheControl(w, item, "private, no-cache")
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
@@ -485,6 +530,10 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 	cachedDoc, err := a.rm.GetCachedFile(repo, item.RelPath)
 	if err != nil {
 		writeJSONError(w, http.StatusNotFound, "file not found")
+		return
+	}
+	if filepath.ToSlash(filepath.Clean(cachedDoc.Resp.RelPath)) != filepath.ToSlash(filepath.Clean(item.RelPath)) {
+		writeJSONError(w, http.StatusForbidden, "forbidden path")
 		return
 	}
 
@@ -511,7 +560,7 @@ func (a *App) handleShareContent(w http.ResponseWriter, r *http.Request) {
 		resp["raw_frontmatter"] = cachedDoc.Resp.RawFrontmatter
 	}
 
-	setShareCacheControl(w, item, "public, max-age=60, stale-while-revalidate=300")
+	setShareCacheControl(w, item, "private, no-cache")
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -532,9 +581,13 @@ func (a *App) handleShareAudio(w http.ResponseWriter, r *http.Request) {
 	}
 	relPath := item.RelPath
 	if item.Type == "folder" {
-		subpath := strings.Trim(r.URL.Query().Get("subpath"), "/")
-		if subpath == "" {
+		subpath := strings.Trim(filepath.ToSlash(filepath.Clean(filepath.FromSlash(r.URL.Query().Get("subpath")))), "/")
+		if subpath == "" || subpath == "." {
 			writeJSONError(w, http.StatusBadRequest, "missing chapter")
+			return
+		}
+		if strings.HasPrefix(subpath, "..") {
+			writeJSONError(w, http.StatusForbidden, "chapter outside shared folder")
 			return
 		}
 		relPath = filepath.ToSlash(filepath.Clean(filepath.Join(item.RelPath, subpath)))
@@ -548,15 +601,26 @@ func (a *App) handleShareAudio(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, "shared article not found")
 		return
 	}
+	if item.Type == "folder" {
+		if !isWithinSubtree(doc.Resp.RelPath, item.RelPath) {
+			writeJSONError(w, http.StatusForbidden, "chapter outside shared folder")
+			return
+		}
+	} else if filepath.ToSlash(filepath.Clean(doc.Resp.RelPath)) != filepath.ToSlash(filepath.Clean(item.RelPath)) {
+		writeJSONError(w, http.StatusForbidden, "forbidden path")
+		return
+	}
+	relPath = doc.Resp.RelPath
 	voice, err := NormalizeVoice(r.URL.Query().Get("voice"))
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid voice")
 		return
 	}
 	cacheFile := a.tts.getAudioCachePath(item.RepoID, relPath, voice, doc.ModTime)
-	if fi, sErr := os.Stat(cacheFile); sErr != nil || fi.Size() <= 1024 {
-		// 对未命中缓存的免登音频合成限流，防止恶意刷盘/刷进程
-		if !globalShareTTSLimiter.Allow(GetClientIP(r), 0.2, 3.0) {
+	fi, sErr := os.Stat(cacheFile)
+	if sErr != nil || fi.Size() <= 1024 {
+		// 对未命中缓存的免登音频合成实施单 IP + 全局双层限流，防止恶意刷盘/刷进程
+		if !globalShareTTSLimiter.Allow(GetClientIP(r), 0.2, 3.0) || !globalShareTTSLimiter.Allow("global_share_tts", 10.0/60.0, 5.0) {
 			w.Header().Set("Retry-After", "10")
 			writeJSONError(w, http.StatusTooManyRequests, "audio synthesis rate limit exceeded")
 			return
@@ -572,7 +636,7 @@ func (a *App) handleShareAudio(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusInternalServerError, "audio unavailable")
 			return
 		}
-	} else {
+	} else if r.Header.Get("Range") == "" && r.Header.Get("If-Range") == "" && time.Since(fi.ModTime()) >= time.Hour {
 		now := time.Now()
 		_ = os.Chtimes(cacheFile, now, now)
 	}
@@ -628,6 +692,7 @@ func (a *App) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var absPath string
+	var matchedTargetRel string
 	if item.Type == "folder" {
 		folderDir := filepath.ToSlash(filepath.Clean(item.RelPath))
 		var targetRel string
@@ -652,8 +717,9 @@ func (a *App) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if resolved, err := a.rm.SafeResolve(repo, targetRel); err == nil {
-			if st, sErr := os.Stat(resolved); sErr == nil && !st.IsDir() {
+			if st, sErr := os.Stat(resolved); sErr == nil && !st.IsDir() && st.Mode().IsRegular() {
 				absPath = resolved
+				matchedTargetRel = targetRel
 			}
 		}
 		if absPath == "" && !strings.HasPrefix(cleanFile, "..") {
@@ -661,8 +727,9 @@ func (a *App) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 			fbRel := filepath.ToSlash(filepath.Clean(filepath.Join(folderDir, cleanFile)))
 			if isWithinSubtree(fbRel, folderDir) {
 				if fbAbs, err := a.rm.SafeResolve(repo, fbRel); err == nil {
-					if st, sErr := os.Stat(fbAbs); sErr == nil && !st.IsDir() {
+					if st, sErr := os.Stat(fbAbs); sErr == nil && !st.IsDir() && st.Mode().IsRegular() {
 						absPath = fbAbs
+						matchedTargetRel = fbRel
 					}
 				}
 			}
@@ -680,13 +747,20 @@ func (a *App) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		ext := strings.ToLower(filepath.Ext(targetRel))
+		if !isAllowedShareRawExt(item, ext) || !isAllowedSingleDocShareRawTarget(item, targetRel, ext) {
+			writeJSONError(w, http.StatusForbidden, "forbidden file extension")
+			return
+		}
+
 		resolved, err := a.rm.SafeResolve(repo, targetRel)
 		if err != nil {
 			writeJSONError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		if st, sErr := os.Stat(resolved); sErr == nil && !st.IsDir() {
+		if st, sErr := os.Stat(resolved); sErr == nil && !st.IsDir() && st.Mode().IsRegular() {
 			absPath = resolved
+			matchedTargetRel = targetRel
 		}
 	}
 
@@ -696,23 +770,17 @@ func (a *App) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ext := strings.ToLower(filepath.Ext(absPath))
-	if !isAllowedShareRawExt(item, ext) {
+	if !isAllowedShareRawExt(item, ext) || (item.Type != "folder" && !isAllowedSingleDocShareRawTarget(item, matchedTargetRel, ext)) {
 		writeJSONError(w, http.StatusForbidden, "forbidden file extension")
 		return
 	}
 
-	if ext == ".html" || ext == ".htm" {
-		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms; default-src 'self' 'unsafe-inline' data: blob: https:;")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-	} else if ext == ".svg" {
-		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:;")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-	} else if ext == ".pdf" {
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; object-src 'self'; frame-ancestors 'self'")
-		w.Header().Set("Content-Disposition", "inline")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
+	applyRawSecurityHeaders(w, ext)
+	if item.Passcode != "" {
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Add("Vary", "X-DocLens-Passcode, Cookie")
+	} else {
+		w.Header().Set("Cache-Control", "private, no-cache")
 	}
-
-	setShareCacheControl(w, item, "public, max-age=3600")
-	http.ServeFile(w, r, absPath)
+	serveRegularRawFile(w, r, absPath, ext, false)
 }

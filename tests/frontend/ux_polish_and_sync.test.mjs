@@ -151,6 +151,8 @@ test('UI icon consistency: zero stray decorative emojis in HTML, i18n, and first
   const targets = [
     path.join(repoRoot, 'web/index.html'),
     path.join(repoRoot, 'web/js/i18n.js'),
+    path.join(repoRoot, 'web/js/i18n-zh.js'),
+    path.join(repoRoot, 'web/js/i18n-en.js'),
     path.join(repoRoot, 'web/js/app.js'),
     ...fs.readdirSync(path.join(repoRoot, 'web/js/modules'))
       .filter((f) => f.endsWith('.js') && !['floating-ui.js', 'markdown-it-github-alerts.js'].includes(f))

@@ -1,10 +1,11 @@
 import { syncStaticBookLocale } from './api.js';
+import { clearPrivateSessionState } from './auth.js';
 import { renderWelcomeDashboard } from './dashboard.js';
-import { isConfirmDialogOpen, positionAnchoredPopover, resolveConfirmDialog, showConfirmDialog } from './dialog.js';
+import { attachModalFocusTrap, focusInitialModalControl, isConfirmDialogOpen, positionAnchoredPopover, resolveConfirmDialog, showConfirmDialog } from './dialog.js';
 import { loadRecentCreated, renderFavorites, renderRecentReads } from './favorites.js';
 import { SVG_ICONS } from './icons.js';
 import { closeListenQueue, renderListenQueue, syncPodcastSheetUI, updateSleepTimerUI } from './listen-queue.js';
-import { initMermaid, renderSingleMermaidChart } from './mermaid.js';
+import { rerenderMermaidForTheme } from './mermaid.js';
 import { hideFocusPill, updateMindmapTheme } from './mindmap.js';
 import { renderOfflineShelfData } from './pwa-offline.js';
 import { clearPwaPrivateCache, replaceAppHistory, showPwaToast } from './pwa.js';
@@ -16,222 +17,7 @@ import { toggleDesktopSidebar, toggleDesktopToc } from './toc.js';
 import { closeRepoDropdown, selectRepo } from './tree.js';
 import { resolveEffectiveTheme } from './utils.js';
 
-function getFabBounds(container) {
-  const btnW = container.offsetWidth || 44;
-  const btnH = container.offsetHeight || 44;
-  const hasMobileTabBar = window.innerWidth <= 768 && !state.isShareMode;
-  const bottomClearance = hasMobileTabBar ? 74 : 20;
-  const minX = 8;
-  const maxX = Math.max(minX, window.innerWidth - btnW - 8);
-  const minY = 56;
-  const maxY = Math.max(minY, window.innerHeight - btnH - bottomClearance);
-  return { btnW, btnH, minX, maxX, minY, maxY };
-}
-let isFabDragging = false;
-
-let fabJustDragged = false;
-
-export function initFabDragAndPosition() {
-  if (el.fabTocBtn) {
-    el.fabTocBtn.addEventListener('click', () => {
-      if (fabJustDragged) return;
-      openModal(el.mobileTocModal);
-    });
-  }
-  // 手机端悬浮球微交互 (向下翻阅时半透明微缩小避让正文，静止或向上回滚时恢复)
-  let lastScrollY = 0;
-  el.contentArea.addEventListener('scroll', () => {
-    const curY = el.contentArea.scrollTop;
-    const isScrolledDown = curY > lastScrollY && curY > 120;
-    if (el.fabContainer && !isFabDragging) {
-      el.fabContainer.style.opacity = isScrolledDown ? '0.38' : '1';
-      el.fabContainer.style.transform = isScrolledDown ? 'scale(0.88)' : 'scale(1)';
-    }
-    lastScrollY = curY;
-  }, { passive: true });
-
-  const container = el.fabContainer;
-  if (!container) return;
-
-  // 1. 恢复之前保存的位置或默认位置
-  restoreFabPosition();
-
-  // 2. 屏幕旋转或视口大小改变时自适应保持贴边与垂直比例
-  let resizeTimer = null;
-  window.addEventListener('resize', () => {
-    if (resizeTimer) clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(restoreFabPosition, 100);
-  });
-
-  // 3. 拖拽逻辑 (支持触控 Touch 与鼠标 Pointer)
-  let startX = 0;
-  let startY = 0;
-  let initialLeft = 0;
-  let initialTop = 0;
-
-  const onPointerDown = (e) => {
-    if (e.button !== undefined && e.button !== 0) return;
-    isFabDragging = false;
-    startX = e.clientX;
-    startY = e.clientY;
-
-    const rect = container.getBoundingClientRect();
-    initialLeft = rect.left;
-    initialTop = rect.top;
-
-    container.classList.remove('is-snapping');
-
-    window.addEventListener('pointermove', onPointerMove, { passive: false });
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerUp);
-  };
-
-  const onPointerMove = (e) => {
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    const dist = Math.hypot(dx, dy);
-
-    if (!isFabDragging) {
-      if (dist > 6) {
-        isFabDragging = true;
-        container.classList.add('is-dragging');
-        container.classList.remove('is-snapping');
-        container.style.opacity = '1';
-        container.style.transform = 'scale(1.04)';
-        try {
-          if (e.pointerId !== undefined && container.setPointerCapture) {
-            container.setPointerCapture(e.pointerId);
-          }
-        } catch (_) {}
-      } else {
-        return;
-      }
-    }
-
-    if (e.cancelable) e.preventDefault();
-
-    const { minX, maxX, minY, maxY } = getFabBounds(container);
-
-    let newLeft = initialLeft + dx;
-    let newTop = initialTop + dy;
-
-    newLeft = Math.max(minX, Math.min(maxX, newLeft));
-    newTop = Math.max(minY, Math.min(maxY, newTop));
-
-    container.style.left = `${newLeft}px`;
-    container.style.top = `${newTop}px`;
-    container.style.right = 'auto';
-    container.style.bottom = 'auto';
-  };
-
-  const onPointerUp = (e) => {
-    window.removeEventListener('pointermove', onPointerMove);
-    window.removeEventListener('pointerup', onPointerUp);
-    window.removeEventListener('pointercancel', onPointerUp);
-
-    try {
-      if (e && e.pointerId !== undefined && container.releasePointerCapture) {
-        container.releasePointerCapture(e.pointerId);
-      }
-    } catch (_) {}
-
-    if (isFabDragging) {
-      isFabDragging = false;
-      container.classList.remove('is-dragging');
-      container.classList.add('is-snapping');
-      container.style.transform = 'scale(1)';
-
-      snapToNearestEdgeAndSave();
-
-      fabJustDragged = true;
-      setTimeout(() => {
-        fabJustDragged = false;
-      }, 280);
-
-      setTimeout(() => {
-        container.classList.remove('is-snapping');
-      }, 360);
-    } else {
-      container.classList.remove('is-dragging');
-      container.style.transform = 'scale(1)';
-    }
-  };
-
-  container.addEventListener('pointerdown', onPointerDown);
-
-  // 捕获阶段拦截点击，严防拖拽松手时意外触发弹窗
-  container.addEventListener('click', (e) => {
-    if (fabJustDragged) {
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-    }
-  }, true);
-}
-
-function snapToNearestEdgeAndSave() {
-  const container = el.fabContainer;
-  if (!container) return;
-
-  const rect = container.getBoundingClientRect();
-  const { btnW, minY, maxY } = getFabBounds(container);
-  const centerX = rect.left + btnW / 2;
-  const isLeft = centerX < (window.innerWidth / 2);
-  const side = isLeft ? 'left' : 'right';
-  const marginX = 14;
-  const clampedTop = Math.max(minY, Math.min(maxY, rect.top));
-
-  if (side === 'left') {
-    container.style.left = `${marginX}px`;
-    container.style.right = 'auto';
-  } else {
-    container.style.left = `${Math.max(marginX, window.innerWidth - btnW - marginX)}px`;
-    container.style.right = 'auto';
-  }
-  container.style.top = `${clampedTop}px`;
-  container.style.bottom = 'auto';
-
-  const verticalRatio = (clampedTop - minY) / Math.max(1, (maxY - minY));
-  try {
-    localStorage.setItem('doclens_fab_pos', JSON.stringify({
-      side: side,
-      ratio: Math.max(0, Math.min(1, verticalRatio))
-    }));
-  } catch (_) {}
-}
-
-function restoreFabPosition() {
-  const container = el.fabContainer;
-  if (!container) return;
-
-  let side = 'right';
-  let ratio = 0.85;
-
-  try {
-    const saved = localStorage.getItem('doclens_fab_pos');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed.side === 'left' || parsed.side === 'right') side = parsed.side;
-      if (typeof parsed.ratio === 'number' && !isNaN(parsed.ratio)) {
-        ratio = Math.max(0, Math.min(1, parsed.ratio));
-      }
-    }
-  } catch (_) {}
-
-  const { btnW, minY, maxY } = getFabBounds(container);
-  const marginX = 14;
-  const targetTop = minY + ratio * (maxY - minY);
-
-  if (side === 'left') {
-    container.style.left = `${marginX}px`;
-    container.style.right = 'auto';
-  } else {
-    container.style.left = `${Math.max(marginX, window.innerWidth - btnW - marginX)}px`;
-    container.style.right = 'auto';
-  }
-  container.style.top = `${Math.max(minY, Math.min(maxY, targetTop))}px`;
-  container.style.bottom = 'auto';
-}
+export { initFabDragAndPosition } from './fab.js';
 
 export function bindGlobalKeybindings() {
   window.addEventListener('keydown', (e) => {
@@ -240,12 +26,53 @@ export function bindGlobalKeybindings() {
         resolveConfirmDialog(false);
         return;
       }
-      closeHeaderPopovers();
-      closeAllModals();
-      closeMobileSidebar();
-      closeRepoDropdown();
+      const selPop = document.getElementById('selectionActionPopover');
+      if (selPop && selPop.style.display !== 'none') {
+        selPop.style.display = 'none';
+        return;
+      }
+      const moreMenu = document.getElementById('articleMoreMenu');
+      if (moreMenu && moreMenu.classList.contains('open')) {
+        moreMenu.classList.remove('open');
+        return;
+      }
+      if (el.listenQueueDrawer && el.listenQueueDrawer.style.display !== 'none') {
+        closeListenQueue();
+        return;
+      }
+      if (el.activeSharePassDrawer && el.activeSharePassDrawer.style.display !== 'none') {
+        el.activeSharePassDrawer.style.display = 'none';
+        return;
+      }
+      const fontPop = document.getElementById('fontPopover');
+      const appPop = document.getElementById('appMenuPopover');
+      if ((fontPop && fontPop.style.display !== 'none') || (appPop && appPop.style.display !== 'none')) {
+        closeHeaderPopovers();
+        return;
+      }
+      if (el.repoDropdownMenu && el.repoDropdownMenu.style.display !== 'none') {
+        closeRepoDropdown();
+        return;
+      }
+      if (el.sidebar && el.sidebar.classList.contains('open')) {
+        closeMobileSidebar();
+        return;
+      }
+      const pill = document.getElementById('mindmapFocusPill');
+      if (pill && pill.style.display !== 'none') {
+        hideFocusPill();
+        return;
+      }
+      const openModals = Array.from(document.querySelectorAll('.modal-overlay.open'));
+      if (openModals.length > 0) {
+        const topModal = openModals[openModals.length - 1];
+        if (topModal.dataset.dismissible !== 'false') {
+          closeModal(topModal);
+        }
+      }
     }
     if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+      if (state.isShareMode || !state.authenticated || isConfirmDialogOpen()) return;
       e.preventDefault();
       openQuickSearchModal();
     }
@@ -333,13 +160,7 @@ export function applyTheme(themeOrMode) {
     }
   }
 
-  if (window.mermaid) {
-    initMermaid();
-    document.querySelectorAll('.mermaid-wrapper').forEach(wrapper => {
-      wrapper.removeAttribute('data-rendered');
-      renderSingleMermaidChart(wrapper);
-    });
-  }
+  rerenderMermaidForTheme();
 
   updateMindmapTheme();
 }
@@ -376,10 +197,7 @@ export function initSessionSecurityActions() {
   const revokeAllBtn = document.getElementById('revokeAllSessionsBtn');
 
   const finishLogoutUI = (msg) => {
-    state.authenticated = false;
-    state.repos = [];
-    state.currentRepo = null;
-    state.currentDoc = null;
+    clearPrivateSessionState();
     clearPwaPrivateCache();
     const pop = document.getElementById('fontPopover');
     if (pop) pop.style.display = 'none';
@@ -681,7 +499,9 @@ export function openMobileSidebar() {
 export function closeMobileSidebar() {
   el.sidebar.classList.remove('open');
   el.sidebarOverlay.classList.remove('open');
-  document.body.classList.remove('modal-open');
+  if (!document.querySelector('.modal-overlay.open')) {
+    document.body.classList.remove('modal-open');
+  }
 }
 
 export function initSidebarTabs() {
@@ -697,7 +517,8 @@ export function initSidebarTabs() {
     });
   });
 
-  const savedTab = localStorage.getItem('doc_lens_sidebar_tab') || 'tree';
+  let savedTab = 'tree';
+  try { savedTab = localStorage.getItem('doc_lens_sidebar_tab') || 'tree'; } catch (_) {}
   switchSidebarTab(savedTab, false);
 }
 
@@ -739,8 +560,10 @@ export function switchSidebarTab(tabName, persist = true) {
 
 let lastFocusedBeforeModal = null;
 
-function restoreModalFocus() {
-  if (lastFocusedBeforeModal && lastFocusedBeforeModal.isConnected && typeof lastFocusedBeforeModal.focus === 'function') {
+function restoreModalFocus(closedModal = null) {
+  const curActive = typeof document !== 'undefined' ? document.activeElement : null;
+  const shouldRestore = !curActive || curActive === document.body || curActive === document.documentElement || (closedModal && closedModal.contains(curActive));
+  if (shouldRestore && lastFocusedBeforeModal && lastFocusedBeforeModal.isConnected && typeof lastFocusedBeforeModal.focus === 'function') {
     const target = lastFocusedBeforeModal;
     lastFocusedBeforeModal = null;
     requestAnimationFrame(() => {
@@ -756,9 +579,11 @@ export function openModal(modalEl) {
   if (!document.querySelector('.modal-overlay.open')) {
     lastFocusedBeforeModal = document.activeElement;
   }
+  attachModalFocusTrap(modalEl);
   modalEl.style.display = '';
   modalEl.classList.add('open');
   document.body.classList.add('modal-open');
+  focusInitialModalControl(modalEl);
 }
 
 export function closeModal(modalEl) {
@@ -769,7 +594,7 @@ export function closeModal(modalEl) {
   }
   if (!document.querySelector('.modal-overlay.open')) {
     document.body.classList.remove('modal-open');
-    restoreModalFocus();
+    restoreModalFocus(modalEl);
   }
 }
 

@@ -23,7 +23,7 @@
   left: 50%;
   bottom: calc(26px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
-  z-index: 2650;
+  z-index: var(--z-toast);
   padding: 8px 15px;
   border-radius: var(--radius-full);
   background: rgba(15, 23, 42, 0.92);
@@ -43,7 +43,7 @@
   position: fixed;
   top: 50%;
   transform: translateY(-50%);
-  z-index: 2400;
+  z-index: calc(var(--z-modal) - 50);
   padding: 8px 14px;
   border-radius: var(--radius-full);
   background: rgba(15, 23, 42, 0.86);
@@ -74,7 +74,7 @@
 /* 正文划词快捷动作浮层 */
 .selection-action-popover {
   position: fixed;
-  z-index: 2550;
+  z-index: var(--z-popover);
   display: flex;
   align-items: center;
   gap: 2px;

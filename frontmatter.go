@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -80,6 +81,11 @@ func parseMarkdownFrontmatter(markdown string) (map[string]any, string, string) 
 
 func normalizeYamlValue(v any) any {
 	switch val := v.(type) {
+	case float64:
+		if math.IsNaN(val) || math.IsInf(val, 0) {
+			return nil
+		}
+		return val
 	case time.Time:
 		if val.Hour() == 0 && val.Minute() == 0 && val.Second() == 0 && val.Nanosecond() == 0 {
 			return val.Format("2006-01-02")

@@ -2,8 +2,12 @@
 .github
 bin/
 config.yaml
+data/
+dist-pages/
 package/
 .docker-data/
+.wrangler/
+coverage.out
 docs/*
 !docs/README.md
 *.log
@@ -12,3 +16,7 @@ docs/*
 .vscode/
 *.swp
 *.bak
+tests/
+scripts/
+*.md
+!demo-book/**/*.md

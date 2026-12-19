@@ -13,7 +13,15 @@ import (
 	"time"
 )
 
-const defaultListenVoice = "zh-CN-YunyangNeural"
+const (
+	defaultListenVoice  = "zh-CN-YunyangNeural"
+	maxListenQueueItems = 200
+	maxListenTitleRunes = 512
+	maxListenPathLen    = 1024
+)
+
+var errListenItemNotFound = errors.New("queue item not found")
+var errListenQueueFull = errors.New("listen queue is full")
 
 type ListenItem struct {
 	ID       string  `json:"id"`
@@ -33,6 +41,7 @@ type ListenQueue struct {
 
 type ListenQueueManager struct {
 	mu        sync.Mutex
+	closed    bool
 	file      string
 	queue     ListenQueue
 	rm        *RepoManager
@@ -74,6 +83,9 @@ func (lm *ListenQueueManager) Close() {
 	if lm == nil {
 		return
 	}
+	lm.mu.Lock()
+	lm.closed = true
+	lm.mu.Unlock()
 	if lm.cancel != nil {
 		lm.cancel()
 	}
@@ -87,9 +99,14 @@ func (lm *ListenQueueManager) saveLocked() error {
 	}
 	tmp := lm.file + ".tmp"
 	if err := os.WriteFile(tmp, data, 0600); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, lm.file)
+	if err := os.Rename(tmp, lm.file); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func (lm *ListenQueueManager) snapshot() ListenQueue {
@@ -102,6 +119,9 @@ func (lm *ListenQueueManager) snapshot() ListenQueue {
 }
 
 func (lm *ListenQueueManager) add(repoID, relPath, title string) (ListenItem, bool, error) {
+	if len(relPath) > maxListenPathLen {
+		return ListenItem{}, false, errors.New("path too long")
+	}
 	repo, err := lm.rm.GetRepoByID(repoID)
 	if err != nil {
 		return ListenItem{}, false, err
@@ -121,7 +141,11 @@ func (lm *ListenQueueManager) add(repoID, relPath, title string) (ListenItem, bo
 	if !isAllowedDocFile(info.Name(), ext) || ext == ".pdf" {
 		return ListenItem{}, false, errors.New("document type is not supported")
 	}
-	rel, err := filepath.Rel(repo.Path, resolved)
+	realRoot, rErr := filepath.EvalSymlinks(repo.Path)
+	if rErr != nil {
+		realRoot, _ = filepath.Abs(repo.Path)
+	}
+	rel, err := filepath.Rel(realRoot, resolved)
 	if err != nil {
 		return ListenItem{}, false, err
 	}
@@ -134,24 +158,48 @@ func (lm *ListenQueueManager) add(repoID, relPath, title string) (ListenItem, bo
 			return item, false, nil
 		}
 	}
-	if strings.TrimSpace(title) == "" {
+	if len(lm.queue.Items) >= maxListenQueueItems {
+		return ListenItem{}, false, errListenQueueFull
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
 		title = strings.TrimSuffix(filepath.Base(rel), filepath.Ext(rel))
+	}
+	if rs := []rune(title); len(rs) > maxListenTitleRunes {
+		title = string(rs[:maxListenTitleRunes])
+	}
+	cleanPrefix := "/" + strings.Trim(repo.RoutePrefix, "/")
+	route := cleanPrefix + "/" + strings.TrimPrefix(rel, "/")
+	if cleanPrefix == "/" {
+		route = "/" + strings.TrimPrefix(rel, "/")
 	}
 	item := ListenItem{
 		ID: randomHex(12), RepoID: repoID, Path: rel,
-		Route: "/" + strings.Trim(repo.RoutePrefix, "/") + "/" + strings.TrimPrefix(rel, "/"),
+		Route: route,
 		Title: title, Status: "pending", AddedAt: time.Now().Unix(),
 	}
+	prevItems := make([]ListenItem, len(lm.queue.Items))
+	copy(prevItems, lm.queue.Items)
+	prevCurrent := lm.queue.CurrentID
 	lm.queue.Items = append(lm.queue.Items, item)
 	if lm.queue.CurrentID == "" {
 		lm.queue.CurrentID = item.ID
 	}
-	return item, true, lm.saveLocked()
+	if err := lm.saveLocked(); err != nil {
+		lm.queue.Items = prevItems
+		lm.queue.CurrentID = prevCurrent
+		return ListenItem{}, false, err
+	}
+	return item, true, nil
 }
 
 func (lm *ListenQueueManager) remove(id string) error {
 	lm.mu.Lock()
 	defer lm.mu.Unlock()
+	prevItems := make([]ListenItem, len(lm.queue.Items))
+	copy(prevItems, lm.queue.Items)
+	prevCurrent := lm.queue.CurrentID
+
 	items := make([]ListenItem, 0, len(lm.queue.Items))
 	for _, item := range lm.queue.Items {
 		if item.ID != id {
@@ -165,15 +213,27 @@ func (lm *ListenQueueManager) remove(id string) error {
 			lm.queue.CurrentID = items[0].ID
 		}
 	}
-	return lm.saveLocked()
+	if err := lm.saveLocked(); err != nil {
+		lm.queue.Items = prevItems
+		lm.queue.CurrentID = prevCurrent
+		return err
+	}
+	return nil
 }
 
 func (lm *ListenQueueManager) clear() error {
 	lm.mu.Lock()
 	defer lm.mu.Unlock()
+	prevItems := lm.queue.Items
+	prevCurrent := lm.queue.CurrentID
 	lm.queue.Items = []ListenItem{}
 	lm.queue.CurrentID = ""
-	return lm.saveLocked()
+	if err := lm.saveLocked(); err != nil {
+		lm.queue.Items = prevItems
+		lm.queue.CurrentID = prevCurrent
+		return err
+	}
+	return nil
 }
 
 func (lm *ListenQueueManager) progress(id string, position float64, status string) error {
@@ -181,6 +241,8 @@ func (lm *ListenQueueManager) progress(id string, position float64, status strin
 	defer lm.mu.Unlock()
 	for i := range lm.queue.Items {
 		if lm.queue.Items[i].ID == id {
+			prevItem := lm.queue.Items[i]
+			prevCurrent := lm.queue.CurrentID
 			if position >= 0 {
 				lm.queue.Items[i].Position = position
 			}
@@ -188,10 +250,15 @@ func (lm *ListenQueueManager) progress(id string, position float64, status strin
 				lm.queue.Items[i].Status = status
 			}
 			lm.queue.CurrentID = id
-			return lm.saveLocked()
+			if err := lm.saveLocked(); err != nil {
+				lm.queue.Items[i] = prevItem
+				lm.queue.CurrentID = prevCurrent
+				return err
+			}
+			return nil
 		}
 	}
-	return errors.New("queue item not found")
+	return errListenItemNotFound
 }
 
 func (lm *ListenQueueManager) prepare(item ListenItem) {
@@ -202,13 +269,13 @@ func (lm *ListenQueueManager) prepare(item ListenItem) {
 		return
 	}
 	lm.mu.Lock()
-	if lm.preparing[item.ID] {
+	if lm.closed || lm.preparing[item.ID] {
 		lm.mu.Unlock()
 		return
 	}
 	lm.preparing[item.ID] = true
-	lm.mu.Unlock()
 	lm.wg.Add(1)
+	lm.mu.Unlock()
 	go func() {
 		defer lm.wg.Done()
 		defer func() { lm.mu.Lock(); delete(lm.preparing, item.ID); lm.mu.Unlock() }()
@@ -279,7 +346,11 @@ func (a *App) handleListenQueue(w http.ResponseWriter, r *http.Request) {
 		}
 		item, added, err := a.lq.add(req.RepoID, req.Path, req.Title)
 		if err != nil {
-			writeJSONError(w, http.StatusBadRequest, err.Error())
+			if errors.Is(err, errListenQueueFull) {
+				writeJSONError(w, http.StatusBadRequest, "listen queue is full")
+				return
+			}
+			writeJSONError(w, http.StatusBadRequest, "failed to add item to listen queue")
 			return
 		}
 		if added {
@@ -319,7 +390,11 @@ func (a *App) handleListenProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.lq.progress(req.ID, req.Position, req.Status); err != nil {
-		writeJSONError(w, http.StatusNotFound, "not found")
+		if errors.Is(err, errListenItemNotFound) {
+			writeJSONError(w, http.StatusNotFound, "not found")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, "failed to save progress")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

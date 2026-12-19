@@ -12,10 +12,19 @@ import (
 )
 
 const (
-	maxUserFavorites       = 300
-	maxUserRecentReads     = 80
-	maxUserScrollPositions = 200
+	maxUserFavorites       = 500
+	maxUserRecentReads     = 100
+	maxUserScrollPositions = 1000
+	maxUserFieldRunes      = 512
 )
+
+func clampUserStr(s string, maxRunes int) string {
+	s = strings.TrimSpace(s)
+	if rs := []rune(s); len(rs) > maxRunes {
+		return string(rs[:maxRunes])
+	}
+	return s
+}
 
 type UserFavoriteItem struct {
 	Type      string `json:"type"`
@@ -42,16 +51,22 @@ type UserScrollPos struct {
 }
 
 type UserState struct {
-	Favorites       []UserFavoriteItem       `json:"favorites"`
-	RecentReads     []UserRecentRead         `json:"recent_reads"`
-	ScrollPositions map[string]UserScrollPos `json:"scroll_positions"`
-	UpdatedAt       int64                    `json:"updated_at"`
+	Favorites          []UserFavoriteItem       `json:"favorites"`
+	RecentReads        []UserRecentRead         `json:"recent_reads"`
+	ScrollPositions    map[string]UserScrollPos `json:"scroll_positions"`
+	FavoritesUpdatedAt int64                    `json:"favorites_updated_at,omitempty"`
+	RecentUpdatedAt    int64                    `json:"recent_updated_at,omitempty"`
+	PositionsUpdatedAt int64                    `json:"positions_updated_at,omitempty"`
+	UpdatedAt          int64                    `json:"updated_at"`
 }
 
 type UserStatePatch struct {
-	Favorites       *[]UserFavoriteItem      `json:"favorites,omitempty"`
-	RecentReads     *[]UserRecentRead        `json:"recent_reads,omitempty"`
-	ScrollPositions map[string]UserScrollPos `json:"scroll_positions,omitempty"`
+	Favorites          *[]UserFavoriteItem      `json:"favorites,omitempty"`
+	RecentReads        *[]UserRecentRead        `json:"recent_reads,omitempty"`
+	ScrollPositions    map[string]UserScrollPos `json:"scroll_positions,omitempty"`
+	FavoritesUpdatedAt int64                    `json:"favorites_updated_at,omitempty"`
+	RecentUpdatedAt    int64                    `json:"recent_updated_at,omitempty"`
+	PositionsUpdatedAt int64                    `json:"positions_updated_at,omitempty"`
 }
 
 type UserStateManager struct {
@@ -80,10 +95,13 @@ func NewUserStateManager(stateDir string) *UserStateManager {
 
 func normalizeUserState(in UserState) UserState {
 	out := UserState{
-		Favorites:       sanitizeFavorites(in.Favorites),
-		RecentReads:     sanitizeRecentReads(in.RecentReads),
-		ScrollPositions: sanitizeScrollPositions(in.ScrollPositions),
-		UpdatedAt:       in.UpdatedAt,
+		Favorites:          sanitizeFavorites(in.Favorites),
+		RecentReads:        sanitizeRecentReads(in.RecentReads),
+		ScrollPositions:    sanitizeScrollPositions(in.ScrollPositions),
+		FavoritesUpdatedAt: in.FavoritesUpdatedAt,
+		RecentUpdatedAt:    in.RecentUpdatedAt,
+		PositionsUpdatedAt: in.PositionsUpdatedAt,
+		UpdatedAt:          in.UpdatedAt,
 	}
 	return out
 }
@@ -95,14 +113,17 @@ func sanitizeFavorites(items []UserFavoriteItem) []UserFavoriteItem {
 	out := make([]UserFavoriteItem, 0, min(len(items), maxUserFavorites))
 	seen := make(map[string]struct{}, len(items))
 	for _, it := range items {
-		it.Path = strings.TrimSpace(it.Path)
+		it.Path = clampUserStr(it.Path, maxUserFieldRunes*2)
 		if it.Path == "" {
 			continue
 		}
 		if it.Type != "dir" {
 			it.Type = "file"
 		}
-		it.Name = strings.TrimSpace(it.Name)
+		it.FullRoute = clampUserStr(it.FullRoute, maxUserFieldRunes*2)
+		it.RepoID = clampUserStr(it.RepoID, maxUserFieldRunes)
+		it.RepoName = clampUserStr(it.RepoName, maxUserFieldRunes)
+		it.Name = clampUserStr(it.Name, maxUserFieldRunes)
 		if it.Name == "" {
 			it.Name = filepath.Base(it.Path)
 		}
@@ -126,7 +147,7 @@ func sanitizeRecentReads(items []UserRecentRead) []UserRecentRead {
 	out := make([]UserRecentRead, 0, min(len(items), maxUserRecentReads))
 	seen := make(map[string]struct{}, len(items))
 	for _, it := range items {
-		it.Path = strings.TrimSpace(it.Path)
+		it.Path = clampUserStr(it.Path, maxUserFieldRunes*2)
 		if it.Path == "" {
 			continue
 		}
@@ -134,7 +155,9 @@ func sanitizeRecentReads(items []UserRecentRead) []UserRecentRead {
 			continue
 		}
 		seen[it.Path] = struct{}{}
-		it.Name = strings.TrimSpace(it.Name)
+		it.RepoID = clampUserStr(it.RepoID, maxUserFieldRunes)
+		it.RepoName = clampUserStr(it.RepoName, maxUserFieldRunes)
+		it.Name = clampUserStr(it.Name, maxUserFieldRunes)
 		if it.Name == "" {
 			it.Name = filepath.Base(it.Path)
 		}
@@ -191,9 +214,32 @@ func (um *UserStateManager) saveLocked() error {
 	}
 	tmp := um.file + ".tmp"
 	if err := os.WriteFile(tmp, data, 0600); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, um.file)
+	if err := os.Rename(tmp, um.file); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+func cloneUserState(src UserState) UserState {
+	cp := UserState{
+		Favorites:          make([]UserFavoriteItem, len(src.Favorites)),
+		RecentReads:        make([]UserRecentRead, len(src.RecentReads)),
+		ScrollPositions:    make(map[string]UserScrollPos, len(src.ScrollPositions)),
+		FavoritesUpdatedAt: src.FavoritesUpdatedAt,
+		RecentUpdatedAt:    src.RecentUpdatedAt,
+		PositionsUpdatedAt: src.PositionsUpdatedAt,
+		UpdatedAt:          src.UpdatedAt,
+	}
+	copy(cp.Favorites, src.Favorites)
+	copy(cp.RecentReads, src.RecentReads)
+	for k, v := range src.ScrollPositions {
+		cp.ScrollPositions[k] = v
+	}
+	return cp
 }
 
 func (um *UserStateManager) Snapshot() UserState {
@@ -206,66 +252,73 @@ func (um *UserStateManager) Snapshot() UserState {
 	}
 	um.mu.Lock()
 	defer um.mu.Unlock()
-	cp := UserState{
-		Favorites:       make([]UserFavoriteItem, len(um.state.Favorites)),
-		RecentReads:     make([]UserRecentRead, len(um.state.RecentReads)),
-		ScrollPositions: make(map[string]UserScrollPos, len(um.state.ScrollPositions)),
-		UpdatedAt:       um.state.UpdatedAt,
-	}
-	copy(cp.Favorites, um.state.Favorites)
-	copy(cp.RecentReads, um.state.RecentReads)
-	for k, v := range um.state.ScrollPositions {
-		cp.ScrollPositions[k] = v
-	}
-	return cp
+	return cloneUserState(um.state)
 }
 
 func (um *UserStateManager) ApplyPatch(patch UserStatePatch) (UserState, error) {
 	um.mu.Lock()
 	defer um.mu.Unlock()
 
+	prev := cloneUserState(um.state)
+	now := time.Now().UnixMilli()
 	if patch.Favorites != nil {
-		um.state.Favorites = sanitizeFavorites(*patch.Favorites)
+		curFavTS := um.state.FavoritesUpdatedAt
+		if curFavTS == 0 {
+			curFavTS = um.state.UpdatedAt
+		}
+		if patch.FavoritesUpdatedAt == 0 || patch.FavoritesUpdatedAt >= curFavTS {
+			um.state.Favorites = sanitizeFavorites(*patch.Favorites)
+			if patch.FavoritesUpdatedAt > 0 {
+				um.state.FavoritesUpdatedAt = patch.FavoritesUpdatedAt
+			} else {
+				um.state.FavoritesUpdatedAt = now
+			}
+		}
 	}
 	if patch.RecentReads != nil {
-		um.state.RecentReads = sanitizeRecentReads(*patch.RecentReads)
+		curRecentTS := um.state.RecentUpdatedAt
+		if curRecentTS == 0 {
+			curRecentTS = um.state.UpdatedAt
+		}
+		if patch.RecentUpdatedAt == 0 || patch.RecentUpdatedAt >= curRecentTS {
+			um.state.RecentReads = sanitizeRecentReads(*patch.RecentReads)
+			if patch.RecentUpdatedAt > 0 {
+				um.state.RecentUpdatedAt = patch.RecentUpdatedAt
+			} else {
+				um.state.RecentUpdatedAt = now
+			}
+		}
 	}
 	if len(patch.ScrollPositions) > 0 {
 		if um.state.ScrollPositions == nil {
 			um.state.ScrollPositions = make(map[string]UserScrollPos)
 		}
 		for k, v := range patch.ScrollPositions {
-			p := strings.TrimSpace(k)
+			p := clampUserStr(k, maxUserFieldRunes*2)
 			if p == "" || v.Top < 0 {
 				continue
 			}
 			if v.UpdatedAt <= 0 {
-				v.UpdatedAt = time.Now().UnixMilli()
+				v.UpdatedAt = now
 			}
-			prev, exists := um.state.ScrollPositions[p]
-			if !exists || v.UpdatedAt >= prev.UpdatedAt {
+			prevPos, exists := um.state.ScrollPositions[p]
+			if !exists || v.UpdatedAt >= prevPos.UpdatedAt {
 				um.state.ScrollPositions[p] = v
 			}
 		}
 		um.state.ScrollPositions = sanitizeScrollPositions(um.state.ScrollPositions)
+		if patch.PositionsUpdatedAt > um.state.PositionsUpdatedAt {
+			um.state.PositionsUpdatedAt = patch.PositionsUpdatedAt
+		} else if patch.PositionsUpdatedAt == 0 {
+			um.state.PositionsUpdatedAt = now
+		}
 	}
-	um.state.UpdatedAt = time.Now().UnixMilli()
+	um.state.UpdatedAt = now
 	if err := um.saveLocked(); err != nil {
+		um.state = prev
 		return UserState{}, err
 	}
-
-	cp := UserState{
-		Favorites:       make([]UserFavoriteItem, len(um.state.Favorites)),
-		RecentReads:     make([]UserRecentRead, len(um.state.RecentReads)),
-		ScrollPositions: make(map[string]UserScrollPos, len(um.state.ScrollPositions)),
-		UpdatedAt:       um.state.UpdatedAt,
-	}
-	copy(cp.Favorites, um.state.Favorites)
-	copy(cp.RecentReads, um.state.RecentReads)
-	for k, v := range um.state.ScrollPositions {
-		cp.ScrollPositions[k] = v
-	}
-	return cp, nil
+	return cloneUserState(um.state), nil
 }
 
 func (a *App) handleUserState(w http.ResponseWriter, r *http.Request) {

@@ -1,8 +1,10 @@
 import {
   buildAudioUrl,
+  cancelPendingAudioFetch,
   formatAudioTime,
   playDocAudio,
   seekAudioBy,
+  setActiveSharedAudio,
   setMediaSessionPlaybackState,
   startAudioPlayback,
   toggleDocAudio
@@ -15,7 +17,7 @@ import { postMessageToSW, showPwaToast, syncAppBadge } from './pwa.js';
 import { routeTo } from './reader.js';
 import { buildSharedAudioUrl, playSharedAudio } from './share-reader.js';
 import { audioSleepState, audioState, el, offlineCachedAudioUrls, state } from './state.js';
-import { cleanDocTitle, escapeHtml } from './utils.js';
+import { cleanDocTitle, escapeHtml, joinRoute } from './utils.js';
 
 const guestListenQueueKey = 'doc_lens_guest_listen_queue_v1';
 
@@ -52,7 +54,7 @@ function getQueueItems() {
 }
 
 export async function loadListenQueue() {
-  if (state.isStaticMode || state.capabilities?.tts === false || state.ttsEnabled === false) {
+  if (state.isStaticMode || state.isLocalFolderMode || state.capabilities?.tts === false || state.ttsEnabled === false) {
     audioState.queue = { current_id: '', items: [] };
     updateListenQueueUI();
     return;
@@ -261,10 +263,16 @@ export async function clearListenQueue() {
     showPwaToast(t('audio.queueClearedToast'));
     return;
   }
-  const res = await fetch('/api/listen-queue', { method: 'DELETE' });
-  if (!res.ok) {
+  try {
+    const res = await fetch('/api/listen-queue', { method: 'DELETE' });
+    if (!res.ok) {
+      showPwaToast(t('audio.queueClearFail'), 3200);
+      await loadListenQueue();
+      return;
+    }
+  } catch (_) {
     showPwaToast(t('audio.queueClearFail'), 3200);
-    await loadListenQueue();
+    await loadListenQueue().catch(() => {});
     return;
   }
   // 顺手刷新 SW 离线缓存中的 /api/listen-queue，避免断网时复活旧队列
@@ -286,10 +294,16 @@ async function removeListenQueueItem(item) {
     saveGuestListenQueue();
     return;
   }
-  const res = await fetch('/api/listen-queue?id=' + encodeURIComponent(item.id), { method: 'DELETE' });
-  if (!res.ok) {
+  try {
+    const res = await fetch('/api/listen-queue?id=' + encodeURIComponent(item.id), { method: 'DELETE' });
+    if (!res.ok) {
+      showPwaToast(t('common.deleteFailed'), 3200);
+      await loadListenQueue();
+      return;
+    }
+  } catch (_) {
     showPwaToast(t('common.deleteFailed'), 3200);
-    await loadListenQueue();
+    await loadListenQueue().catch(() => {});
     return;
   }
   fetch('/api/listen-queue', { cache: 'no-store' }).catch(() => {});
@@ -342,7 +356,14 @@ export function playListenItem(item, immediate) {
   audioState.queueItem = item;
   audioState.restorePosition = item.position || 0;
   if (item.share_id) {
+    cancelPendingAudioFetch();
     audioState.currentDoc = null;
+    setActiveSharedAudio({
+      replay: (resumeAt) => {
+        item.position = resumeAt;
+        playListenItem(item, true);
+      }
+    });
     if (el.docAudioBar) el.docAudioBar.style.display = 'block';
     if (el.audioTrackTitle) {
       el.audioTrackTitle.textContent = item.title;
@@ -352,8 +373,12 @@ export function playListenItem(item, immediate) {
     saveGuestListenQueue();
     return;
   }
-  const doc = { repo_id: item.repo_id, rel_path: item.path, path: item.path };
+  const repoObj = Array.isArray(state.repos) ? state.repos.find(r => r.ID === item.repo_id) : null;
+  const fullRoute = item.route || (repoObj ? joinRoute(repoObj.RoutePrefix, item.path) : '');
+  const doc = { repo_id: item.repo_id, rel_path: item.path, path: item.path, fullRoute };
   if (immediate) {
+    cancelPendingAudioFetch();
+    setActiveSharedAudio(null);
     audioState.currentDoc = doc;
     if (el.docAudioBar) el.docAudioBar.style.display = 'block';
     if (el.audioTrackTitle) {
@@ -553,7 +578,15 @@ export function openAudioPlayerSheet() {
 
 export function initPodcastSheetAndSleepTimer() {
   const trackInfo = document.getElementById('audioTrackInfoBtn');
-  if (trackInfo) trackInfo.addEventListener('click', openAudioPlayerSheet);
+  if (trackInfo) {
+    trackInfo.addEventListener('click', openAudioPlayerSheet);
+    trackInfo.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openAudioPlayerSheet();
+      }
+    });
+  }
 
   const miniSleepBtn = document.getElementById('audioSleepBtn');
   if (miniSleepBtn) miniSleepBtn.addEventListener('click', cycleAudioSleepTimer);
@@ -609,7 +642,16 @@ export function initPodcastSheetAndSleepTimer() {
   if (sheetOpenDoc) {
     sheetOpenDoc.addEventListener('click', () => {
       closeAllModals();
-      const route = (audioState.queueItem && audioState.queueItem.route) || (audioState.currentDoc && audioState.currentDoc.path);
+      let route = (audioState.queueItem && audioState.queueItem.route) || (audioState.currentDoc && audioState.currentDoc.fullRoute) || '';
+      if (!route && audioState.currentDoc && audioState.currentDoc.path && String(audioState.currentDoc.path).startsWith('/')) {
+        route = audioState.currentDoc.path;
+      }
+      if (!route) {
+        const repoId = (audioState.currentDoc && audioState.currentDoc.repo_id) || (audioState.queueItem && audioState.queueItem.repo_id) || '';
+        const relPath = (audioState.currentDoc && (audioState.currentDoc.rel_path || audioState.currentDoc.path)) || (audioState.queueItem && audioState.queueItem.path) || '';
+        const repoObj = Array.isArray(state.repos) ? state.repos.find(r => r.ID === repoId) : null;
+        if (repoObj && relPath) route = joinRoute(repoObj.RoutePrefix, relPath);
+      }
       if (route && !state.isShareMode) routeTo(route);
     });
   }

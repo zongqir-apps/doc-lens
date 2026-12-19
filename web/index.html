@@ -48,10 +48,10 @@
   <!-- 顶部导航栏 (Ultra Modern Glassmorphism Header) -->
   <header class="header">
     <div class="header-left">
-      <button class="btn btn-icon-only pwa-back-btn" id="pwaBackBtn" aria-label="返回上一页" title="返回上一页" data-i18n-aria="header.backBtn" data-i18n-title="header.backBtn" style="display:none;">
+      <button type="button" class="btn btn-icon-only pwa-back-btn" id="pwaBackBtn" aria-label="返回上一页" title="返回上一页" data-i18n-aria="header.backBtn" data-i18n-title="header.backBtn" style="display:none;">
         <i data-lucide="chevron-left" width="17" height="17" stroke-width="2.2"></i>
       </button>
-      <button class="btn btn-icon-only menu-toggle-btn" id="menuBtn" aria-label="切换目录树" title="切换目录树 (Alt+B)" data-i18n-aria="header.toggleSidebar" data-i18n-title="header.toggleSidebar">
+      <button type="button" class="btn btn-icon-only menu-toggle-btn" id="menuBtn" aria-label="切换目录树" title="切换目录树 (Alt+B)" data-i18n-aria="header.toggleSidebar" data-i18n-title="header.toggleSidebar">
         <i data-lucide="menu" width="18" height="18"></i>
       </button>
       <a href="/" class="brand-title">
@@ -185,7 +185,7 @@
         <span class="btn-text" data-i18n="header.exitLocalFolderBtn">返回在线</span>
       </button>
       <input type="file" id="localFolderFileInput" class="visually-hidden-file-input" webkitdirectory multiple aria-hidden="true" tabindex="-1">
-      <input type="file" id="localFilesMobileInput" class="visually-hidden-file-input" multiple accept=".md,.markdown,.mdown,.txt,.html,.htm,.pdf,.json,.yaml,.yml,.toml,.xml,.csv,.go,.js,.ts,.py,.sh,.css,.sql,.rs,.java,.c,.cpp" aria-hidden="true" tabindex="-1">
+      <input type="file" id="localFilesMobileInput" class="visually-hidden-file-input" multiple accept=".md,.markdown,.mdown,.txt,.html,.htm,.pdf,.json,.yaml,.yml,.toml,.xml,.csv,.go,.js,.ts,.py,.sh,.css,.sql,.rs,.java,.c,.cpp,.png,.jpg,.jpeg,.gif,.webp,.svg,.avif" aria-hidden="true" tabindex="-1">
 
       <!-- 系统设置、应用离线与账户会话菜单 -->
       <div class="font-dropdown-container app-menu-container">
@@ -269,7 +269,7 @@
   <!-- 主工作区 -->
   <main class="main-layout">
     <!-- 移动端侧边抽屉遮罩 -->
-    <div class="modal-overlay" id="sidebarOverlay" style="z-index:45;"></div>
+    <div class="modal-overlay" id="sidebarOverlay"></div>
 
     <!-- 左侧文档资源管理器 -->
     <aside class="sidebar" id="sidebar">
@@ -313,17 +313,17 @@
         </div>
 
         <!-- 侧边栏高质感分段导航条 (Segmented Nav Tabs) -->
-        <nav class="sidebar-nav-tabs" id="sidebarNavTabs" aria-label="侧边栏模块切换">
-          <button class="nav-tab-item active" data-tab="tree" id="tabTreeBtn" type="button" aria-selected="true" title="知识库文件目录" data-i18n-title="sidebar.tabTreeTitle">
+        <nav class="sidebar-nav-tabs" id="sidebarNavTabs" role="tablist" aria-label="侧边栏模块切换">
+          <button class="nav-tab-item active" data-tab="tree" id="tabTreeBtn" type="button" role="tab" aria-selected="true" title="知识库文件目录" data-i18n-title="sidebar.tabTreeTitle">
             <i data-lucide="folder" width="13" height="13"></i>
             <span data-i18n="sidebar.tabTree">目录树</span>
           </button>
-          <button class="nav-tab-item" data-tab="favorites" id="tabFavBtn" type="button" aria-selected="false" title="已收藏的文档与书签" data-i18n-title="sidebar.tabFavTitle">
+          <button class="nav-tab-item" data-tab="favorites" id="tabFavBtn" type="button" role="tab" aria-selected="false" title="已收藏的文档与书签" data-i18n-title="sidebar.tabFavTitle">
             <i data-lucide="star" width="13" height="13"></i>
             <span data-i18n="sidebar.tabFav">收藏</span>
             <span class="tab-badge" id="tabFavBadge" style="display:none;">0</span>
           </button>
-          <button class="nav-tab-item" data-tab="recent" id="tabRecentBtn" type="button" aria-selected="false" title="最近阅读记录与研报" data-i18n-title="sidebar.tabRecentTitle">
+          <button class="nav-tab-item" data-tab="recent" id="tabRecentBtn" type="button" role="tab" aria-selected="false" title="最近阅读记录与研报" data-i18n-title="sidebar.tabRecentTitle">
             <i data-lucide="clock" width="13" height="13"></i>
             <span data-i18n="sidebar.tabRecent">最近</span>
           </button>
@@ -358,10 +358,10 @@
               <span data-i18n="sidebar.sectionFileTree">知识库目录</span>
             </div>
             <div class="section-actions">
-              <button class="tree-action-icon-btn" id="collapseAllBtn" aria-label="全部折叠" title="折叠所有目录" data-i18n-aria="sidebar.collapseAllTitle" data-i18n-title="sidebar.collapseAllTitle">
+              <button type="button" class="tree-action-icon-btn" id="collapseAllBtn" aria-label="全部折叠" title="折叠所有目录" data-i18n-aria="sidebar.collapseAllTitle" data-i18n-title="sidebar.collapseAllTitle">
                 <i data-lucide="minimize-2" width="13" height="13"></i>
               </button>
-              <button class="tree-action-icon-btn" id="refreshTreeBtn" aria-label="强制刷新索引" title="强制刷新索引" data-i18n-aria="sidebar.refreshTreeTitle" data-i18n-title="sidebar.refreshTreeTitle">
+              <button type="button" class="tree-action-icon-btn" id="refreshTreeBtn" aria-label="强制刷新索引" title="强制刷新索引" data-i18n-aria="sidebar.refreshTreeTitle" data-i18n-title="sidebar.refreshTreeTitle">
                 <i data-lucide="refresh-cw" width="13" height="13"></i>
               </button>
               <span class="section-toggle-chevron" aria-label="切换面板展开">
@@ -382,7 +382,7 @@
               <span data-i18n="sidebar.sectionRecentReads">最近浏览过的文章</span>
             </div>
             <div class="section-actions">
-              <button class="tree-action-icon-btn" id="clearRecentReadsBtn" aria-label="清空当前仓库浏览记录" title="清空浏览记录" data-i18n-aria="sidebar.clearRecentReadsTitle" data-i18n-title="sidebar.clearRecentReadsTitle">
+              <button type="button" class="tree-action-icon-btn" id="clearRecentReadsBtn" aria-label="清空当前仓库浏览记录" title="清空浏览记录" data-i18n-aria="sidebar.clearRecentReadsTitle" data-i18n-title="sidebar.clearRecentReadsTitle">
                 <i data-lucide="trash-2" width="13" height="13"></i>
               </button>
               <span class="section-toggle-chevron" aria-label="切换面板展开">
@@ -403,7 +403,7 @@
               <span data-i18n="sidebar.sectionRecentCreated">最新生成 / 变更研报</span>
             </div>
             <div class="section-actions">
-              <button class="tree-action-icon-btn" id="refreshRecentCreatedBtn" aria-label="刷新最新研报" title="刷新最新研报" data-i18n-aria="sidebar.refreshRecentCreatedTitle" data-i18n-title="sidebar.refreshRecentCreatedTitle">
+              <button type="button" class="tree-action-icon-btn" id="refreshRecentCreatedBtn" aria-label="刷新最新研报" title="刷新最新研报" data-i18n-aria="sidebar.refreshRecentCreatedTitle" data-i18n-title="sidebar.refreshRecentCreatedTitle">
                 <i data-lucide="refresh-cw" width="13" height="13"></i>
               </button>
               <span class="section-toggle-chevron" aria-label="切换面板展开">
@@ -486,7 +486,7 @@
 
   <!-- 手机端大纲悬浮球 (可拖动 + 左右贴边吸附 + 位置记忆) -->
   <div class="fab-container" id="fabContainer">
-    <button class="fab-btn fab-toc-btn" id="fabTocBtn" aria-label="查看大纲" title="文章大纲导轨" data-i18n-aria="toc.pageNav" data-i18n-title="toc.pageNav">
+    <button type="button" class="fab-btn fab-toc-btn" id="fabTocBtn" aria-label="查看大纲" title="文章大纲导轨" data-i18n-aria="toc.pageNav" data-i18n-title="toc.pageNav">
       <i data-lucide="list" width="20" height="20" stroke-width="2.2"></i>
     </button>
   </div>
@@ -520,13 +520,13 @@
   </div>
 
   <!-- 访问认证模态框 -->
-  <div class="modal-overlay" id="loginModal">
+  <div class="modal-overlay" id="loginModal" data-dismissible="false">
     <div class="modal-card modal-login-card" role="dialog" aria-modal="true" aria-label="身份权限认证" data-i18n-aria="auth.title">
       <div class="modal-header">
         <span class="modal-title-with-icon">
-          <div class="auth-lock-icon">
+          <span class="auth-lock-icon">
             <i data-lucide="lock" width="18" height="18"></i>
-          </div>
+          </span>
           <span data-i18n="auth.title">身份权限认证</span>
         </span>
       </div>
@@ -536,7 +536,7 @@
             请输入系统授权密码。登录后将签发 180 天长效安全凭据，后续直接秒开无需频繁输入。
           </p>
           <div class="form-group">
-            <input type="password" id="loginPass" class="text-input" placeholder="输入访问密钥..." required autofocus data-i18n-placeholder="auth.inputPlaceholder">
+            <input type="password" id="loginPass" class="text-input" placeholder="输入访问密钥..." required data-i18n-placeholder="auth.inputPlaceholder">
           </div>
           <div id="loginError" class="form-error-msg"></div>
         </div>
@@ -552,9 +552,9 @@
     <div class="modal-card modal-share-card" role="dialog" aria-modal="true" aria-label="分享此文档" data-i18n-aria="share.modalHeading">
       <div class="modal-header">
         <span class="modal-title-with-icon">
-          <div class="share-icon-box">
+          <span class="share-icon-box">
             <i data-lucide="share-2" width="16" height="16"></i>
-          </div>
+          </span>
           <span id="shareModalHeading" data-i18n="share.modalHeading">分享此文档</span>
         </span>
         <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
@@ -707,9 +707,9 @@
     <div class="modal-card modal-shares-hub-card" role="dialog" aria-modal="true" aria-label="公开分享统一管理中心" data-i18n-aria="share.hubHeading">
       <div class="modal-header">
         <span class="modal-title-with-icon">
-          <div class="share-icon-box">
+          <span class="share-icon-box">
             <i data-lucide="share-2" width="17" height="17"></i>
-          </div>
+          </span>
           <span data-i18n="share.hubHeading">公开分享统一管理中心</span>
         </span>
         <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
@@ -789,13 +789,13 @@
   </div>
 
   <!-- 访客端密码访问拦截模态框 (Passcode Required) -->
-  <div class="modal-overlay" id="sharePasscodeModal">
+  <div class="modal-overlay" id="sharePasscodeModal" data-dismissible="false">
     <div class="modal-card modal-share-passcode-card" role="dialog" aria-modal="true" aria-label="受密码保护的技术文档" data-i18n-aria="share.guestTitle">
       <div class="modal-header">
         <span class="modal-title-with-icon">
-          <div class="auth-lock-icon">
+          <span class="auth-lock-icon">
             <i data-lucide="lock" width="18" height="18"></i>
-          </div>
+          </span>
           <span data-i18n="share.guestTitle">受密码保护的技术文档</span>
         </span>
       </div>
@@ -805,7 +805,7 @@
             作者为此文档设置了访问保护，请输入访问密码后开启阅读。
           </p>
           <div class="form-group" style="margin-top:16px;">
-            <input type="text" id="guestPasscodeInput" class="text-input passcode-input-large" placeholder="请输入提取密码..." maxlength="16" required autofocus autocomplete="off" data-i18n-placeholder="share.guestInputPlaceholder">
+            <input type="text" id="guestPasscodeInput" class="text-input passcode-input-large" placeholder="请输入提取密码..." maxlength="16" required autocomplete="off" data-i18n-placeholder="share.guestInputPlaceholder">
           </div>
           <div id="sharePasscodeError" class="form-error-msg"></div>
         </div>
@@ -826,11 +826,11 @@
         </span>
         <div class="mermaid-modal-actions">
           <div class="mermaid-zoom-controls">
-            <button type="button" class="btn btn-icon-only" id="mermaidZoomOutBtn" title="缩小 (-)" data-i18n-title="mindmap.zoomOutTitle">
+            <button type="button" class="btn btn-icon-only" id="mermaidZoomOutBtn" aria-label="缩小" title="缩小 (-)" data-i18n-aria="mindmap.zoomOutTitle" data-i18n-title="mindmap.zoomOutTitle">
               <i data-lucide="minus" width="14" height="14"></i>
             </button>
-            <span class="mermaid-zoom-label" id="mermaidZoomLabel" title="点击复位 100%" data-i18n-title="mindmap.zoomResetTitle">100%</span>
-            <button type="button" class="btn btn-icon-only" id="mermaidZoomInBtn" title="放大 (+)" data-i18n-title="mindmap.zoomInTitle">
+            <span class="mermaid-zoom-label" id="mermaidZoomLabel" role="button" tabindex="0" aria-label="复位缩放 100%" title="点击复位 100%" data-i18n-aria="mindmap.zoomResetTitle" data-i18n-title="mindmap.zoomResetTitle">100%</span>
+            <button type="button" class="btn btn-icon-only" id="mermaidZoomInBtn" aria-label="放大" title="放大 (+)" data-i18n-aria="mindmap.zoomInTitle" data-i18n-title="mindmap.zoomInTitle">
               <i data-lucide="plus" width="14" height="14"></i>
             </button>
             <button type="button" class="btn btn-sm" id="mermaidFitBtn" title="居中自适应视野" data-i18n-title="mindmap.fitBtnTitle">
@@ -930,12 +930,12 @@
       <!-- 二级模式分段选择器 (Segmented Tab) 与范围选择 -->
       <div class="search-modal-tabs">
         <div class="search-mode-tabs" role="tablist">
-          <button type="button" class="search-tab-btn active" data-mode="title" id="searchTabTitle">
+          <button type="button" class="search-tab-btn active" role="tab" aria-selected="true" data-mode="title" id="searchTabTitle">
             <i data-lucide="file-text" width="13" height="13" stroke-width="1.8"></i>
             <span data-i18n="search.tabTitle">搜标题 / 路径</span>
             <kbd class="search-tab-kbd">Tab</kbd>
           </button>
-          <button type="button" class="search-tab-btn" data-mode="content" id="searchTabContent">
+          <button type="button" class="search-tab-btn" role="tab" aria-selected="false" data-mode="content" id="searchTabContent">
             <i data-lucide="hash" width="13" height="13"></i>
             <span data-i18n="search.tabContent">搜正文全文</span>
           </button>
@@ -985,7 +985,7 @@
             <i data-lucide="play" width="15" height="15" fill="currentColor" stroke="none"></i>
           </span>
         </button>
-        <div class="audio-track-info" id="audioTrackInfoBtn" title="点击展开全屏播客播放器" data-i18n-title="audio.expandPlayerTitle">
+        <div class="audio-track-info" id="audioTrackInfoBtn" role="button" tabindex="0" aria-label="展开全屏播客播放器" title="点击展开全屏播客播放器" data-i18n-aria="audio.expandPlayerTitle" data-i18n-title="audio.expandPlayerTitle">
           <div class="audio-track-title" id="audioTrackTitle" data-i18n="audio.noTrack">未加载音频</div>
           <div class="audio-track-meta">
             <span class="audio-time" id="audioCurrentTime">00:00</span>
@@ -1019,7 +1019,7 @@
           <span class="audio-sleep-text" id="audioSleepText" data-i18n="audio.sleepOffShort">定时</span>
         </button>
         <button type="button" class="audio-speed-btn" id="audioSpeedBtn" title="切换播放倍速" data-i18n-title="audio.speedTitle">1.0x</button>
-        <a class="audio-tool-btn" id="audioDownloadBtn" title="下载音频 MP3" data-i18n-title="audio.downloadTitle" download target="_blank">
+        <a class="audio-tool-btn" id="audioDownloadBtn" title="下载音频 MP3" data-i18n-title="audio.downloadTitle" download target="_blank" rel="noopener noreferrer">
           <i data-lucide="download" width="14" height="14"></i>
         </a>
         <button type="button" class="audio-tool-btn audio-close-btn" id="audioCloseBtn" aria-label="关闭音频播放条" title="关闭音频播放条" data-i18n-aria="audio.closeTitle" data-i18n-title="audio.closeTitle">
@@ -1222,6 +1222,8 @@
   </div>
 
   <script data-cfasync="false" defer src="/js/lucide.min.js"></script>
+  <script data-cfasync="false" defer src="/js/i18n-zh.js"></script>
+  <script data-cfasync="false" defer src="/js/i18n-en.js"></script>
   <script data-cfasync="false" defer src="/js/i18n.js"></script>
   <script data-cfasync="false" type="module" src="/js/app.js"></script>
 </body>

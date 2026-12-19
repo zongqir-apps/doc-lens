@@ -237,6 +237,34 @@ function applyPwaUpdateNow() {
     }, 1500);
     return;
   }
+  const installing = pwaState.registration && pwaState.registration.installing;
+  if (installing) {
+    showPwaToast(window.t ? window.t('pwa.checking') : '正在完成新版本安装...', 4000);
+    const onState = () => {
+      if (installing.state === 'installed') {
+        installing.removeEventListener('statechange', onState);
+        pwaState.waitingWorker = installing;
+        try {
+          installing.postMessage({ type: 'SKIP_WAITING' });
+        } catch (_) {
+          pwaState.reloading = true;
+          window.location.reload();
+        }
+      } else if (installing.state === 'redundant') {
+        installing.removeEventListener('statechange', onState);
+        pwaState.reloading = true;
+        window.location.reload();
+      }
+    };
+    installing.addEventListener('statechange', onState);
+    setTimeout(() => {
+      if (!pwaState.reloading) {
+        pwaState.reloading = true;
+        window.location.reload();
+      }
+    }, 10000);
+    return;
+  }
   pwaState.reloading = true;
   window.location.reload();
 }
@@ -496,7 +524,12 @@ export function initPwaExperience() {
   const appMenuBtn = document.getElementById('appMenuBtn');
   if (appMenuBtn) {
     appMenuBtn.addEventListener('click', () => {
-      refreshPwaDiagnostics(true);
+      setTimeout(() => {
+        const pop = document.getElementById('appMenuPopover');
+        if (pop && getComputedStyle(pop).display !== 'none') {
+          refreshPwaDiagnostics(true);
+        }
+      }, 0);
     });
   }
   window.addEventListener('i18n-changed', () => refreshPwaDiagnostics(false));
@@ -596,6 +629,7 @@ export function initPwaExperience() {
 
   // 注册 Service Worker（仅主站登录场景注册；访客分享页跳过，避免请求受 CF Access 保护的 / 与 /sw.js）
   if (!state.isShareMode && 'serviceWorker' in navigator && (window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then((reg) => {
         pwaState.swError = '';
@@ -618,7 +652,7 @@ export function initPwaExperience() {
       });
 
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (pwaState.reloading) return;
+      if (!hadController || pwaState.reloading) return;
       pwaState.reloading = true;
       window.location.reload();
     });

@@ -205,7 +205,7 @@ body.is-share-mode .session-popover-section {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
   padding: 5px;
-  z-index: 260;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -545,6 +545,21 @@ html.tts-disabled #listenQueueDrawer {
     margin: 16mm 14mm;
   }
 
+  :root,
+  [data-theme="dark"] {
+    --bg-app: #ffffff !important;
+    --bg-surface: #ffffff !important;
+    --bg-surface-elevated: #ffffff !important;
+    --bg-subtle: #f8fafc !important;
+    --text-primary: #111827 !important;
+    --text-secondary: #374151 !important;
+    --text-muted: #4b5563 !important;
+    --border-default: #d1d5db !important;
+    --border-subtle: #e5e7eb !important;
+    --code-bg: #f8fafc !important;
+    --code-border: #d1d5db !important;
+  }
+
   html,
   body,
   .main-layout,
@@ -582,7 +597,9 @@ html.tts-disabled #listenQueueDrawer {
   .pwa-toast-notice,
   .selection-action-popover,
   .shared-reader-footer,
-  .code-header-actions {
+  .code-header-bar,
+  .code-header-actions,
+  .mermaid-toolbar {
     display: none !important;
   }
 
@@ -628,6 +645,7 @@ html.tts-disabled #listenQueueDrawer {
   }
 
   .markdown-body table,
+  .markdown-body tr,
   .markdown-alert,
   .mermaid-wrapper,
   .markdown-body img {

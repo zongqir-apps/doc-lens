@@ -1,8 +1,19 @@
 import { fetchDocumentContent } from './api.js';
 import { renderWelcomeDashboard } from './dashboard.js';
+import {
+  clearMemoryDocCache,
+  DOC_REVALIDATE_MS,
+  getMemoryDocEntry,
+  getStoredDoc,
+  putDocCache,
+  putMemoryDocCache,
+  saveStoredDoc,
+  touchMemoryDocCheckedAt
+} from './doc-cache.js';
 import { copyContextForAgent, renderCodeDoc, renderErrorDocument, renderHtmlDoc, renderPdfDoc } from './doc-viewers.js';
 import { isFavorite, loadRecentCreated, recordRecentRead, renderFavorites, renderRecentReads, toggleFavorite } from './favorites.js';
 import { icon, SVG_ICONS } from './icons.js';
+import { isLocalFolderActive } from './local-dir-provider.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { renderMarkdownDoc, scrollToAnchor } from './markdown.js';
 import { openDocMindmap } from './mindmap.js';
@@ -11,73 +22,14 @@ import { cancelBackgroundPrefetch, scheduleSiblingDirectoryPrefetch } from './pr
 import { openMobileSidebar } from './preferences.js';
 import { cacheCurrentDocOffline } from './pwa-offline.js';
 import { pushAppHistory, replaceAppHistory, showPwaToast, updatePwaBackBtnVisibility } from './pwa.js';
-import { highlightAndScrollToSearchMatch } from './search.js';
+import { clearSearchHighlights, highlightAndScrollToSearchMatch } from './search.js';
 import { openShareModal } from './share-admin.js';
 import { el, state } from './state.js';
 import { expandPathToNode, findRepoForRoute, getExpandedDirs, loadTree, renderRepoDropdownMenu, restoreSidebarScroll } from './tree.js';
 import { getSavedScrollPos, saveDocScrollPos } from './user-state.js';
-import { copyTextToClipboard, escapeHtml, estimateReadingStats, formatStorageBytes, formatTimeAgo, safeDecodeURIComponent } from './utils.js';
+import { cleanDocTitle, copyTextToClipboard, escapeHtml, estimateReadingStats, formatStorageBytes, formatTimeAgo, joinRoute, safeDecodeURIComponent } from './utils.js';
 
-const DOC_STORAGE_PREFIX = 'doc_lens_doc_v2_';
-const DOC_REVALIDATE_MS = 20 * 1000;
-const MAX_MEMORY_DOC_CACHE = 120;
-const MAX_MEMORY_DOC_BYTES = 12 * 1024 * 1024;
-const docCacheMeta = new Map();
-let memoryDocCacheBytes = 0;
-
-function estimateDocBytes(doc) {
-  if (!doc || typeof doc !== 'object') return 0;
-  const contentLen = typeof doc.content === 'string' ? doc.content.length * 2 : 0;
-  const sizeHint = Number(doc.size || 0);
-  return Math.max(contentLen, sizeHint, 256);
-}
-
-function getStoredDoc(path) {
-  try {
-    const raw = sessionStorage.getItem(DOC_STORAGE_PREFIX + path);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.data && parsed.ts) {
-      return parsed;
-    }
-  } catch (e) {}
-  return null;
-}
-
-function saveStoredDoc(path, doc, etag = '') {
-  const payload = JSON.stringify({
-    ts: Date.now(),
-    etag: etag || docCacheMeta.get(path)?.etag || '',
-    data: doc
-  });
-  try {
-    sessionStorage.setItem(DOC_STORAGE_PREFIX + path, payload);
-  } catch (e) {
-    try {
-      for (let i = sessionStorage.length - 1; i >= 0; i--) {
-        const k = sessionStorage.key(i);
-        if (k && k.startsWith(DOC_STORAGE_PREFIX) && k !== (DOC_STORAGE_PREFIX + path)) {
-          sessionStorage.removeItem(k);
-          break;
-        }
-      }
-      sessionStorage.setItem(DOC_STORAGE_PREFIX + path, payload);
-    } catch (err) {}
-  }
-}
-
-function invalidateDocCache(path) {
-  if (state.docCache && state.docCache.has(path)) {
-    const prevMeta = docCacheMeta.get(path);
-    memoryDocCacheBytes = Math.max(0, memoryDocCacheBytes - (prevMeta?.bytes || 0));
-    state.docCache.delete(path);
-  }
-  docCacheMeta.delete(path);
-  if (state.inFlightDocs) state.inFlightDocs.delete(path);
-  try {
-    sessionStorage.removeItem(DOC_STORAGE_PREFIX + path);
-  } catch (e) {}
-}
+export { clearMemoryDocCache, getMemoryDocEntry, putMemoryDocCache, touchMemoryDocCheckedAt };
 
 function fetchDocument(fullRoute, options = {}) {
   const opts = options && typeof options === 'object' && !('aborted' in options)
@@ -109,58 +61,6 @@ function fetchDocument(fullRoute, options = {}) {
     state.inFlightDocs.set(fullRoute, p);
   }
   return p;
-}
-
-function putDocCache(route, doc, etag = '', checkedAt = Date.now()) {
-  if (!state.docCache) state.docCache = new Map();
-  if (state.docCache.size === 0) {
-    memoryDocCacheBytes = 0;
-  }
-  const prevMeta = docCacheMeta.get(route);
-  if (state.docCache.has(route)) {
-    memoryDocCacheBytes = Math.max(0, memoryDocCacheBytes - (prevMeta?.bytes || 0));
-    state.docCache.delete(route);
-  }
-  const docBytes = estimateDocBytes(doc);
-  state.docCache.set(route, doc);
-  memoryDocCacheBytes += docBytes;
-  docCacheMeta.set(route, {
-    ts: checkedAt,
-    etag: etag || prevMeta?.etag || '',
-    bytes: docBytes
-  });
-  while (
-    state.docCache.size > MAX_MEMORY_DOC_CACHE ||
-    (memoryDocCacheBytes > MAX_MEMORY_DOC_BYTES && state.docCache.size > 1)
-  ) {
-    const oldestKey = state.docCache.keys().next().value;
-    const oldMeta = docCacheMeta.get(oldestKey);
-    memoryDocCacheBytes = Math.max(0, memoryDocCacheBytes - (oldMeta?.bytes || 0));
-    state.docCache.delete(oldestKey);
-    docCacheMeta.delete(oldestKey);
-  }
-}
-
-export function getMemoryDocEntry(route) {
-  if (!route || !state.docCache || !state.docCache.has(route)) return null;
-  return {
-    doc: state.docCache.get(route),
-    meta: docCacheMeta.get(route) || null
-  };
-}
-
-export function putMemoryDocCache(route, doc, etag = '', checkedAt = Date.now()) {
-  putDocCache(route, doc, etag, checkedAt);
-}
-
-export function touchMemoryDocCheckedAt(route, etag = '', checkedAt = Date.now()) {
-  if (!route || !state.docCache || !state.docCache.has(route)) return;
-  const prevMeta = docCacheMeta.get(route) || { bytes: estimateDocBytes(state.docCache.get(route)) };
-  docCacheMeta.set(route, {
-    ts: checkedAt,
-    etag: etag || prevMeta.etag || '',
-    bytes: prevMeta.bytes || 0
-  });
 }
 
 export function isPrimaryDocLoading() {
@@ -219,7 +119,10 @@ export function renderDocumentSkeleton(path, targetRepo) {
 // =========================================================================
 // 阅读区滚动复位器：切换文档时坚决瞬间归零至最开头的最初阅读点，杜绝停留在底部的异常
 // =========================================================================
+let scrollResetGen = 0;
+
 export function resetDocScroll() {
+  const gen = ++scrollResetGen;
   if (document.activeElement && typeof document.activeElement.blur === 'function') {
     try { document.activeElement.blur(); } catch (e) {}
   }
@@ -239,6 +142,7 @@ export function resetDocScroll() {
   }
 
   const forceTop = () => {
+    if (gen !== scrollResetGen) return;
     if (!window.location.hash) {
       if (el.contentArea && el.contentArea.scrollTop !== 0) {
         el.contentArea.scrollTop = 0;
@@ -303,24 +207,30 @@ export function initReadingProgressTracker() {
 }
 
 function restoreSavedScrollOrTop(route, options = {}) {
-  const { searchQuery = '', searchSnippet = '', resetScroll = false } = options;
+  const { searchQuery = '', searchSnippet = '', resetScroll = false, hash = '' } = options;
   if (searchQuery) {
+    scrollResetGen++;
     requestAnimationFrame(() => {
       highlightAndScrollToSearchMatch(searchQuery, searchSnippet);
       updateReadingProgressUI();
     });
     return;
   }
-  if (!resetScroll && typeof window !== 'undefined' && window.location.hash) {
+  const targetHash = hash || ((typeof window !== 'undefined' && window.location.hash) ? window.location.hash : '');
+  if (!resetScroll && targetHash) {
+    scrollResetGen++;
     requestAnimationFrame(() => {
-      scrollToAnchor(window.location.hash);
-      updateReadingProgressUI();
+      requestAnimationFrame(() => {
+        scrollToAnchor(targetHash);
+        updateReadingProgressUI();
+      });
     });
     return;
   }
   if (!resetScroll && !state.isShareMode) {
     const saved = getSavedScrollPos(route);
     if (saved && saved.top > 120 && saved.ratio > 0.04 && saved.ratio < 0.97 && el.contentArea) {
+      scrollResetGen++;
       const applyPos = () => {
         if (state.currentPath !== route || !el.contentArea) return;
         const maxScroll = Math.max(0, el.contentArea.scrollHeight - el.contentArea.clientHeight);
@@ -341,17 +251,20 @@ function restoreSavedScrollOrTop(route, options = {}) {
 }
 
 export async function routeTo(urlPath, pushState = true, options = {}) {
-  // P0 绝对优先：切换文档瞬间立刻中止一切后台低优目录预缓，绝不抢占当前文章带宽
+  // P0 绝对优先：切换文档瞬间立刻中止一切后台低优目录预缓与旧文档高亮监听
   cancelBackgroundPrefetch();
+  clearSearchHighlights();
   captureCurrentDocScroll(true);
   const routeOpts = (options && typeof options === 'object') ? options : {};
+  const hashStr = routeOpts.hash ? ('#' + String(routeOpts.hash).replace(/^#/, '')) : '';
   const decodedPath = safeDecodeURIComponent(urlPath).replace(/\/+$/, '') || '/';
+  const nextHistoryUrl = decodedPath + hashStr;
   const currentUrlPath = safeDecodeURIComponent(window.location.pathname).replace(/\/+$/, '') || '/';
   if (routeOpts.replaceState) {
-    replaceAppHistory(decodedPath);
+    replaceAppHistory(nextHistoryUrl);
   } else if (pushState) {
-    if (decodedPath !== currentUrlPath) {
-      pushAppHistory(decodedPath);
+    if (decodedPath !== currentUrlPath || hashStr) {
+      pushAppHistory(nextHistoryUrl);
     } else if (window.location.hash) {
       replaceAppHistory(decodedPath);
     }
@@ -422,8 +335,9 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
   let prevDoc = null;
   let localEtag = '';
   if (state.docCache.has(decodedPath)) {
-    const memDoc = state.docCache.get(decodedPath);
-    const meta = docCacheMeta.get(decodedPath);
+    const memEntry = getMemoryDocEntry(decodedPath);
+    const memDoc = memEntry?.doc;
+    const meta = memEntry?.meta;
     prevDoc = memDoc;
     localEtag = meta?.etag || '';
     hasLocalDoc = true;
@@ -513,6 +427,14 @@ export function renderDocument(doc) {
   if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard');
   if (el.articleHeader) el.articleHeader.style.display = 'block';
 
+  const brandName = (typeof document !== 'undefined' && document.querySelector('.brand-name')?.textContent?.trim()) || 'DocLens';
+  const rawName = (doc.rel_path || doc.path || '').split('/').pop() || '';
+  const fmTitle = doc.frontmatter && typeof doc.frontmatter.title === 'string' ? doc.frontmatter.title.trim() : '';
+  const docDisplayTitle = fmTitle || cleanDocTitle(rawName);
+  if (typeof document !== 'undefined' && docDisplayTitle) {
+    document.title = `${docDisplayTitle} - ${brandName}`;
+  }
+
   updateBreadcrumbs(doc);
 
   const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
@@ -541,7 +463,7 @@ export function renderDocument(doc) {
 
   const fav = isFavorite(doc.path);
   const canShare = !state.isShareMode && state.capabilities?.share !== false;
-  const canOffline = !state.isShareMode && !state.isLocalFolderMode && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !isPdf;
+  const canOffline = !state.isShareMode && !isLocalFolderActive() && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !isPdf;
   el.articleActions.innerHTML = `
     <button class="btn-ghost btn-ghost-icon ${fav ? 'btn-favorite-active' : ''}" id="favoriteBtn" title="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}" aria-label="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}">
       ${fav ? SVG_ICONS.starFilled : SVG_ICONS.star}
@@ -734,7 +656,7 @@ function updateBreadcrumbs(doc) {
       e.preventDefault();
       const dirRelPath = folderEl.getAttribute('data-dir');
       if (!dirRelPath) return;
-      const targetPath = cleanPrefix ? `${cleanPrefix}/${dirRelPath}` : `/${dirRelPath}`;
+      const targetPath = joinRoute(cleanPrefix, dirRelPath);
       expandPathToNode(targetPath);
       if (window.innerWidth <= 900 && typeof openMobileSidebar === 'function') {
         openMobileSidebar();

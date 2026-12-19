@@ -2,7 +2,7 @@ import { icon } from './icons.js';
 import { scrollToAnchor } from './markdown.js';
 import { closeModal } from './preferences.js';
 import { replaceAppHistory, showPwaToast } from './pwa.js';
-import { el } from './state.js';
+import { el, state } from './state.js';
 import { copyTextToClipboard, escapeHtml } from './utils.js';
 
 let scrollSpyObserver = null;
@@ -241,7 +241,7 @@ export function initDesktopSidebar() {
     cssVar: '--sidebar-width',
     widthKey: 'doc_lens_sidebar_width',
     collapsedKey: 'doc_lens_sidebar_collapsed',
-    defaultWidth: 290,
+    defaultWidth: 300,
     resizingBodyClass: 'is-resizing-sidebar',
     direction: 1,
     onToggleCollapse: toggleDesktopSidebar
@@ -315,6 +315,10 @@ export function generateTOC() {
   el.mobileTocList.innerHTML = '';
 
   if (headings.length === 0) {
+    if (scrollSpyObserver) {
+      scrollSpyObserver.disconnect();
+      scrollSpyObserver = null;
+    }
     const t = window.t || ((k) => k);
     if (el.tocLevelCtrl) el.tocLevelCtrl.style.display = 'none';
     if (el.mobileTocLevelCtrl) el.mobileTocLevelCtrl.style.display = 'none';
@@ -345,9 +349,11 @@ export function generateTOC() {
     if (existingAnchor) existingAnchor.remove();
 
     const text = h.textContent.trim();
-    const id = slugifyHeading(text, usedSlugs);
+    const id = 'doc-h-' + slugifyHeading(text, usedSlugs);
     h.id = id;
+    h.dataset.headingText = text;
     const tag = h.tagName.toLowerCase();
+    const isFolderShare = Boolean(state.isShareMode && state.currentShareDoc && state.currentShareDoc.is_folder);
 
     const anchorBtn = document.createElement('a');
     anchorBtn.className = 'heading-anchor-btn';
@@ -358,9 +364,10 @@ export function generateTOC() {
     anchorBtn.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
+      h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (isFolderShare) return;
       const targetUrl = window.location.origin + window.location.pathname + window.location.search + '#' + encodeURIComponent(id);
       replaceAppHistory(window.location.pathname + window.location.search + '#' + encodeURIComponent(id));
-      h.scrollIntoView({ behavior: 'smooth', block: 'start' });
       const ok = await copyTextToClipboard(targetUrl);
       if (ok) showPwaToast(t('article.headingLinkCopied'), 2000);
     });
@@ -381,7 +388,9 @@ export function generateTOC() {
     a.title = text;
     a.addEventListener('click', (e) => {
       e.preventDefault();
-      replaceAppHistory(window.location.pathname + window.location.search + '#' + encodeURIComponent(id));
+      if (!isFolderShare) {
+        replaceAppHistory(window.location.pathname + window.location.search + '#' + encodeURIComponent(id));
+      }
       h.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     li.appendChild(a);
@@ -398,7 +407,9 @@ export function generateTOC() {
     mA.addEventListener('click', (e) => {
       e.preventDefault();
       closeModal(el.mobileTocModal);
-      replaceAppHistory(window.location.pathname + window.location.search + '#' + encodeURIComponent(id));
+      if (!isFolderShare) {
+        replaceAppHistory(window.location.pathname + window.location.search + '#' + encodeURIComponent(id));
+      }
       h.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     mLi.appendChild(mA);
@@ -554,6 +565,9 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
 
   if (spyTargets.length > 0) {
     setupScrollSpy(spyTargets);
+  } else if (scrollSpyObserver) {
+    scrollSpyObserver.disconnect();
+    scrollSpyObserver = null;
   }
 }
 

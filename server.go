@@ -104,10 +104,21 @@ func (w *rotatingLogWriter) Write(p []byte) (int, error) {
 		return 0, os.ErrClosed
 	}
 	if w.size+int64(len(p)) > w.maxBytes {
-		_ = w.file.Close()
-		w.rotateBackupsLocked()
-		if err := w.openOrRotateLocked(); err != nil {
-			return 0, err
+		if curInfo, statErr := os.Stat(w.path); statErr == nil && curInfo.Size() >= w.maxBytes {
+			oldFile := w.file
+			w.file = nil
+			_ = oldFile.Close()
+			if err := w.openOrRotateLocked(); err != nil {
+				// 打开新日志文件失败时尝试恢复旧文件句柄，防止后续日志永久丢失
+				if reopened, rErr := os.OpenFile(w.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600); rErr == nil {
+					w.file = reopened
+				}
+				return 0, err
+			}
+		} else {
+			if statErr == nil {
+				w.size = curInfo.Size()
+			}
 		}
 	}
 	n, err := w.file.Write(p)
@@ -129,10 +140,10 @@ func (w *rotatingLogWriter) Close() error {
 var indexAssetVersionRe = regexp.MustCompile(`(href|src)="(\/(?:css\/[^"?]+|js\/[^"?]+|favicon\.svg|favicon\.ico|manifest\.webmanifest))(?:\?v=[^"]*)?"`)
 
 type webAssetBundle struct {
-	indexHTML       []byte
-	swJS            []byte
-	appVersion      string
-	hashes          map[string]string
+	indexHTML        []byte
+	swJS             []byte
+	appVersion       string
+	hashes           map[string]string
 	importMapCSPHash string
 }
 
@@ -398,12 +409,23 @@ func (a *App) routes() http.Handler {
 	})
 
 	serveStaticAsset := func(w http.ResponseWriter, r *http.Request, path string) {
+		rel := strings.TrimPrefix(path, "/")
+		if rel == "" {
+			http.NotFound(w, r)
+			return
+		}
+		info, sErr := fs.Stat(webFS, rel)
+		if sErr != nil || info.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+
 		hash, hasHash := bundle.hashes[path]
 		reqVer := r.URL.Query().Get("v")
 		if hasHash {
 			etag := fmt.Sprintf(`"a_%s"`, hash)
 			w.Header().Set("ETag", etag)
-			if match := r.Header.Get("If-None-Match"); match != "" && strings.Contains(match, etag) {
+			if etagMatches(r.Header.Get("If-None-Match"), etag) {
 				if reqVer != "" && reqVer == hash {
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 				} else {
@@ -454,12 +476,10 @@ func (a *App) routes() http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", spaCSP)
 		w.Header().Set("ETag", indexETag)
-		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-		w.Header().Set("Pragma", "no-cache")
-		w.Header().Set("Expires", "0")
+		w.Header().Set("Cache-Control", "no-cache, must-revalidate")
 		w.Header().Set("CDN-Cache-Control", "no-store")
 		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
-		if match := r.Header.Get("If-None-Match"); match != "" && strings.Contains(match, indexETag) {
+		if etagMatches(r.Header.Get("If-None-Match"), indexETag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -471,19 +491,31 @@ func (a *App) routes() http.Handler {
 
 type statusLoggingResponseWriter struct {
 	http.ResponseWriter
-	statusCode int
+	statusCode  int
+	wroteHeader bool
 }
 
 func (s *statusLoggingResponseWriter) WriteHeader(code int) {
+	if s.wroteHeader {
+		return
+	}
+	s.wroteHeader = true
 	s.statusCode = code
 	s.ResponseWriter.WriteHeader(code)
 }
 
 func (s *statusLoggingResponseWriter) Write(b []byte) (int, error) {
-	if s.statusCode == 0 {
-		s.statusCode = http.StatusOK
+	if !s.wroteHeader {
+		s.wroteHeader = true
+		if s.statusCode == 0 {
+			s.statusCode = http.StatusOK
+		}
 	}
 	return s.ResponseWriter.Write(b)
+}
+
+func (s *statusLoggingResponseWriter) Unwrap() http.ResponseWriter {
+	return s.ResponseWriter
 }
 
 func redactSensitiveURI(u *url.URL) string {
@@ -553,8 +585,8 @@ func (w *gzipResponseWriter) WriteHeader(code int) {
 		return
 	}
 	w.statusCode = code
-	// 延迟真正写出响应头到首次 Write 或 Close，避免空响应体（如 405/204/304）误带 Content-Encoding: gzip
-	if code == http.StatusNotModified || code == http.StatusNoContent {
+	// 延迟真正写出响应头到首次 Write 或 Close，避免空响应体（如 405/204/206/304）误带 Content-Encoding: gzip
+	if code == http.StatusNotModified || code == http.StatusNoContent || code == http.StatusPartialContent {
 		w.wroteHeader = true
 		w.Header().Del("Content-Encoding")
 		w.ResponseWriter.WriteHeader(code)
@@ -570,8 +602,11 @@ func (w *gzipResponseWriter) Write(b []byte) (int, error) {
 		if w.statusCode == 0 {
 			w.statusCode = http.StatusOK
 		}
-		if len(b) > 0 && w.Header().Get("Content-Encoding") == "" {
+		if len(b) > 0 && w.statusCode != http.StatusPartialContent && w.Header().Get("Content-Encoding") == "" {
 			w.Header().Del("Content-Length")
+			if etag := w.Header().Get("ETag"); etag != "" && !strings.HasPrefix(etag, "W/") {
+				w.Header().Set("ETag", "W/"+etag)
+			}
 			w.Header().Set("Content-Encoding", "gzip")
 			w.compressed = true
 			gz := gzipWriterPool.Get().(*gzip.Writer)
@@ -630,7 +665,7 @@ func (a *App) gzipMiddleware(next http.Handler) http.Handler {
 
 		// 凡支持内容协商的端点必须始终附带 Vary: Accept-Encoding，防止 CDN 混淆压缩与明文缓存
 		w.Header().Add("Vary", "Accept-Encoding")
-		if r.Method == http.MethodHead || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		if r.Method == http.MethodHead || r.Header.Get("Range") != "" || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 			next.ServeHTTP(w, r)
 			return
 		}

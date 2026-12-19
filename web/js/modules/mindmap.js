@@ -48,6 +48,15 @@ let currentHoveredNodeDatum = null;
 
 let pillHideTimeout = null;
 let focusPillSeq = 0;
+let mindmapOpenSeq = 0;
+
+function applyExternalLinkAttrs(svgEl) {
+  if (!svgEl) return;
+  svgEl.querySelectorAll('a').forEach(a => {
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener noreferrer');
+  });
+}
 
 // 安全清洗思维导图树：拦截 markmap Transformer 默认 html:true 导致的原生标签/事件/危险链接注入
 export function sanitizeMindmapTree(node, customPurify = null) {
@@ -244,6 +253,7 @@ async function renderCurrentMindmapView() {
   setTreeFoldDepth(treeToRender, 0, currentMindmapExpandDepth);
 
   await currentMarkmapInstance.setData(treeToRender);
+  applyExternalLinkAttrs(document.getElementById('mindmapSvg'));
   updateMindmapBreadcrumbs();
 
   setTimeout(() => {
@@ -315,10 +325,12 @@ export async function openDocMindmap(doc) {
   }
   if (svgEl) svgEl.style.opacity = '0';
 
+  const seq = ++mindmapOpenSeq;
   openModal(modal);
 
   try {
     await ensureMarkmapLoaded();
+    if (seq !== mindmapOpenSeq || !modal.classList.contains('open')) return;
 
     const transformer = new window.markmap.Transformer();
     const { root } = transformer.transform(doc.content);
@@ -396,11 +408,8 @@ export async function openDocMindmap(doc) {
     currentMarkmapInstance = mm;
     updateMindmapBreadcrumbs();
 
-    // 安全保护：确保脑图内部所有的外链在新标签页打开，防止页面跳转丢失工作区
-    svgEl.querySelectorAll('a').forEach(a => {
-      a.setAttribute('target', '_blank');
-      a.setAttribute('rel', 'noopener noreferrer');
-    });
+    // 安全保护：确保脑图内部所有的外链（含后续展开/下钻动态挂载）在新标签页打开，防止丢失工作区
+    applyExternalLinkAttrs(svgEl);
 
     // 鼠标悬停在分支节点上时，弹出操作气泡按钮（聚焦下钻 / 定位正文）
     svgEl.onmouseover = (e) => {
@@ -424,6 +433,11 @@ export async function openDocMindmap(doc) {
 
     // 单击：平滑居中聚焦节点并显示操作气泡（点击圆点则折叠/展开）
     svgEl.onclick = (e) => {
+      const linkEl = e.target.closest('a');
+      if (linkEl && linkEl.getAttribute('href')) {
+        linkEl.setAttribute('target', '_blank');
+        linkEl.setAttribute('rel', 'noopener noreferrer');
+      }
       const nodeGroup = e.target.closest('g.markmap-node');
       if (!nodeGroup) {
         hideFocusPill();
@@ -433,10 +447,21 @@ export async function openDocMindmap(doc) {
       if (!datum) return;
 
       if (!e.target.closest('circle')) {
-        if (!(datum.state && datum.state.depth === 1)) {
-          showFocusPillForNode(nodeGroup, datum);
+        hideFocusPill();
+        const maybePromise = mm.centerNode(datum);
+        const showAfterCenter = () => {
+          if (seq !== mindmapOpenSeq || !modal.classList.contains('open') || !nodeGroup.isConnected) return;
+          if (!(datum.state && datum.state.depth === 1)) {
+            showFocusPillForNode(nodeGroup, datum);
+          }
+        };
+        if (maybePromise && typeof maybePromise.then === 'function') {
+          maybePromise.then(showAfterCenter).catch(showAfterCenter);
+        } else {
+          setTimeout(showAfterCenter, 280);
         }
-        mm.centerNode(datum);
+      } else {
+        setTimeout(() => applyExternalLinkAttrs(svgEl), 80);
       }
     };
 
@@ -479,12 +504,13 @@ export async function openDocMindmap(doc) {
 
     // 首次布局完成后自适应视口
     setTimeout(() => {
-      if (currentMarkmapInstance) {
+      if (seq === mindmapOpenSeq && currentMarkmapInstance === mm && modal.classList.contains('open')) {
         currentMarkmapInstance.fit();
       }
     }, 120);
 
   } catch (err) {
+    if (seq !== mindmapOpenSeq) return;
     console.error('Failed to render mindmap:', err);
     if (loadingEl) {
       loadingEl.style.display = 'flex';

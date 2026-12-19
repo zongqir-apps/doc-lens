@@ -67,12 +67,21 @@ func pruneTimestamps(times []time.Time, cutoff time.Time) []time.Time {
 }
 
 var (
-	limiter          = NewRateLimiter()
-	sharePassLimiter = NewRateLimiter()
+	limiter               = NewRateLimiter()
+	sharePassLimiter      = NewRateLimiter()
+	shareAggregateLimiter = NewRateLimiter()
 )
 
 // Allow 检查 15 分钟内输错密码/提取码是否超过 5 次
 func (r *RateLimiter) Allow(key string) bool {
+	return r.AllowWithLimit(key, 5)
+}
+
+// AllowWithLimit 检查 15 分钟内失败次数是否低于指定阈值
+func (r *RateLimiter) AllowWithLimit(key string, maxFailures int) bool {
+	if maxFailures <= 0 {
+		maxFailures = 5
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -86,7 +95,7 @@ func (r *RateLimiter) Allow(key string) bool {
 		return true
 	}
 	r.failures.Add(key, valid)
-	return len(valid) < 5
+	return len(valid) < maxFailures
 }
 
 // AllowAttempt 限制单个 IP 的登录请求频次（30 秒内最多 10 次，在进入 bcrypt 前拦截突发爆破）
@@ -348,18 +357,19 @@ func (s *SessionEpochStore) RevokeAll() (int64, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := s.epoch.Add(1)
-	if s.filePath == "" {
-		return next, nil
+	next := s.epoch.Load() + 1
+	if s.filePath != "" {
+		tmp := s.filePath + ".tmp"
+		if err := os.WriteFile(tmp, []byte(fmt.Sprintf("%d\n", next)), 0600); err != nil {
+			_ = os.Remove(tmp)
+			return s.epoch.Load(), err
+		}
+		if err := os.Rename(tmp, s.filePath); err != nil {
+			_ = os.Remove(tmp)
+			return s.epoch.Load(), err
+		}
 	}
-	tmp := s.filePath + ".tmp"
-	if err := os.WriteFile(tmp, []byte(fmt.Sprintf("%d\n", next)), 0600); err != nil {
-		return next, err
-	}
-	if err := os.Rename(tmp, s.filePath); err != nil {
-		_ = os.Remove(tmp)
-		return next, err
-	}
+	s.epoch.Store(next)
 	return next, nil
 }
 
@@ -399,6 +409,9 @@ func CreateSessionToken(secret string, days int) (string, error) {
 }
 
 func ValidateSessionToken(token, secret string) bool {
+	if strings.TrimSpace(secret) == "" {
+		return false
+	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 2 {
 		return false
@@ -500,9 +513,23 @@ func GetClientIP(r *http.Request) string {
 			}
 		}
 		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			// 自右向左遍历跳过可信代理，取首个不可信的真实客户端 IP，防止客户端伪造左侧 XFF 绕过限流
 			parts := strings.Split(xff, ",")
-			if ip := strings.TrimSpace(parts[0]); ip != "" && net.ParseIP(ip) != nil {
-				return ip
+			var fallback string
+			for i := len(parts) - 1; i >= 0; i-- {
+				ip := strings.TrimSpace(parts[i])
+				if ip == "" || net.ParseIP(ip) == nil {
+					continue
+				}
+				if fallback == "" {
+					fallback = ip
+				}
+				if !isTrustedProxyIP(ip) {
+					return ip
+				}
+			}
+			if fallback != "" {
+				return fallback
 			}
 		}
 	}

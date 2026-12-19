@@ -3,8 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -17,16 +15,16 @@ import (
 )
 
 type SearchResultItem struct {
-	RepoID      string `json:"repo_id"`
-	RepoName    string `json:"repo_name"`
-	Path        string `json:"path"`        // 相对路径
-	FullRoute   string `json:"full_route"`  // 前端路由地址，如 /notes/guide.md
-	Title       string `json:"title"`       // 提取的 Markdown 标题或文件名
-	Snippet     string `json:"snippet"`     // 命中的上下文摘要
-	LineNumber  int    `json:"line_number"` // 命中行号 (正文检索模式)
-	Ext         string `json:"ext"`         // 扩展名
-	ModTime     int64  `json:"mod_time"`
-	Score       int    `json:"-"`
+	RepoID     string `json:"repo_id"`
+	RepoName   string `json:"repo_name"`
+	Path       string `json:"path"`        // 相对路径
+	FullRoute  string `json:"full_route"`  // 前端路由地址，如 /notes/guide.md
+	Title      string `json:"title"`       // 提取的 Markdown 标题或文件名
+	Snippet    string `json:"snippet"`     // 命中的上下文摘要
+	LineNumber int    `json:"line_number"` // 命中行号 (正文检索模式)
+	Ext        string `json:"ext"`         // 扩展名
+	ModTime    int64  `json:"mod_time"`
+	Score      int    `json:"-"`
 }
 
 // Search 执行标题/路径快速匹配或正文全文检索
@@ -91,9 +89,10 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 			fullRoute = "/" + cleanPath
 		}
 		title := node.Name
-		ext := strings.ToLower(filepath.Ext(node.Name))
-		if ext != "" {
-			title = strings.TrimSuffix(node.Name, ext)
+		rawExt := filepath.Ext(node.Name)
+		ext := strings.ToLower(rawExt)
+		if rawExt != "" {
+			title = strings.TrimSuffix(node.Name, rawExt)
 		}
 		return SearchResultItem{
 			RepoID:    repo.ID,
@@ -107,7 +106,14 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 		}
 	}
 
-	for _, repo := range repos {
+	// 按物理根路径深度降序排序，确保跨库去重时优先保留专属子仓而非父级聚合仓
+	orderedTitleRepos := make([]*RepoConfig, len(repos))
+	copy(orderedTitleRepos, repos)
+	sort.SliceStable(orderedTitleRepos, func(i, j int) bool {
+		return len(resolveCanonicalDir(orderedTitleRepos[i].Path)) > len(resolveCanonicalDir(orderedTitleRepos[j].Path))
+	})
+
+	for _, repo := range orderedTitleRepos {
 		cached, err := rm.GetCachedTree(repo.ID, false)
 		if err != nil || cached == nil || cached.Root == nil {
 			continue
@@ -225,9 +231,16 @@ func (rm *RepoManager) searchContent(parentCtx context.Context, repos []*RepoCon
 
 	lowerQ := strings.ToLower(query)
 
+	// 按物理根路径深度降序排序，确保跨库去重时优先保留专属子仓而非父级聚合仓
+	orderedRepos := make([]*RepoConfig, len(repos))
+	copy(orderedRepos, repos)
+	sort.SliceStable(orderedRepos, func(i, j int) bool {
+		return len(resolveCanonicalDir(orderedRepos[i].Path)) > len(resolveCanonicalDir(orderedRepos[j].Path))
+	})
+
 	var candidates []contentSearchCandidate
 	seenRealPaths := make(map[string]struct{})
-	for _, repo := range repos {
+	for _, repo := range orderedRepos {
 		cached, err := rm.GetCachedTree(repo.ID, false)
 		if err != nil || cached == nil || cached.Root == nil {
 			continue
@@ -240,8 +253,8 @@ func (rm *RepoManager) searchContent(parentCtx context.Context, repos []*RepoCon
 			}
 			if !node.IsDir {
 				ext := strings.ToLower(filepath.Ext(node.Name))
-				// 仅全文检索文本与代码类白名单（跳过二进制 PDF），单文件限制最大 3MB
-				if allowedDocExtensions[ext] && ext != ".pdf" && node.Size <= 3*1024*1024 {
+				// 仅全文检索文本与代码类白名单（含 Dockerfile/Makefile，跳过二进制 PDF），单文件限制最大 3MB
+				if isAllowedDocFile(node.Name, ext) && ext != ".pdf" && node.Size <= 3*1024*1024 {
 					// 跨库按物理路径去重（优先保留专属业务仓库结果，避免 all-code 重复扫描）
 					realKey := filepath.Clean(filepath.Join(repo.Path, filepath.FromSlash(node.Path)))
 					if _, dup := seenRealPaths[realKey]; !dup {
@@ -353,7 +366,8 @@ func scanFileForQuery(ctx context.Context, repo *RepoConfig, node *TreeNode, abs
 		return SearchResultItem{}, false
 	}
 
-	reader := bufio.NewReader(f)
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 	lineNum := 0
 	matchedLine := ""
 	matchedLineNum := 0
@@ -363,7 +377,8 @@ func scanFileForQuery(ctx context.Context, repo *RepoConfig, node *TreeNode, abs
 	docTitle := ""
 	score := 20
 
-	ext := strings.ToLower(filepath.Ext(node.Name))
+	rawExt := filepath.Ext(node.Name)
+	ext := strings.ToLower(rawExt)
 	isMarkdown := ext == ".md" || ext == ".markdown" || ext == ".mdown"
 	nameLower := strings.ToLower(node.Name)
 
@@ -378,26 +393,12 @@ func scanFileForQuery(ctx context.Context, repo *RepoConfig, node *TreeNode, abs
 		}
 	}
 
-	for {
+	for scanner.Scan() {
 		if ctx.Err() != nil {
 			return SearchResultItem{}, false
 		}
-		lineBytes, isPrefix, err := reader.ReadLine()
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			return SearchResultItem{}, false
-		}
-		// 如果一行过长被切分，忽略后续长尾部分避免内存占用
-		if isPrefix {
-			for isPrefix && err == nil {
-				_, isPrefix, err = reader.ReadLine()
-			}
-		}
-
 		lineNum++
-		line := string(lineBytes)
+		line := scanner.Text()
 		trimmed := strings.TrimSpace(line)
 		lowerLine := strings.ToLower(line)
 		isHeading := isMarkdown && strings.HasPrefix(trimmed, "#")
@@ -506,8 +507,8 @@ func scanFileForQuery(ctx context.Context, repo *RepoConfig, node *TreeNode, abs
 	snippet := makeSnippet(matchedLine, bestAnchorTerm, 140)
 
 	if docTitle == "" {
-		if ext != "" {
-			docTitle = strings.TrimSuffix(node.Name, ext)
+		if rawExt != "" {
+			docTitle = strings.TrimSuffix(node.Name, rawExt)
 		} else {
 			docTitle = node.Name
 		}

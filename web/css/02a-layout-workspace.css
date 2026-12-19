@@ -297,13 +297,14 @@ body.is-resizing-sidebar .sidebar {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  width: 260px;
+  width: min(260px, calc(100vw - 24px));
+  max-width: 100%;
   background-color: var(--bg-surface-elevated);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
   padding: 8px;
-  z-index: 1000;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   gap: 4px;

@@ -248,18 +248,18 @@ func TestWatcher_UnreliableFSDetectionAndWatchModes(t *testing.T) {
 		magic      int64
 		unreliable bool
 	}{
-		{0x6969, true},       // NFS
-		{0x517b, true},       // SMB
-		{0xff534d42, true},   // CIFS
-		{0xfe534d42, true},   // SMB2
-		{0x01021997, true},   // 9p
-		{0x65735546, true},   // FUSE / VirtioFS
-		{0x786f4256, true},   // VBoxSF
-		{0xbacbacbc, true},   // VMHGFS
-		{0x00c36400, true},   // Ceph
-		{0xef53, false},      // ext4
-		{0x9123683e, false},  // btrfs
-		{0x58465342, false},  // xfs
+		{0x6969, true},      // NFS
+		{0x517b, true},      // SMB
+		{0xff534d42, true},  // CIFS
+		{0xfe534d42, true},  // SMB2
+		{0x01021997, true},  // 9p
+		{0x65735546, true},  // FUSE / VirtioFS
+		{0x786f4256, true},  // VBoxSF
+		{0xbacbacbc, true},  // VMHGFS
+		{0x00c36400, true},  // Ceph
+		{0xef53, false},     // ext4
+		{0x9123683e, false}, // btrfs
+		{0x58465342, false}, // xfs
 	} {
 		_, got := isUnreliableNotifyFSType(tc.magic)
 		if got != tc.unreliable {

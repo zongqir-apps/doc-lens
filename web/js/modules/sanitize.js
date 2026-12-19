@@ -12,16 +12,30 @@ export function fixBrokenEmphasis(text) {
   const lines = text.split('\n');
   const result = [];
   let inFencedBlock = false;
+  let fenceChar = '';
+  let fenceLen = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const trimmed = line.trimStart();
 
-    // 围栏代码块开关 (``` or ~~~)
-    if (/^(`{3,}|~{3,})/.test(trimmed)) {
-      inFencedBlock = !inFencedBlock;
-      result.push(line);
-      continue;
+    // 围栏代码块开关 (精确匹配开启字符与最小长度，防止嵌套围栏误切换)
+    const fenceMatch = trimmed.match(/^(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      if (!inFencedBlock) {
+        inFencedBlock = true;
+        fenceChar = marker[0];
+        fenceLen = marker.length;
+        result.push(line);
+        continue;
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen && /^\s*$/.test(trimmed.slice(marker.length))) {
+        inFencedBlock = false;
+        fenceChar = '';
+        fenceLen = 0;
+        result.push(line);
+        continue;
+      }
     }
     if (inFencedBlock) {
       result.push(line);
@@ -61,11 +75,17 @@ export function fixBrokenEmphasis(text) {
         return `**${t}**`;
       });
 
-      // 3. 斜体: * content * → *content*
-      s = s.replace(/(?<!\*)\*([ \t]*)([^\n*+=<>]+?)([ \t]*)\*(?!\*)/g, (match, p1, p2, p3) => {
+      // 3. 斜体: * content * → *content*（保留乘法运算符 2 * 3 * 4 与通配符 *.js and *.ts）
+      s = s.replace(/(?<!\*)\*([ \t]*)([^\n*+=<>]+?)([ \t]*)\*(?!\*)/g, (match, p1, p2, p3, offset, full) => {
         if (!p1 && !p3) return match;
         const t = p2.trim();
         if (!t) return match;
+        const prevChar = offset > 0 ? full[offset - 1] : '';
+        const nextChar = full[offset + match.length] || '';
+        // 两侧均为纯空格的独立星号（如 "2 * 3 * 4"）是算术乘法，不改写
+        if (p1 && p3 && /\s/.test(prevChar) && /\s/.test(nextChar)) return match;
+        // 闭合星号紧跟文件名后缀且开启星号后无空格（如 "*.js and *.ts"）属于 glob，不改写
+        if (!p1 && p3 && /\.[a-z0-9]+$/i.test(nextChar ? full.slice(offset + match.length) : '')) return match;
         return `*${t}*`;
       });
 
@@ -82,9 +102,9 @@ export function isSafeHtmlUrl(rawVal, attrName, tagName) {
   if (!rawVal) return false;
   const trimmed = String(rawVal).trim();
   if (!trimmed) return false;
-  // 剔除控制字符和空白后检测协议，防止 "java\tscript:" 等绕过
+  // 剔除控制字符和空白后检测协议，防止 "java\tscript:" 等绕过，同时拦截 //, /\, \\ 协议相对 URL
   const normalized = trimmed.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
-  if (normalized.startsWith('//')) return false;
+  if (/^[/\\]{2}/.test(normalized)) return false;
   if (normalized.startsWith('#') || normalized.startsWith('/') || normalized.startsWith('./') || normalized.startsWith('../')) {
     return true;
   }
@@ -95,8 +115,11 @@ export function isSafeHtmlUrl(rawVal, attrName, tagName) {
     return true;
   }
   if (tagName === 'img' && attrName === 'src') {
-    // 仅允许安全的栅格图片 data URI，严禁 data:image/svg+xml 或 data:text/html
+    // 仅允许安全的栅格图片 data URI 或同源本地文件夹预览 blob: URL，严禁 data:image/svg+xml
     if (/^data:image\/(png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=]+$/i.test(normalized)) {
+      return true;
+    }
+    if (typeof location !== 'undefined' && location.origin && location.origin !== 'null' && normalized.startsWith('blob:' + location.origin.toLowerCase() + '/')) {
       return true;
     }
   }
@@ -122,7 +145,8 @@ export const DOMPURIFY_CONFIG = {
     'form', 'textarea', 'select', 'option', 'button', 'frame', 'frameset',
     'noscript', 'template', 'svg', 'math', 'title', 'xmp', 'noembed', 'noframes'
   ],
-  FORBID_ATTR: ['style', 'srcdoc'],
+  FORBID_ATTR: ['style', 'srcdoc', 'id', 'name'],
+  SANITIZE_NAMED_PROPS: true,
   ALLOW_DATA_ATTR: false
 };
 
@@ -159,12 +183,24 @@ export function configureDomPurifyInstance(purify) {
       node.setAttribute('disabled', '');
     }
 
-    for (const attrName of ['href', 'src']) {
+    for (const attrName of ['href', 'src', 'poster', 'cite', 'action', 'formaction', 'xlink:href']) {
       if (node.hasAttribute && node.hasAttribute(attrName)) {
         const val = node.getAttribute(attrName);
         if (!isSafeHtmlUrl(val, attrName, tag)) {
           node.removeAttribute(attrName);
         }
+      }
+    }
+
+    if (node.hasAttribute && node.hasAttribute('srcset')) {
+      const srcsetVal = node.getAttribute('srcset') || '';
+      const candidates = srcsetVal.split(',').map((s) => s.trim()).filter(Boolean);
+      const allSafe = candidates.length > 0 && candidates.every((entry) => {
+        const urlToken = entry.split(/\s+/)[0];
+        return isSafeHtmlUrl(urlToken, 'src', tag);
+      });
+      if (!allSafe) {
+        node.removeAttribute('srcset');
       }
     }
 
@@ -220,6 +256,10 @@ export function extractMathPlaceholders(markdown, store) {
           i = closeIdx + ticks;
           continue;
         }
+        // 未闭合反引号必须前移游标，杜绝 indexOf 返回当前位置导致的无限死循环 / 标签页 OOM
+        parts.push({ code: false, text: line.slice(i, i + ticks) });
+        i += ticks;
+        continue;
       }
       const nextTick = line.indexOf('`', i);
       if (nextTick === -1) {

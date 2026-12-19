@@ -1,5 +1,6 @@
-import { fetchRecentDocs } from './api.js';
+import { fetchRecentDocs, isMultiLocaleStaticBook } from './api.js';
 import { icon, SVG_ICONS } from './icons.js';
+import { isLocalFolderActive } from './local-dir-provider.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { openMobileSidebar } from './preferences.js';
 import { pushAppHistory } from './pwa.js';
@@ -8,7 +9,9 @@ import { openQuickSearchModal } from './search.js';
 import { el, state } from './state.js';
 import { buildHomeToc } from './toc.js';
 import { expandPathToNode, extractRecentDocsFromTree, findRepoForRoute, selectRepo } from './tree.js';
-import { escapeHtml, formatTimeAgo, safeDecodeURIComponent } from './utils.js';
+import { escapeHtml, formatTimeAgo, joinRoute, safeDecodeURIComponent } from './utils.js';
+
+let recentDashboardSeq = 0;
 
 function extractChaptersFromTree(treeData, cleanPrefix) {
   if (!treeData || !treeData.children) return [];
@@ -21,7 +24,7 @@ function extractChaptersFromTree(treeData, cleanPrefix) {
     node.children.forEach(c => {
       if (!c.is_dir) {
         if (/\.(md|markdown|mdown|html|txt|pdf)$/i.test(c.name)) {
-          const fullRoute = cleanPrefix + '/' + c.path.replace(/^\/+/, '');
+          const fullRoute = joinRoute(cleanPrefix, c.path);
           docs.push({
             name: c.name.replace(/\.(md|markdown|mdown|html)$/i, ''),
             rawName: c.name,
@@ -61,7 +64,7 @@ function extractChaptersFromTree(treeData, cleanPrefix) {
         name: c.name.replace(/\.(md|markdown|mdown|html)$/i, ''),
         rawName: c.name,
         path: c.path,
-        fullRoute: cleanPrefix + '/' + c.path.replace(/^\/+/, ''),
+        fullRoute: joinRoute(cleanPrefix, c.path),
         modTime: c.mod_time,
         size: c.size,
         ext: c.ext || ''
@@ -73,8 +76,10 @@ function extractChaptersFromTree(treeData, cleanPrefix) {
 }
 
 async function fetchRecentDocsForDashboard(repoID) {
+  const seq = ++recentDashboardSeq;
   try {
     const files = await fetchRecentDocs(repoID, 12);
+    if (seq !== recentDashboardSeq || state.currentDoc || (state.currentRepo && state.currentRepo.ID !== repoID)) return;
     if (!files || files.length === 0) return;
     const grid = document.getElementById('welcomeRecentGrid');
     if (!grid) return;
@@ -116,6 +121,8 @@ async function fetchRecentDocsForDashboard(repoID) {
 
 export function renderWelcomeDashboard() {
   state.currentDoc = null;
+  state.prevDoc = null;
+  state.nextDoc = null;
   if (el.articleContainer) el.articleContainer.classList.add('is-dashboard');
   if (el.articleHeader) el.articleHeader.style.display = 'none';
   if (el.docPagination) el.docPagination.style.display = 'none';
@@ -127,6 +134,10 @@ export function renderWelcomeDashboard() {
   const t = window.t || ((k) => k);
   const currentRepo = state.currentRepo || state.repos[0];
   const repoName = currentRepo ? currentRepo.Name : t('header.repoBreadcrumb');
+  const brandName = (typeof document !== 'undefined' && document.querySelector('.brand-name')?.textContent?.trim()) || 'DocLens';
+  if (typeof document !== 'undefined') {
+    document.title = currentRepo?.Description ? `${repoName} - ${currentRepo.Description}` : `${repoName} - ${brandName}`;
+  }
   const cleanPrefix = '/' + (currentRepo.RoutePrefix || '').replace(/^\/+|\/+$/g, '');
 
   if (el.headerBreadcrumbs) {
@@ -239,7 +250,8 @@ export function renderWelcomeDashboard() {
 
   // 5. 紧凑横向仓库切换条（仅多仓时显示，替代冗长的集群树与宿主机路径暴露）
   let repoPillsHtml = '';
-  if (state.repos.length > 1) {
+  const showRepoPills = state.repos.length > 1 && !isMultiLocaleStaticBook() && !isLocalFolderActive() && !state.staticManifest?.single_book;
+  if (showRepoPills) {
     repoPillsHtml = `
       <div class="home-repo-pills" role="tablist" aria-label="${escapeHtml(t('sidebar.switchRepoSpace'))}">
         ${state.repos.map(r => {

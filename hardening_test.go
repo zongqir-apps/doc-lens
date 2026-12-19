@@ -624,7 +624,7 @@ func TestSecurity_SPACSPAndImmutableVersionedAssets(t *testing.T) {
 	}
 
 	// 3. 音频 URL 特殊字符编码与 SaveConfig 不持久化明文初始密码
-	audioURL := buildAudioStreamURL("r1", "C++/Q&A #1 100%.md", "zh-CN-YunyangNeural")
+	audioURL := buildAudioStreamURL("r1", "C++/Q&A #1 100%.md", "zh-CN-YunyangNeural", 0)
 	if strings.Contains(audioURL, "#1") || strings.Contains(audioURL, "Q&A") {
 		t.Fatalf("buildAudioStreamURL failed to escape special chars: %s", audioURL)
 	}

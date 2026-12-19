@@ -1,10 +1,11 @@
-import { searchDocuments } from './api.js';
+import { isMultiLocaleStaticBook, searchDocuments } from './api.js';
 import { icon, SVG_ICONS } from './icons.js';
+import { isLocalFolderActive } from './local-dir-provider.js';
 import { closeAllModals, closeMobileSidebar, closeModal, openModal } from './preferences.js';
 import { routeTo } from './reader.js';
 import { el, state } from './state.js';
 import { extractRecentDocsFromTree } from './tree.js';
-import { escapeHtml, formatTimeAgo } from './utils.js';
+import { escapeHtml, formatTimeAgo, joinRoute } from './utils.js';
 
 let modalSearchDebounceTimer = null;
 let modalSearchSeq = 0;
@@ -22,6 +23,7 @@ function cancelPendingModalSearch() {
 // 全局极速搜索模块 (Command Palette & Full-Text Search)
 // =========================================================================
 export function openQuickSearchModal(initialQuery = '') {
+  if (state.isShareMode || !state.authenticated) return;
   if (!el.searchModal) el.searchModal = document.getElementById('searchModal');
   if (!el.modalSearchInput) el.modalSearchInput = document.getElementById('modalSearchInput');
   if (!el.searchModal) return;
@@ -30,8 +32,10 @@ export function openQuickSearchModal(initialQuery = '') {
   if (!state.searchModalMode) state.searchModalMode = 'title';
   updateSearchModeUI();
 
-  if (el.modalSearchScope && state.currentRepo) {
-    if (!el.modalSearchScope.value) {
+  if (el.modalSearchScope) {
+    const hideScope = !state.repos || state.repos.length <= 1 || isMultiLocaleStaticBook() || isLocalFolderActive() || !!state.staticManifest?.single_book;
+    el.modalSearchScope.style.display = hideScope ? 'none' : '';
+    if (!hideScope && state.currentRepo && !el.modalSearchScope.value && el.modalSearchScope.options?.[0]) {
       const t = window.t || ((k) => k);
       el.modalSearchScope.options[0].textContent = t('search.scopeCurrentPrefix', { name: state.currentRepo.Name });
     }
@@ -70,8 +74,14 @@ export function switchSearchMode(mode) {
 
 function updateSearchModeUI() {
   const isTitle = state.searchModalMode === 'title';
-  if (el.searchTabTitle) el.searchTabTitle.classList.toggle('active', isTitle);
-  if (el.searchTabContent) el.searchTabContent.classList.toggle('active', !isTitle);
+  if (el.searchTabTitle) {
+    el.searchTabTitle.classList.toggle('active', isTitle);
+    el.searchTabTitle.setAttribute('aria-selected', String(isTitle));
+  }
+  if (el.searchTabContent) {
+    el.searchTabContent.classList.toggle('active', !isTitle);
+    el.searchTabContent.setAttribute('aria-selected', String(!isTitle));
+  }
 
   if (el.modalSearchInput) {
     const t = window.t || ((k) => k);
@@ -162,7 +172,7 @@ function renderSearchEmptyState() {
   if (!el.modalSearchResults) return;
   if (el.modalSearchCount) el.modalSearchCount.style.display = 'none';
 
-  const cleanPrefix = '/' + (state.currentRepo ? state.currentRepo.RoutePrefix || '' : '').replace(/^\/+|\/+$/g, '');
+  const cleanPrefix = joinRoute(state.currentRepo ? state.currentRepo.RoutePrefix || '' : '', '');
   const recentDocs = extractRecentDocsFromTree(state.treeData, cleanPrefix, 7);
 
   if (recentDocs.length > 0) {
@@ -266,8 +276,20 @@ function renderSearchResults(items, query) {
   const pattern = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   const qRegex = pattern ? new RegExp(`(${pattern})`, 'gi') : null;
   const markText = (raw) => {
-    const escaped = escapeHtml(raw);
-    return qRegex ? escaped.replace(qRegex, '<mark class="search-highlight">$1</mark>') : escaped;
+    const str = String(raw == null ? '' : raw);
+    if (!qRegex) return escapeHtml(str);
+    qRegex.lastIndex = 0;
+    let out = '';
+    let lastIdx = 0;
+    let m;
+    while ((m = qRegex.exec(str)) !== null) {
+      if (m.index > lastIdx) out += escapeHtml(str.slice(lastIdx, m.index));
+      out += `<mark class="search-highlight">${escapeHtml(m[0])}</mark>`;
+      lastIdx = m.index + m[0].length;
+      if (m[0].length === 0) break;
+    }
+    if (lastIdx < str.length) out += escapeHtml(str.slice(lastIdx));
+    return out;
   };
 
   const html = items.map((item, idx) => {

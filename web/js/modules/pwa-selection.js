@@ -53,6 +53,9 @@ export function initSelectionActionPopover() {
 
     const seq = ++positionSeq;
     currentSelectedText = text;
+    if (searchBtn) {
+      searchBtn.style.display = !state.isShareMode ? 'inline-flex' : 'none';
+    }
     if (aiBtn) {
       aiBtn.style.display = !state.isShareMode ? 'inline-flex' : 'none';
     }
@@ -83,6 +86,11 @@ export function initSelectionActionPopover() {
   if (el.contentArea) {
     el.contentArea.addEventListener('scroll', hidePopover, { passive: true });
   }
+  window.addEventListener('scroll', hidePopover, { passive: true });
+  window.addEventListener('resize', hidePopover, { passive: true });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && pop.style.display !== 'none') hidePopover();
+  });
 
   // 防止点击浮层按钮时提前清空选区
   pop.addEventListener('mousedown', (e) => e.preventDefault());
@@ -93,10 +101,10 @@ export function initSelectionActionPopover() {
       const t = window.t || ((k) => k);
       const docTitle = state.currentDoc ? cleanDocTitle((state.currentDoc.rel_path || state.currentDoc.path || '').split('/').pop()) : document.title;
       const quoted = `> ${currentSelectedText.replace(/\n/g, '\n> ')}\n\n${t('pwa.selQuoteSource', { title: docTitle, url: window.location.href })}`;
-      await copyTextToClipboard(quoted);
+      const copied = await copyTextToClipboard(quoted);
       hidePopover();
       if (window.getSelection) window.getSelection().removeAllRanges();
-      showPwaToast(t('pwa.selQuoteCopiedToast'));
+      showPwaToast(copied ? t('pwa.selQuoteCopiedToast') : (t('common.copyFailed') || '复制失败'));
     });
   }
 

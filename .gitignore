@@ -1,5 +1,6 @@
-# Local production config (contain secrets & private paths)
+# Local production config & runtime data (contain secrets & private paths)
 config.yaml
+data/
 
 # Build artifacts
 bin/

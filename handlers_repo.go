@@ -17,6 +17,60 @@ func (a *App) handleRepos(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(a.cfg.Repositories)
 }
 
+func etagMatches(ifNoneMatch, etag string) bool {
+	if ifNoneMatch == "" || etag == "" {
+		return false
+	}
+	normTarget := strings.TrimPrefix(strings.TrimSpace(etag), "W/")
+	for _, part := range strings.Split(ifNoneMatch, ",") {
+		cand := strings.TrimSpace(part)
+		if cand == "*" {
+			return true
+		}
+		if strings.TrimPrefix(cand, "W/") == normTarget {
+			return true
+		}
+	}
+	return false
+}
+
+func applyRawSecurityHeaders(w http.ResponseWriter, ext string) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-cache")
+	switch ext {
+	case ".md", ".markdown", ".mdown", ".txt":
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; frame-ancestors 'self'")
+	case ".html", ".htm":
+		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms; default-src 'self' 'unsafe-inline' data: blob: https:;")
+	case ".svg":
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:;")
+	case ".pdf":
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; object-src 'self'; frame-ancestors 'self'")
+		w.Header().Set("Content-Disposition", "inline")
+	default:
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; frame-ancestors 'self'")
+	}
+}
+
+func serveRegularRawFile(w http.ResponseWriter, r *http.Request, absPath string, ext string, applyDefaultCache bool) {
+	f, err := os.Open(absPath)
+	if err != nil {
+		http.Error(w, "file not found", http.StatusNotFound)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.IsDir() || !info.Mode().IsRegular() {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if applyDefaultCache {
+		applyRawSecurityHeaders(w, ext)
+	}
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+}
+
 func (a *App) handleTree(w http.ResponseWriter, r *http.Request) {
 	repoID := r.URL.Query().Get("repo")
 	if repoID == "" && len(a.cfg.Repositories) > 0 {
@@ -39,7 +93,7 @@ func (a *App) handleTree(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 304 条件协商快速返回，0 毫秒零字节穿透
-	if match := r.Header.Get("If-None-Match"); match != "" && strings.Contains(match, cached.ETag) {
+	if etagMatches(r.Header.Get("If-None-Match"), cached.ETag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -105,7 +159,7 @@ func (a *App) handleContent(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, max-age=180, stale-while-revalidate=1800")
 
 	// 304 条件协商快速返回
-	if match := r.Header.Get("If-None-Match"); match != "" && strings.Contains(match, cachedDoc.ETag) {
+	if etagMatches(r.Header.Get("If-None-Match"), cachedDoc.ETag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -312,15 +366,26 @@ func (a *App) handleRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, sErr := os.Stat(absPath); sErr != nil {
+	info, sErr := os.Stat(absPath)
+	if sErr != nil {
 		dedupRel := deduplicatePathSegments(relPath)
 		if dedupRel != relPath {
 			if dAbs, dErr := a.rm.SafeResolve(repo, dedupRel); dErr == nil {
-				if _, sdErr := os.Stat(dAbs); sdErr == nil {
+				if dInfo, sdErr := os.Stat(dAbs); sdErr == nil {
 					absPath = dAbs
+					info = dInfo
+					sErr = nil
 				}
 			}
 		}
+	}
+	if sErr != nil {
+		http.Error(w, "file not found", http.StatusNotFound)
+		return
+	}
+	if info.IsDir() || !info.Mode().IsRegular() {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
 	}
 
 	ext := strings.ToLower(filepath.Ext(absPath))
@@ -329,18 +394,5 @@ func (a *App) handleRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 针对 HTML、SVG 与 PDF 实施严格安全响应头，杜绝同源 XSS 与 MIME 嗅探
-	if ext == ".html" || ext == ".htm" {
-		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms; default-src 'self' 'unsafe-inline' data: blob: https:;")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-	} else if ext == ".svg" {
-		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:;")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-	} else if ext == ".pdf" {
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; object-src 'self'; frame-ancestors 'self'")
-		w.Header().Set("Content-Disposition", "inline")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-	}
-
-	http.ServeFile(w, r, absPath)
+	serveRegularRawFile(w, r, absPath, ext, true)
 }

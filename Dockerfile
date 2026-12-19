@@ -6,24 +6,27 @@
 # ==============================================================================
 
 # --- Stage 1: Build Static Go Binary & Prepare Minimal RootFS ---
-FROM golang:1.26-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
 
 WORKDIR /app
 
 ARG BUILD_VERSION=dev
 ARG BUILD_COMMIT=unknown
 ARG BUILD_DATE=unknown
+ARG GOPROXY=https://proxy.golang.org,direct
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 
 ENV GOTOOLCHAIN=auto
 ENV CGO_ENABLED=0
-ENV GOPROXY=https://goproxy.cn,https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY}
 
 COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
 
-RUN GOOS=linux go build \
+RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
     -ldflags="-s -w -X main.buildVersion=${BUILD_VERSION} -X main.buildCommit=${BUILD_COMMIT} -X main.buildDate=${BUILD_DATE}" \
     -o /app/doc-lens . && \
     mkdir -p /rootfs/etc/ssl/certs /rootfs/tmp /rootfs/data/docs /rootfs/data/state /rootfs/app && \
@@ -39,7 +42,6 @@ FROM scratch
 
 COPY --from=builder /rootfs /
 COPY --from=builder /app/doc-lens /app/doc-lens
-COPY --from=builder /app/config.example.yaml /app/config.example.yaml
 
 WORKDIR /app
 

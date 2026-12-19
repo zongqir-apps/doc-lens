@@ -2,9 +2,10 @@ import { icon } from './icons.js';
 import { prefetchDocument, routeTo } from './reader.js';
 import { el, state } from './state.js';
 import { getStoredTree, loadTree } from './tree.js';
-import { cleanDocTitle, escapeHtml, safeDecodeURIComponent } from './utils.js';
+import { cleanDocTitle, escapeHtml, joinRoute, safeDecodeURIComponent } from './utils.js';
 
 const flattenedDocListCache = new WeakMap();
+let paginationSeq = 0;
 
 export function getFlattenedDocList(rootNode, routePrefix) {
   if (!rootNode) return [];
@@ -18,8 +19,7 @@ export function getFlattenedDocList(rootNode, routePrefix) {
   function walk(node) {
     if (!node) return;
     if (!node.is_dir) {
-      const cleanPath = (node.path || '').replace(/^\/+/, '');
-      const fullRoute = cleanPrefix ? `${cleanPrefix}/${cleanPath}` : `/${cleanPath}`;
+      const fullRoute = joinRoute(cleanPrefix, node.path);
       docs.push({
         name: node.name,
         path: node.path,
@@ -117,6 +117,7 @@ export async function renderDocPagination() {
     return;
   }
 
+  const seq = ++paginationSeq;
   const repoId = state.currentRepo.ID;
   let tree = state.treeData;
   if (!tree && state.repoTreeCache && state.repoTreeCache.has(repoId)) {
@@ -133,9 +134,11 @@ export async function renderDocPagination() {
   if (!tree && typeof loadTree === 'function') {
     try {
       await loadTree(repoId);
+      if (seq !== paginationSeq || !state.currentRepo || state.currentRepo.ID !== repoId || !state.currentDoc) return;
       tree = state.treeData;
     } catch (e) {}
   }
+  if (seq !== paginationSeq) return;
   if (!tree) {
     el.docPagination.style.display = 'none';
     return;
@@ -217,7 +220,7 @@ export async function renderDocPagination() {
   if (prevDoc) {
     html += `
       <div class="doc-pagination-card-wrapper doc-pagination-prev-wrapper">
-        <a href="${prevDoc.fullRoute}" class="doc-pagination-card doc-pagination-prev" title="${escapeHtml(prevLabel)}: ${escapeHtml(prevDoc.name)}">
+        <a href="${escapeHtml(prevDoc.fullRoute)}" class="doc-pagination-card doc-pagination-prev" title="${escapeHtml(prevLabel)}: ${escapeHtml(prevDoc.name)}">
           <div class="doc-pagination-header">
             ${icon('arrow-left', { size: 14, strokeWidth: 2.5, className: 'doc-pagination-arrow' })}
             <span class="doc-pagination-label">${escapeHtml(prevLabel)}</span>
@@ -233,7 +236,7 @@ export async function renderDocPagination() {
   if (nextDoc) {
     html += `
       <div class="doc-pagination-card-wrapper doc-pagination-next-wrapper">
-        <a href="${nextDoc.fullRoute}" class="doc-pagination-card doc-pagination-next" title="${escapeHtml(nextLabel)}: ${escapeHtml(nextDoc.name)}">
+        <a href="${escapeHtml(nextDoc.fullRoute)}" class="doc-pagination-card doc-pagination-next" title="${escapeHtml(nextLabel)}: ${escapeHtml(nextDoc.name)}">
           <div class="doc-pagination-header">
             <span class="doc-pagination-label">${escapeHtml(nextLabel)}</span>
             ${icon('arrow-right', { size: 14, strokeWidth: 2.5, className: 'doc-pagination-arrow' })}

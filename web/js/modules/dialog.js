@@ -8,11 +8,59 @@ let pendingConfirmResolve = null;
 let confirmModalBound = false;
 let lastFocusBeforeConfirm = null;
 
+const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export function getFocusableElements(container) {
+  if (!container || typeof container.querySelectorAll !== 'function') return [];
+  return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter((node) => {
+    if (node.hasAttribute('disabled')) return false;
+    if (typeof node.getClientRects === 'function' && node.getClientRects().length === 0) return false;
+    return true;
+  });
+}
+
+export function attachModalFocusTrap(modalEl) {
+  if (!modalEl || modalEl._focusTrapBound) return;
+  modalEl._focusTrapBound = true;
+  modalEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !modalEl.classList.contains('open')) return;
+    const focusables = getFocusableElements(modalEl);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey) {
+      if (active === first || !modalEl.contains(active)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !modalEl.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+}
+
+export function focusInitialModalControl(modalEl) {
+  if (!modalEl) return;
+  requestAnimationFrame(() => {
+    if (!modalEl.classList.contains('open')) return;
+    const active = document.activeElement;
+    if (active && modalEl.contains(active)) return;
+    const focusables = getFocusableElements(modalEl);
+    const preferred = focusables.find((n) => n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || n.tagName === 'SELECT') || focusables[0];
+    if (preferred && typeof preferred.focus === 'function') {
+      try { preferred.focus(); } catch (_) {}
+    }
+  });
+}
+
 function ensureConfirmBindings() {
   if (confirmModalBound || typeof document === 'undefined') return;
   const modal = document.getElementById('appConfirmModal');
   if (!modal) return;
   confirmModalBound = true;
+  attachModalFocusTrap(modal);
 
   const okBtn = document.getElementById('appConfirmOkBtn');
   const cancelBtn = document.getElementById('appConfirmCancelBtn');
@@ -42,7 +90,9 @@ export function resolveConfirmDialog(result) {
     pendingConfirmResolve = null;
     fn(Boolean(result));
   }
-  if (lastFocusBeforeConfirm && lastFocusBeforeConfirm.isConnected && typeof lastFocusBeforeConfirm.focus === 'function') {
+  const curActive = typeof document !== 'undefined' ? document.activeElement : null;
+  const shouldRestore = !curActive || curActive === document.body || curActive === document.documentElement || (modal && modal.contains(curActive));
+  if (shouldRestore && lastFocusBeforeConfirm && lastFocusBeforeConfirm.isConnected && typeof lastFocusBeforeConfirm.focus === 'function') {
     const target = lastFocusBeforeConfirm;
     lastFocusBeforeConfirm = null;
     requestAnimationFrame(() => {

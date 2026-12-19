@@ -15,7 +15,7 @@ import { copyTextToClipboard, escapeHtml, versionedAssetUrl } from './utils.js';
 let mermaidObserver = null;
 
 export function initMermaid() {
-  if (window.mermaid) {
+  if (window.mermaid && typeof window.mermaid.initialize === 'function') {
     const isDark = state.theme === 'dark';
     window.mermaid.initialize({
       startOnLoad: false,
@@ -100,13 +100,18 @@ export function initMermaid() {
 let mermaidLoadingPromise = null;
 
 function ensureMermaidLoaded() {
-  if (window.mermaid) return Promise.resolve(window.mermaid);
+  if (window.mermaid && typeof window.mermaid.render === 'function') return Promise.resolve(window.mermaid);
   if (mermaidLoadingPromise) return mermaidLoadingPromise;
   mermaidLoadingPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = versionedAssetUrl('/js/mermaid.min.js');
     script.async = true;
     script.onload = () => {
+      if (!window.mermaid || typeof window.mermaid.render !== 'function') {
+        mermaidLoadingPromise = null;
+        reject(new Error('mermaid runtime missing render()'));
+        return;
+      }
       initMermaid();
       resolve(window.mermaid);
     };
@@ -117,6 +122,21 @@ function ensureMermaidLoaded() {
     document.head.appendChild(script);
   });
   return mermaidLoadingPromise;
+}
+
+export function rerenderMermaidForTheme() {
+  if (!window.mermaid || typeof window.mermaid.render !== 'function') return;
+  initMermaid();
+  document.querySelectorAll('.mermaid-wrapper').forEach(wrapper => {
+    if (wrapper._isToggling) {
+      wrapper._needsThemeRerender = true;
+      return;
+    }
+    if (wrapper.getAttribute('data-rendered') === 'true') {
+      wrapper.removeAttribute('data-rendered');
+      renderSingleMermaidChart(wrapper, wrapper.getAttribute('data-direction'));
+    }
+  });
 }
 
 export function setupLazyMermaidObserver() {
@@ -231,9 +251,12 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
 
     try {
       await ensureMermaidLoaded();
+      if (!wrapper.isConnected) return;
       await new Promise(r => setTimeout(r, 16));
+      if (!wrapper.isConnected) return;
       // 阶段一：首选原样标准渲染（Fast Path，零额外开销）
       const res = await window.mermaid.render(uniqueSvgId, codeToRender);
+      if (!wrapper.isConnected) return;
       finalSvg = res.svg;
     } catch (primaryErr) {
       renderError = primaryErr;
@@ -265,6 +288,7 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
       }
     }
 
+    if (!wrapper.isConnected) return;
     if (finalSvg) {
       const canToggleDirection = flowInfo !== null;
       const isVisuallyVert = isFlowchartVisuallyVertical(rawCode, targetDir);
@@ -382,5 +406,10 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
     }
   } finally {
     wrapper._isToggling = false;
+    if (wrapper._needsThemeRerender && wrapper.isConnected) {
+      wrapper._needsThemeRerender = false;
+      wrapper.removeAttribute('data-rendered');
+      renderSingleMermaidChart(wrapper, wrapper.getAttribute('data-direction'));
+    }
   }
 }

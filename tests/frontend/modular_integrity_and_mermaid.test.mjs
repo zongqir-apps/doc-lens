@@ -331,7 +331,9 @@ test('prefetch.js enforces directory budgets, metadata ETag diffing, Save-Data, 
   // P0 抢占：点击文章触发 cancelBackgroundPrefetch 立即 abort 在途批量请求
   const origFetch = globalThis.fetch;
   let aborted = false;
+  const origAuth = state.authenticated;
   try {
+    state.authenticated = true;
     state.docCache = new Map();
     state.docAbortController = null;
     globalThis.fetch = (url, opts = {}) => new Promise((resolve, reject) => {
@@ -360,6 +362,7 @@ test('prefetch.js enforces directory budgets, metadata ETag diffing, Save-Data, 
     assert.equal(state.docCache.has('/docs/a.md'), false, 'oldest doc must be evicted when exceeding 12MB byte cap');
     assert.equal(state.docCache.has('/docs/d.md'), true, 'newest doc must stay cached');
   } finally {
+    state.authenticated = origAuth;
     globalThis.fetch = origFetch;
   }
 });

@@ -2,7 +2,7 @@ import { icon, SVG_ICONS } from './icons.js';
 import { enhanceCodeBlocksAsync, getLanguageInfo } from './markdown.js';
 import { showPwaToast } from './pwa.js';
 import { el, state } from './state.js';
-import { copyTextToClipboard, escapeHtml } from './utils.js';
+import { copyTextToClipboard, encodeRoutePath, escapeHtml } from './utils.js';
 
 export function renderErrorDocument(path, errorMsg) {
   const t = window.t || ((k) => k);
@@ -49,7 +49,7 @@ export function renderHtmlDoc(path, content, overrideRawUrl = '') {
   if (el.tocLevelCtrl) el.tocLevelCtrl.style.display = 'none';
   if (el.mobileTocLevelCtrl) el.mobileTocLevelCtrl.style.display = 'none';
   const t = window.t || ((k) => k);
-  const rawUrl = overrideRawUrl || ('/raw' + path);
+  const rawUrl = overrideRawUrl || ('/raw' + encodeRoutePath(path));
   const safeRawUrl = escapeHtml(rawUrl);
   el.articleBody.innerHTML = `
     <div style="margin-bottom:14px;display:flex;gap:10px;">
@@ -82,7 +82,7 @@ export function renderCodeDoc(content, path) {
   if (el.mobileTocLevelCtrl) el.mobileTocLevelCtrl.style.display = 'none';
   const info = getLanguageInfo(path);
   el.articleBody.innerHTML = `
-    <pre style="max-height:80vh;"><code class="language-${info.lang}">${escapeHtml(content)}</code></pre>
+    <pre style="max-height:80vh;"><code class="language-${escapeHtml(info.lang)}">${escapeHtml(content)}</code></pre>
   `;
   enhanceCodeBlocksAsync(false);
 }

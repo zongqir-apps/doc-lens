@@ -147,6 +147,10 @@
   border: none !important;
 }
 
+[data-theme="dark"] .markdown-body blockquote:not(.markdown-alert) blockquote {
+  background: rgba(255, 255, 255, 0.04);
+}
+
 .markdown-body hr {
   height: 1px;
   background-color: var(--border-default);
@@ -273,6 +277,12 @@
 
 [data-theme="dark"] .markdown-alert-caution {
   background-color: rgba(248, 113, 113, 0.1);
+}
+
+@media (forced-colors: active) {
+  .markdown-alert {
+    border: 1px solid CanvasText !important;
+  }
 }
 
 /* ==========================================================================

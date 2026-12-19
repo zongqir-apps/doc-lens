@@ -112,6 +112,7 @@ function getRelativeTimeFormatter(lang) {
 }
 
 export function formatTimeAgo(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return '-';
   const diff = Math.floor((Date.now() - ms) / 1000);
   const curLang = (typeof window !== 'undefined' && window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
   const t = typeof window !== 'undefined' ? window.t : null;
@@ -124,13 +125,33 @@ export function formatTimeAgo(ms) {
   }
   if (diff < 86400) {
     const hours = Math.floor(diff / 3600);
-    return rtf ? rtf.format(-hours, 'hour') : (t ? t('time.hoursAgo', { hour: hours }) : `${hours}小时前`);
+    return rtf ? rtf.format(-hours, 'hour') : (t ? t('time.hoursAgo', { hours }) : `${hours}小时前`);
   }
   if (diff < 86400 * 30) {
     const days = Math.floor(diff / 86400);
-    return rtf ? rtf.format(-days, 'day') : (t ? t('time.daysAgo', { day: days }) : `${days}天前`);
+    return rtf ? rtf.format(-days, 'day') : (t ? t('time.daysAgo', { days }) : `${days}天前`);
   }
   return new Date(ms).toLocaleDateString([curLang], { month: 'numeric', day: 'numeric' });
+}
+
+export function joinRoute(prefix, relPath) {
+  const cleanPrefix = String(prefix || '').replace(/^\/+|\/+$/g, '');
+  const cleanRel = String(relPath || '').replace(/^\/+/, '');
+  if (!cleanPrefix && !cleanRel) return '/';
+  if (!cleanPrefix) return '/' + cleanRel;
+  if (!cleanRel) return '/' + cleanPrefix;
+  return `/${cleanPrefix}/${cleanRel}`;
+}
+
+export function encodeRoutePath(routePath) {
+  if (!routePath || typeof routePath !== 'string') return '';
+  const isAbs = routePath.startsWith('/');
+  const encoded = routePath
+    .split('/')
+    .filter((seg, idx) => seg !== '' || (idx === 0 && !isAbs))
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+  return isAbs ? '/' + encoded : encoded;
 }
 
 export function cleanDocTitle(name) {
@@ -203,11 +224,11 @@ export function escapeHtml(str) {
 
 export function unescapeHtml(str) {
   return String(str == null ? '' : str)
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&#39;|&#x27;/gi, "'");
+    .replace(/&#39;|&#x27;/gi, "'")
+    .replace(/&amp;/g, '&');
 }
 
 let cachedAssetHashes = null;

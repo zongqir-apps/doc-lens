@@ -358,13 +358,29 @@ func sanitizeMarkdownForSpeech(content string) string {
 	return strings.TrimSpace(cleaned)
 }
 
+const maxTTSSpeechRunes = 200000
+
+func (tm *TTSManager) cacheIdentity() (providerName, model string) {
+	provider := tm.getProvider()
+	if provider == nil {
+		return "disabled", ""
+	}
+	providerName = provider.Name()
+	if mp, ok := provider.(interface{ Model() string }); ok {
+		model = mp.Model()
+	}
+	return providerName, model
+}
+
 func (tm *TTSManager) getAudioCachePath(repoID, relPath, voice string, modTime int64) string {
 	safeVoice := "default"
 	if normalized, err := NormalizeVoice(voice); err == nil {
 		safeVoice = normalized
 	}
+	canonRel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(relPath)))
+	providerName, model := tm.cacheIdentity()
 	h := sha256.New()
-	_, _ = h.Write([]byte(fmt.Sprintf("%s:%s:%s:%d", repoID, relPath, safeVoice, modTime)))
+	_, _ = h.Write([]byte(fmt.Sprintf("%s:%s:%s:%s:%s:%d", providerName, model, repoID, canonRel, safeVoice, modTime)))
 	hashStr := fmt.Sprintf("%x", h.Sum(nil))[:20]
 	return filepath.Join(tm.cacheDir, fmt.Sprintf("%s_%s.mp3", hashStr, safeVoice))
 }
@@ -440,17 +456,28 @@ func (tm *TTSManager) Synthesize(ctx context.Context, repoID, relPath, voice str
 	}
 
 	// 2. 官方 singleflight 单飞互斥：挂接服务级生命周期上下文，既避免单个请求断开连坐其他等待者，又确保 SIGTERM 立刻终止在途合成
-	cacheKey := fmt.Sprintf("%s:%s:%s:%d", repoID, relPath, voice, modTime)
+	canonRel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(relPath)))
+	providerName, model := tm.cacheIdentity()
+	cacheKey := fmt.Sprintf("%s:%s:%s:%s:%s:%d", providerName, model, repoID, canonRel, voice, modTime)
+	synthTimeout := 5 * time.Minute
+	if dl, ok := ctx.Deadline(); ok {
+		if rem := time.Until(dl); rem > 0 && rem < synthTimeout {
+			synthTimeout = rem
+		}
+	}
 	var isLeader atomic.Bool
 	ch := tm.sfGroup.DoChan(cacheKey, func() (any, error) {
 		isLeader.Store(true)
-		synthCtx, cancel := context.WithTimeout(tm.baseContext(), 2*time.Minute)
+		synthCtx, cancel := context.WithTimeout(tm.baseContext(), synthTimeout)
 		defer cancel()
 
-		// 3. 规整文本
+		// 3. 规整文本并执行长度上限保护，避免超长文档拖死合成进程
 		speechText := sanitizeMarkdownForSpeech(rawMarkdown)
 		if strings.TrimSpace(speechText) == "" {
 			return "", fmt.Errorf("document has no readable text for TTS")
+		}
+		if rs := []rune(speechText); len(rs) > maxTTSSpeechRunes {
+			return "", fmt.Errorf("document speech text exceeds maximum length (%d runes)", maxTTSSpeechRunes)
 		}
 
 		// 3.5 全局并发槽位控制，防止高并发触发大量合成任务耗尽资源

@@ -30,6 +30,7 @@ func (a *App) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	if r.Method != http.MethodPost {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -37,13 +38,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	ip := GetClientIP(r)
 
-	// 全局登录请求限流（防止分布式请求耗尽 NAS CPU）
-	if !globalLoginLimiter.Allow("global_login", 10.0, 20.0) {
-		writeJSONError(w, http.StatusTooManyRequests, "system busy, please try again later")
-		return
-	}
-
-	// 单 IP 高频探测限制（30秒内最多10次）
+	// 先执行单 IP 频控与锁定，防止单个恶意 IP 耗尽全局登录令牌桶影响正常用户
 	if !limiter.AllowAttempt(ip) {
 		writeJSONError(w, http.StatusTooManyRequests, "too many attempts, please slow down")
 		return
@@ -52,6 +47,12 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// 密码错误锁定限制（15分钟输错5次锁定）
 	if !limiter.Allow(ip) {
 		writeJSONError(w, http.StatusTooManyRequests, "too many attempts, locked for 15 minutes")
+		return
+	}
+
+	// 全局登录请求限流（防止分布式请求耗尽 NAS CPU）
+	if !globalLoginLimiter.Allow("global_login", 10.0, 20.0) {
+		writeJSONError(w, http.StatusTooManyRequests, "system busy, please try again later")
 		return
 	}
 
@@ -66,7 +67,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !VerifyPassword(a.cfg.Auth.PasswordHash, req.Password) {
+	if len(req.Password) > 72 || !VerifyPassword(a.cfg.Auth.PasswordHash, req.Password) {
 		limiter.RecordFail(ip)
 		writeJSONError(w, http.StatusUnauthorized, "invalid password")
 		return
@@ -93,6 +94,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	if r.Method != http.MethodPost {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -111,6 +113,7 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleRevokeAllSessions(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	if r.Method != http.MethodPost {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -133,6 +136,7 @@ func (a *App) handleRevokeAllSessions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleAuthMe(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	authed := IsAuthenticated(r, a.sessionSigningKey())
 	resp := map[string]any{
 		"authenticated": authed,

@@ -29,14 +29,14 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | 文件路径 | 职责范围 |
 | :--- | :--- |
 | **`web/index.html`** | SPA 骨架与 DOM 结构（零内联 `<script>` 与 `on*=`，匹配严格 CSP） |
-| **`web/js/theme-boot.js`** | 同步首屏主题防闪烁脚本 |
+| **`web/js/theme-boot.js` / `i18n*.js`** | 同步首屏主题防闪烁脚本；拆分的 `i18n-zh.js` / `i18n-en.js` 词典与轻量 `i18n.js` 运行时 |
 | **`web/js/app.js`** | ES Module 入口：`initApp()`、DOM 绑定、URL `?pwd=` 清理与路由编排 |
-| **`web/js/lucide.min.js` / `modules/icons.js` / `state.js` / `utils.js`** | 官方本地化 `lucide@1.94.0` 图标库与轻量适配层（静态 HTML `<i data-lucide>` + 动态 `icon()` 直调 `lucide.createElement()`，零手写 SVG path）、全局状态容器、纯工具函数（`escapeHtml` 含单引号转义、路径归一化） |
-| **`web/js/modules/sanitize.js`** | 基于 **DOMPurify 3.5** 的严格 HTML 清洗（防 mXSS/DOM Clobbering）、Pandoc 货币安全公式提取、强调修复与 Frontmatter 剥离 |
-| **`web/js/modules/preferences.js` / `dialog.js`** | 主题/字体（按需懒加载）/栏宽/字号/i18n、外观与系统拆分浮层（Floating UI 定位）、通用无原生确认弹层、侧边栏切换、快捷键与 FAB 悬浮球 |
+| **`web/js/lucide.min.js` / `modules/icons.js` / `state.js` / `utils.js`** | 官方本地化 `lucide@1.94.0` 图标库与轻量适配层（静态 HTML `<i data-lucide>` + 动态 `icon()` 直调 `lucide.createElement()`，零手写 SVG path）、全局状态容器、纯工具函数（`escapeHtml`、`joinRoute`、`encodeRoutePath`、`unescapeHtml` 安全序） |
+| **`web/js/modules/sanitize.js`** | 基于 **DOMPurify 3.5** 的严格 HTML 清洗（禁用 `id`/`name` + `SANITIZE_NAMED_PROPS`、多属性与 `srcset` URL 校验、防 mXSS/DOM Clobbering）、Pandoc 货币安全公式提取、强调修复与 Frontmatter 剥离 |
+| **`web/js/modules/preferences.js` / `fab.js` / `dialog.js`** | 主题/字体（按需懒加载）/栏宽/字号/i18n、外观与系统拆分浮层（Floating UI 定位）、分层 Escape 与焦点管理；独立可拖拽吸附 FAB 模块；通用无原生确认弹层与 Focus Trap 辅助 |
 | **`web/js/modules/api.js` / `static-provider.js` / `local-dir-provider.js`** | 统一数据层代理（Go API / CF Pages 纯静态 `static-data/` 内存搜索 / 浏览器本地目录零上传直读三轨路由）与能力门控 |
-| **`web/js/modules/tree.js` / `favorites.js` / `search.js`** | 登录与仓库切换、惰性目录树（大树跳过 sessionStorage）、收藏/最近阅读、全局搜索弹窗 |
-| **`web/js/modules/reader.js` / `doc-viewers.js` / `user-state.js` / `prefetch.js` / `pagination.js` / `dashboard.js` / `markdown.js`** | 文档读取与 120 篇 / 12MB 双限额内存 LRU 缓存、跨设备阅读进度同步与恢复、PDF/HTML/代码专职查看器、主文档 P0 抢占 + 闲时同目录元数据增量批拉（`/api/content/batch`）、WeakMap 扁平翻页、精简首页仪表盘、Markdown（`markdown-it-github-alerts` + `markdown-it-task-lists`）/KaTeX/Prism 渲染 |
+| **`web/js/modules/auth.js` / `tree.js` / `favorites.js` / `search.js`** | 认证与 `clearPrivateSessionState()`；仓库切换与惰性目录树（大树跳过 sessionStorage）；收藏/最近阅读；全局搜索弹窗 |
+| **`web/js/modules/reader.js` / `doc-cache.js` / `doc-viewers.js` / `user-state.js` / `prefetch.js` / `pagination.js` / `dashboard.js` / `markdown.js` / `markdown-code.js`** | 文档读取与独立 120 篇 / 12MB 双限额内存 LRU 缓存模块；跨设备阅读进度按分节时间戳同步；PDF/HTML/代码专职查看器；主文档 P0 抢占 + 闲时同目录元数据增量批拉（`/api/content/batch`）；WeakMap 扁平翻页；精简首页仪表盘；Markdown 与拆分代码块增强/复制/折叠模块 |
 | **`web/js/modules/mermaid.js` / `mermaid-engine.js` / `mermaid-lightbox.js`** | Mermaid 懒渲染调度、无 DOM 纯算法引擎（语法自愈/拓扑分析/智能选向/软折行）、基于 **@panzoom/panzoom** 的全屏架构图与图片缩放视窗 |
 | **`web/js/modules/mindmap.js` / `toc.js` / `floating-ui.js`** | Markmap 思维导图钻取、基于 **@floating-ui/dom** 的锚点浮层定位、Pointer Events 统一可拖拽左右侧栏与桌面/移动 TOC 大纲导轨 |
 | **`web/js/modules/audio.js` / `listen-queue.js`** | 底层语音播放条/TTS 合成/MediaSession；稍后听队列 CRUD、当前文档听书卡片、全屏播客卡片与睡前定时关闭 |

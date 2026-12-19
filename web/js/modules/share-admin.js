@@ -4,7 +4,7 @@ import { openModal } from './preferences.js';
 import { showPwaToast } from './pwa.js';
 import { loadAllShares } from './share-hub.js';
 import { el, state } from './state.js';
-import { cleanDocTitle, copyTextToClipboard, escapeHtml } from './utils.js';
+import { cleanDocTitle, copyTextToClipboard, encodeRoutePath, escapeHtml, joinRoute } from './utils.js';
 
 // =========================================================================
 // 单篇文档对外免密只读分享模块 (Document Sharing Modal & Multi-Channel URL)
@@ -13,6 +13,20 @@ import { cleanDocTitle, copyTextToClipboard, escapeHtml } from './utils.js';
 let currentShareTargetDoc = null;
 
 let currentDocActiveShare = null;
+let loadShareSeq = 0;
+let mainCopyTimer = null;
+let safeCopyTimer = null;
+let passCopyTimer = null;
+
+export function getCurrentShareTargetUrl() {
+  const doc = currentShareTargetDoc;
+  if (!doc) return '';
+  const repoId = doc.repo_id || (state.currentRepo ? state.currentRepo.ID : '');
+  const repo = (state.repos || []).find(r => r.ID === repoId) || state.currentRepo;
+  const relPath = (doc.rel_path || doc.path || '').replace(/^\/+/, '');
+  if (!repo || !relPath) return window.location.href;
+  return `${window.location.origin}${encodeRoutePath(joinRoute(repo.RoutePrefix, relPath))}`;
+}
 
 export function generateRandomPasscode() {
   return Math.floor(1000 + Math.random() * 9000).toString();
@@ -56,18 +70,22 @@ export async function openShareModal(doc) {
 }
 
 async function loadCurrentDocShare(repoId, relPath) {
+  const seq = ++loadShareSeq;
   try {
     const cleanRel = (relPath || '').replace(/^\/+/, '');
     const res = await fetch(`/api/shares?repo=${encodeURIComponent(repoId)}&path=${encodeURIComponent(cleanRel)}`);
+    if (seq !== loadShareSeq) return;
     if (!res.ok) {
       currentDocActiveShare = null;
       renderActiveSharePanel(null);
       return;
     }
     const data = await res.json();
+    if (seq !== loadShareSeq) return;
     currentDocActiveShare = data.share || null;
     renderActiveSharePanel(currentDocActiveShare);
   } catch (e) {
+    if (seq !== loadShareSeq) return;
     currentDocActiveShare = null;
     renderActiveSharePanel(null);
   }
@@ -375,7 +393,16 @@ export async function handleCancelShare() {
 // 直接更改现有分享的有效期，即改即生效
 export async function handleActiveExpireChange() {
   if (!currentDocActiveShare) return;
-  const expireDays = parseInt(el.activeShareExpireSelect.value) || 0;
+  const t = window.t || ((k) => k);
+  const prevExpireVal = (() => {
+    if (currentDocActiveShare.expires_at === 0) return '0';
+    const now = Math.floor(Date.now() / 1000);
+    const daysRemaining = Math.max(1, Math.round((currentDocActiveShare.expires_at - now) / 86400));
+    if (daysRemaining <= 1) return '1';
+    if (daysRemaining <= 10) return '7';
+    return '30';
+  })();
+  const expireDays = parseInt(el.activeShareExpireSelect.value, 10) || 0;
   try {
     const res = await fetch('/api/shares', {
       method: 'PUT',
@@ -391,23 +418,27 @@ export async function handleActiveExpireChange() {
       currentDocActiveShare = data.share;
       renderActiveSharePanel(currentDocActiveShare);
       loadAllShares();
+    } else {
+      el.activeShareExpireSelect.value = prevExpireVal;
+      showPwaToast(t('common.operationFailed'), 3200);
     }
-  } catch (e) {}
+  } catch (e) {
+    el.activeShareExpireSelect.value = prevExpireVal;
+    showPwaToast(t('common.networkError'), 3200);
+  }
 }
 
-// 保存新密码
+// 保存新密码（不提交 expire_days，防止修改提取码时意外重置过期时间）
 export async function handleActiveSavePasscode() {
   if (!currentDocActiveShare) return;
+  const t = window.t || ((k) => k);
   const newPass = (el.activeSharePassInput.value || '').trim();
-  const now = Math.floor(Date.now() / 1000);
-  const expireDays = currentDocActiveShare.expires_at > 0 ? Math.max(1, Math.round((currentDocActiveShare.expires_at - now) / 86400)) : 0;
   try {
     const res = await fetch('/api/shares', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         share_id: currentDocActiveShare.id,
-        expire_days: expireDays,
         passcode: newPass
       })
     });
@@ -417,22 +448,24 @@ export async function handleActiveSavePasscode() {
       if (el.activeSharePassDrawer) el.activeSharePassDrawer.style.display = 'none';
       renderActiveSharePanel(currentDocActiveShare);
       loadAllShares();
+    } else {
+      showPwaToast(t('common.operationFailed'), 3200);
     }
-  } catch (e) {}
+  } catch (e) {
+    showPwaToast(t('common.networkError'), 3200);
+  }
 }
 
-// 移除密码
+// 移除密码（不提交 expire_days，防止移除提取码时意外重置过期时间）
 export async function handleActiveRemovePasscode() {
   if (!currentDocActiveShare) return;
-  const now = Math.floor(Date.now() / 1000);
-  const expireDays = currentDocActiveShare.expires_at > 0 ? Math.max(1, Math.round((currentDocActiveShare.expires_at - now) / 86400)) : 0;
+  const t = window.t || ((k) => k);
   try {
     const res = await fetch('/api/shares', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         share_id: currentDocActiveShare.id,
-        expire_days: expireDays,
         passcode: ''
       })
     });
@@ -442,8 +475,12 @@ export async function handleActiveRemovePasscode() {
       if (el.activeSharePassDrawer) el.activeSharePassDrawer.style.display = 'none';
       renderActiveSharePanel(currentDocActiveShare);
       loadAllShares();
+    } else {
+      showPwaToast(t('common.operationFailed'), 3200);
     }
-  } catch (e) {}
+  } catch (e) {
+    showPwaToast(t('common.networkError'), 3200);
+  }
 }
 
 // 初次开启分享
@@ -492,14 +529,7 @@ export async function handleStartShare() {
     const fullUrl = getShareUrl(data.share_id, !!pass, pass);
     const copied = await copyTextToClipboard(fullUrl);
     if (el.mainCopyShareBtn && copied) {
-      const origHtml = el.mainCopyShareBtn.innerHTML;
-      el.mainCopyShareBtn.innerHTML = `
-        ${icon('check', { size: 15, strokeWidth: 2.5, color: '#10b981' })}
-        <span style="color:#10b981;font-weight:600;">${escapeHtml(t('common.copiedExclamation'))}</span>
-      `;
-      setTimeout(() => {
-        if (el.mainCopyShareBtn) el.mainCopyShareBtn.innerHTML = origHtml;
-      }, 2500);
+      flashMainCopyFeedback(t('common.copiedExclamation'), true, 2500);
     }
   } catch (err) {
     showPwaToast(t('common.networkError'), 3200);
@@ -512,27 +542,34 @@ export async function handleStartShare() {
   }
 }
 
+function flashMainCopyFeedback(tipText, isOk, durationMs = 2000) {
+  if (!el.mainCopyShareBtn || !el.copyBtnText) return;
+  if (mainCopyTimer) clearTimeout(mainCopyTimer);
+  const t = window.t || ((k) => k);
+  const restoreLabel = currentDocActiveShare && currentDocActiveShare.passcode
+    ? t('share.mainCopyBtn')
+    : t('article.copyLink');
+  el.copyBtnText.textContent = tipText;
+  el.mainCopyShareBtn.classList.toggle('copy-success', isOk);
+  mainCopyTimer = setTimeout(() => {
+    mainCopyTimer = null;
+    if (el.mainCopyShareBtn) el.mainCopyShareBtn.classList.remove('copy-success');
+    if (el.copyBtnText) {
+      el.copyBtnText.textContent = currentDocActiveShare && currentDocActiveShare.passcode
+        ? t('share.mainCopyBtn')
+        : restoreLabel;
+    }
+  }, durationMs);
+}
+
 export async function copyMainShareUrl() {
   if (!currentDocActiveShare) return;
   const urlToCopy = getShareUrl(currentDocActiveShare.id, true, currentDocActiveShare.passcode);
-
   const ok = await copyTextToClipboard(urlToCopy);
-  const copyBtn = el.mainCopyShareBtn;
-  if (copyBtn) {
-    const origHtml = copyBtn.innerHTML;
-    if (ok) {
-      const tipText = currentDocActiveShare.passcode ? '已复制直达链接!' : '已复制链接!';
-      copyBtn.innerHTML = `
-        ${icon('check', { size: 14, strokeWidth: 2.5, color: '#10b981' })}
-        <span style="color:#10b981;font-weight:600;">${tipText}</span>
-      `;
-    } else {
-      copyBtn.innerHTML = `<span>复制失败</span>`;
-    }
-    setTimeout(() => {
-      if (copyBtn) copyBtn.innerHTML = origHtml;
-    }, 2000);
-  }
+  const tipText = ok
+    ? (currentDocActiveShare.passcode ? '已复制直达链接!' : '已复制链接!')
+    : '复制失败';
+  flashMainCopyFeedback(tipText, ok, 2000);
 }
 
 export async function copySafeShareUrl() {
@@ -541,17 +578,14 @@ export async function copySafeShareUrl() {
   const ok = await copyTextToClipboard(cleanUrl);
   const safeBtn = el.safeCopyShareBtn;
   if (safeBtn) {
-    const origHtml = safeBtn.innerHTML;
-    if (ok) {
-      safeBtn.innerHTML = `
-        ${icon('check', { size: 13, strokeWidth: 2.5, color: '#10b981' })}
-        <span style="color:#10b981;font-weight:600;">已复制纯短链!</span>
-      `;
-    } else {
-      safeBtn.innerHTML = `<span>复制失败</span>`;
-    }
-    setTimeout(() => {
-      if (safeBtn) safeBtn.innerHTML = origHtml;
+    if (safeCopyTimer) clearTimeout(safeCopyTimer);
+    if (!safeBtn.dataset.origHtml) safeBtn.dataset.origHtml = safeBtn.innerHTML;
+    safeBtn.innerHTML = ok
+      ? `${icon('check', { size: 13, strokeWidth: 2.5, color: '#10b981' })}<span style="color:#10b981;font-weight:600;">已复制纯短链!</span>`
+      : `<span>复制失败</span>`;
+    safeCopyTimer = setTimeout(() => {
+      safeCopyTimer = null;
+      if (safeBtn && safeBtn.dataset.origHtml) safeBtn.innerHTML = safeBtn.dataset.origHtml;
     }, 2000);
   }
 }
@@ -561,10 +595,12 @@ export async function copyActiveSharePasscode() {
   const ok = await copyTextToClipboard(currentDocActiveShare.passcode);
   const passBtn = el.activeShareCopyPassBtn;
   if (passBtn) {
-    const origText = passBtn.textContent;
+    if (passCopyTimer) clearTimeout(passCopyTimer);
+    if (!passBtn.dataset.origText) passBtn.dataset.origText = passBtn.textContent;
     if (ok) passBtn.textContent = '已复制!';
-    setTimeout(() => {
-      if (passBtn) passBtn.textContent = origText;
+    passCopyTimer = setTimeout(() => {
+      passCopyTimer = null;
+      if (passBtn && passBtn.dataset.origText) passBtn.textContent = passBtn.dataset.origText;
     }, 1500);
   }
 }

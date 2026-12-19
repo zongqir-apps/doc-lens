@@ -7,6 +7,8 @@ let panzoomInstance = null;
 let contentWidth = 0;
 let contentHeight = 0;
 let eventsInitialized = false;
+let lightboxOpenSeq = 0;
+let lightboxFitTimer = null;
 
 function updateZoomLabel(scale) {
   const label = document.getElementById('mermaidZoomLabel');
@@ -79,9 +81,18 @@ export function openMermaidLightbox(rawSvgString) {
   const viewport = document.getElementById('mermaidViewport');
   if (!modal || !canvas || !viewport) return;
 
+  const seq = ++lightboxOpenSeq;
+  if (lightboxFitTimer) {
+    clearTimeout(lightboxFitTimer);
+    lightboxFitTimer = null;
+  }
+
   canvas.innerHTML = rawSvgString;
   const svg = canvas.querySelector('svg');
   if (!svg) return;
+
+  openModal(modal);
+  ensurePanzoomInstance();
 
   let vbW = 600;
   let vbH = 400;
@@ -108,9 +119,11 @@ export function openMermaidLightbox(rawSvgString) {
   svg.setAttribute('width', String(vbW));
   svg.setAttribute('height', String(vbH));
 
-  openModal(modal);
-  ensurePanzoomInstance();
-  setTimeout(() => fitLightboxContent(true), 60);
+  lightboxFitTimer = setTimeout(() => {
+    lightboxFitTimer = null;
+    if (seq !== lightboxOpenSeq || !modal.classList.contains('open')) return;
+    fitLightboxContent(true);
+  }, 60);
 }
 
 export function openImageLightbox(src, alt = '') {
@@ -121,6 +134,12 @@ export function openImageLightbox(src, alt = '') {
   if (!modal || !canvas || !viewport) {
     window.open(src, '_blank', 'noopener,noreferrer');
     return;
+  }
+
+  const seq = ++lightboxOpenSeq;
+  if (lightboxFitTimer) {
+    clearTimeout(lightboxFitTimer);
+    lightboxFitTimer = null;
   }
 
   canvas.innerHTML = '';
@@ -136,6 +155,7 @@ export function openImageLightbox(src, alt = '') {
   canvas.appendChild(img);
 
   const applyImageFit = () => {
+    if (seq !== lightboxOpenSeq || !modal.classList.contains('open')) return;
     contentWidth = img.naturalWidth || img.width || 800;
     contentHeight = img.naturalHeight || img.height || 600;
     img.style.width = `${contentWidth}px`;
@@ -146,9 +166,19 @@ export function openImageLightbox(src, alt = '') {
   openModal(modal);
   ensurePanzoomInstance();
   if (img.complete && img.naturalWidth > 0) {
-    setTimeout(applyImageFit, 60);
+    lightboxFitTimer = setTimeout(() => {
+      lightboxFitTimer = null;
+      applyImageFit();
+    }, 60);
   } else {
-    img.addEventListener('load', () => setTimeout(applyImageFit, 30), { once: true });
+    img.addEventListener('load', () => {
+      if (seq !== lightboxOpenSeq || !modal.classList.contains('open')) return;
+      if (lightboxFitTimer) clearTimeout(lightboxFitTimer);
+      lightboxFitTimer = setTimeout(() => {
+        lightboxFitTimer = null;
+        applyImageFit();
+      }, 30);
+    }, { once: true });
   }
 }
 
@@ -178,11 +208,18 @@ export function initMermaidLightboxEvents() {
     fitBtn.addEventListener('click', () => fitLightboxContent(false));
   }
   if (zoomLabel) {
-    zoomLabel.addEventListener('click', () => {
+    const resetZoom = () => {
       const pz = ensurePanzoomInstance();
       if (pz) {
         pz.zoom(1.0, { animate: true });
         updateZoomLabel(1.0);
+      }
+    };
+    zoomLabel.addEventListener('click', resetZoom);
+    zoomLabel.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        resetZoom();
       }
     });
   }

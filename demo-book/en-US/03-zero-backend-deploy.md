@@ -16,7 +16,7 @@ No Node.js, Webpack, or Vite setup needed. With the single `doc-lens` binary (or
   --out ./dist-pages \
   --title "DocLens Showcase" \
   --subtitle "Zero-backend static handbook exported by Go" \
-  --site-url "https://doclens.zongqir.com"
+  --site-url "https://doclens-demo.example.com"
 ```
 
 To publish a clean book without the **Local Folder** button in the top bar, append `--no-local-folder`:

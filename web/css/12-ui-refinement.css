@@ -130,7 +130,7 @@
 
 @media (max-width: 390px) {
   .header {
-    padding: 0 8px !important;
+    padding: 0 max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)) !important;
   }
 
   .header-left {
@@ -142,7 +142,7 @@
   }
 
   .header-left > .btn,
-  .header-right > .btn,
+  .header-right > .btn:not(.shared-home-btn):not(.btn-lang-quick),
   .header-right > .quick-search-trigger,
   .header-right > .font-dropdown-container > .btn-icon-only {
     width: 32px !important;
@@ -217,7 +217,7 @@
 
 /* 7. 通用确认弹层（替代原生 confirm / alert） */
 .app-confirm-overlay {
-  z-index: 2700;
+  z-index: var(--z-confirm);
 }
 
 .modal-confirm-card {

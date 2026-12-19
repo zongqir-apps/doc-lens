@@ -53,7 +53,8 @@ func detectUnreliableNotifyFS(dir string) (string, bool) {
 	if err := syscall.Statfs(dir, &st); err != nil {
 		return "", false
 	}
-	return isUnreliableNotifyFSType(int64(st.Type))
+	// 通过 uint32 零扩展避免 32 位 Linux 平台上 0xff534d42 / 0xfe534d42 / 0xbacbacbc 符号扩展溢出
+	return isUnreliableNotifyFSType(int64(uint32(st.Type)))
 }
 
 // formatPermissionHint 输出当前进程 UID:GID 与目标目录属主 UID:GID 的精确对照及修复命令

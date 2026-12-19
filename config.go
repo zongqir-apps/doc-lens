@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -87,15 +88,18 @@ type AuthConfig struct {
 type RepoConfig struct {
 	ID          string   `yaml:"id"`
 	Name        string   `yaml:"name"`
-	Path        string   `yaml:"path"`
+	Path        string   `yaml:"path" json:"-"`
 	RoutePrefix string   `yaml:"route_prefix"`
 	Description string   `yaml:"description"`
-	IgnoreDirs  []string `yaml:"ignore_dirs,omitempty"`
+	IgnoreDirs  []string `yaml:"ignore_dirs,omitempty" json:"-"`
 }
 
 func LoadConfig(configPath string) (*Config, error) {
 	if _, err := os.Stat(configPath); os.IsNotExist(err) {
-		cfg := createDefaultConfig()
+		cfg, err := createDefaultConfig()
+		if err != nil {
+			return nil, fmt.Errorf("failed to initialize default config: %w", err)
+		}
 		_ = os.MkdirAll(filepath.Dir(configPath), 0755)
 		if err := SaveConfig(configPath, cfg); err != nil {
 			return nil, fmt.Errorf("failed to create default config: %w", err)
@@ -120,32 +124,42 @@ func LoadConfig(configPath string) (*Config, error) {
 	dirty := false
 	if cfg.Port == 0 {
 		cfg.Port = 18086
+	} else if cfg.Port < 1 || cfg.Port > 65535 {
+		return nil, fmt.Errorf("invalid port %d: must be between 1 and 65535", cfg.Port)
 	}
 	if cfg.Host == "" {
 		cfg.Host = "0.0.0.0"
 	}
-	if cfg.Auth.SessionDays == 0 {
-		cfg.Auth.SessionDays = 180
+	if cfg.Auth.SessionDays <= 0 {
+		cfg.Auth.SessionDays = 30
 	}
 	if cfg.Auth.SessionSecret == "" {
 		cfg.Auth.SessionSecret = randomHex(32)
 		dirty = true
 	}
 
-	if syncAuthPassword(&cfg) {
+	pwdDirty, pwdErr := syncAuthPassword(&cfg)
+	if pwdErr != nil {
+		return nil, pwdErr
+	}
+	if pwdDirty {
 		dirty = true
 	}
 
 	// 仅把持久化凭据（session_secret / 幂等更新后的 password_hash）落盘，不污染运行时 env 与动态 /repos 挂载
 	if dirty {
-		_ = SaveConfig(configPath, &cfg)
+		if err := SaveConfig(configPath, &cfg); err != nil {
+			slog.Warn("failed to persist updated config credentials", "path", configPath, "error", err)
+		}
 	}
 
 	// Environment variable overrides
 	if envPort := os.Getenv("DOCLENS_PORT"); envPort != "" {
-		if p, err := strconv.Atoi(envPort); err == nil && p > 0 {
-			cfg.Port = p
+		p, err := strconv.Atoi(envPort)
+		if err != nil || p < 1 || p > 65535 {
+			return nil, fmt.Errorf("invalid DOCLENS_PORT %q: must be between 1 and 65535", envPort)
 		}
+		cfg.Port = p
 	}
 	if envHost := os.Getenv("DOCLENS_HOST"); envHost != "" {
 		cfg.Host = envHost
@@ -175,24 +189,29 @@ func LoadConfig(configPath string) (*Config, error) {
 // syncAuthPassword 确保 DOCLENS_INITIAL_PASSWORD 重启幂等：
 // 若当前 password_hash 已匹配该密码，绝不重新加盐计算哈希（否则会变更 Session 签名密钥踢掉全端登录）；
 // 若环境变量修改了新密码或首次无哈希，才重新计算 bcrypt 并触发落盘，且绝不保留明文到 InitialPass。
-func syncAuthPassword(cfg *Config) bool {
+func syncAuthPassword(cfg *Config) (bool, error) {
 	if cfg == nil {
-		return false
+		return false, nil
 	}
 	dirty := false
 	if envPass := os.Getenv("DOCLENS_INITIAL_PASSWORD"); envPass != "" {
+		if len(envPass) > 72 {
+			return false, fmt.Errorf("DOCLENS_INITIAL_PASSWORD exceeds bcrypt maximum length of 72 bytes")
+		}
 		if cfg.Auth.PasswordHash == "" || bcrypt.CompareHashAndPassword([]byte(cfg.Auth.PasswordHash), []byte(envPass)) != nil {
-			if hash, err := bcrypt.GenerateFromPassword([]byte(envPass), bcrypt.DefaultCost); err == nil {
-				cfg.Auth.PasswordHash = string(hash)
-				dirty = true
+			hash, err := bcrypt.GenerateFromPassword([]byte(envPass), bcrypt.DefaultCost)
+			if err != nil {
+				return false, fmt.Errorf("failed to hash DOCLENS_INITIAL_PASSWORD: %w", err)
 			}
+			cfg.Auth.PasswordHash = string(hash)
+			dirty = true
 		}
 		if cfg.Auth.InitialPass != "" {
 			cfg.Auth.InitialPass = ""
 			dirty = true
 		}
 		cfg.Auth.UsingDefaultPass = (envPass == "admin888")
-		return dirty
+		return dirty, nil
 	}
 
 	if cfg.Auth.PasswordHash == "" {
@@ -200,21 +219,26 @@ func syncAuthPassword(cfg *Config) bool {
 		if pass == "" {
 			pass = "admin888"
 		}
-		if hash, err := bcrypt.GenerateFromPassword([]byte(pass), bcrypt.DefaultCost); err == nil {
-			cfg.Auth.PasswordHash = string(hash)
-			cfg.Auth.InitialPass = ""
-			dirty = true
+		if len(pass) > 72 {
+			return false, fmt.Errorf("initial_password exceeds bcrypt maximum length of 72 bytes")
 		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(pass), bcrypt.DefaultCost)
+		if err != nil {
+			return false, fmt.Errorf("failed to hash initial password: %w", err)
+		}
+		cfg.Auth.PasswordHash = string(hash)
+		cfg.Auth.InitialPass = ""
+		dirty = true
 		cfg.Auth.UsingDefaultPass = (pass == "admin888")
-		return dirty
+		return dirty, nil
 	}
 
 	if cfg.Auth.InitialPass != "" {
 		cfg.Auth.InitialPass = ""
 		dirty = true
 	}
-	cfg.Auth.UsingDefaultPass = false
-	return dirty
+	cfg.Auth.UsingDefaultPass = VerifyPassword(cfg.Auth.PasswordHash, "admin888")
+	return dirty, nil
 }
 
 func resolveDefaultStateDir() string {
@@ -647,16 +671,45 @@ func SaveConfig(configPath string, cfg *Config) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	return os.WriteFile(configPath, data, 0600)
+	tmpFile, err := os.CreateTemp(dir, ".config-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmpFile.Name()
+	if _, err := tmpFile.Write(data); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := tmpFile.Chmod(0600); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, configPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	return nil
 }
 
-func createDefaultConfig() *Config {
+func createDefaultConfig() (*Config, error) {
 	secret := randomHex(32)
 	defaultPass := "admin888"
 	if envPass := os.Getenv("DOCLENS_INITIAL_PASSWORD"); envPass != "" {
 		defaultPass = envPass
 	}
-	hash, _ := bcrypt.GenerateFromPassword([]byte(defaultPass), bcrypt.DefaultCost)
+	if len(defaultPass) > 72 {
+		return nil, fmt.Errorf("DOCLENS_INITIAL_PASSWORD exceeds bcrypt maximum length of 72 bytes")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(defaultPass), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, fmt.Errorf("failed to hash default password: %w", err)
+	}
 
 	stateDir := resolveDefaultStateDir()
 	_, dataErr := os.Stat("/data")
@@ -705,7 +758,7 @@ func createDefaultConfig() *Config {
 		AudioCacheMaxMB: 200,
 		StateDir:        stateDir,
 	}
-	return cfg
+	return cfg, nil
 }
 
 // initDefaultDocs 仅为默认占位知识库（./docs 或 /data/docs）在空且可写时写入欢迎文档；
@@ -730,7 +783,7 @@ func initDefaultDocs(cfg *Config) {
 
 ### 🚀 快速开始
 1. **添加文章**：直接将 Markdown 文件（.md）或代码文件放入本目录。
-2. **多端阅读**：支持 PWA 离线阅读、手机端原生底部导航、全要素 Mermaid 渲染与四大文人字体风格。
+2. **多端阅读**：支持 PWA 离线阅读、移动端全屏沉浸阅读与手势翻章、全要素 Mermaid 渲染与四大文人字体风格。
 3. **听文章**：支持智库旁白语音播报，随时加入稍后听队列离线连续播放与睡前定时关闭。
 4. **安全分享**：支持单篇文档与专栏目录只读分享、提取码与有效期控制。
 

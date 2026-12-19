@@ -1,85 +1,22 @@
-import { fetchAuthMe, fetchReposList, fetchRepoTree } from './api.js';
+import { fetchReposList, fetchRepoTree } from './api.js';
+import { checkAuth, handleLoginSubmit } from './auth.js';
 import { renderWelcomeDashboard } from './dashboard.js';
 import { isDirectoryFavorite, loadRecentCreated, renderFavorites, renderRecentReads, toggleDirFavorite } from './favorites.js';
 import { icon, SVG_ICONS } from './icons.js';
-import { loadListenQueue } from './listen-queue.js';
+import { isLocalFolderActive } from './local-dir-provider.js';
 import { renderDocPagination } from './pagination.js';
 import { scheduleDirectoryPrefetch } from './prefetch.js';
-import { applyTtsCapability, closeMobileSidebar, closeModal, openModal, switchSidebarTab } from './preferences.js';
+import { closeMobileSidebar, switchSidebarTab } from './preferences.js';
 import { cacheDirectoryOffline } from './pwa-offline.js';
-import { clearPwaPrivateCache } from './pwa.js';
 import { prefetchDocument, routeTo } from './reader.js';
-import { configureShareChannels, openShareModal } from './share-admin.js';
+import { openShareModal } from './share-admin.js';
 import { filterSharedTree } from './share-reader.js';
 import { el, state } from './state.js';
-import { syncUserStateFromServer } from './user-state.js';
-import { escapeHtml, safeDecodeURIComponent } from './utils.js';
+import { escapeHtml, joinRoute, safeDecodeURIComponent } from './utils.js';
+
+export { checkAuth, handleLoginSubmit };
 
 let searchDebounceTimer = null;
-
-export async function checkAuth() {
-  try {
-    const data = await fetchAuthMe();
-    state.authenticated = !!data.authenticated;
-    if (typeof data.tts_enabled === 'boolean') {
-      applyTtsCapability(data.tts_enabled);
-    }
-    configureShareChannels(data.share_channels);
-    if (!state.authenticated) {
-      clearPwaPrivateCache();
-      openModal(el.loginModal);
-      el.loginPass.focus();
-    } else {
-      closeModal(el.loginModal);
-    }
-  } catch (e) {
-    openModal(el.loginModal);
-  }
-}
-
-export async function handleLoginSubmit(e) {
-  e.preventDefault();
-  if (el.loginError) el.loginError.textContent = '';
-  const pass = el.loginPass ? el.loginPass.value.trim() : '';
-  if (!pass) return;
-
-  try {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: pass })
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      if (el.loginError) el.loginError.textContent = data.error || '密码授权失败';
-      return;
-    }
-    state.authenticated = true;
-    if (typeof data.tts_enabled === 'boolean') {
-      applyTtsCapability(data.tts_enabled);
-    }
-    configureShareChannels(data.share_channels);
-    closeModal(el.loginModal);
-    if (el.loginPass) el.loginPass.value = '';
-    await syncUserStateFromServer();
-    renderFavorites();
-    renderRecentReads();
-    await loadListenQueue();
-    await loadRepos();
-
-    const curPath = window.location.pathname;
-    if (curPath && curPath !== '/') {
-      await routeTo(curPath, false);
-    } else if (state.repos.length > 0) {
-      await selectRepo(state.repos[0].ID, true, { replaceHistory: true });
-      if (window.location.pathname === '/' || window.location.pathname === state.repos[0].RoutePrefix) {
-        renderWelcomeDashboard();
-      }
-    }
-  } catch (err) {
-    if (el.loginError) el.loginError.textContent = '网络通信失败，请检查服务状态';
-  }
-}
 
 export async function loadRepos() {
   try {
@@ -134,7 +71,7 @@ export function renderRepoDropdownMenu() {
       closeRepoDropdown();
       if (!state.currentRepo || state.currentRepo.ID !== r.ID) {
         selectRepo(r.ID, false);
-        routeTo('/' + (r.RoutePrefix || '').replace(/^\/+|\/+$/g, ''), true);
+        routeTo(joinRoute(r.RoutePrefix, ''), true);
       }
     });
     menuList.appendChild(btn);
@@ -157,17 +94,24 @@ export function toggleRepoDropdown() {
 export function closeRepoDropdown() {
   const switcherBtn = document.getElementById('repoSwitcherBtn');
   const dropdownMenu = document.getElementById('repoDropdownMenu');
-  if (switcherBtn) switcherBtn.classList.remove('active');
+  if (switcherBtn) {
+    switcherBtn.classList.remove('active');
+    switcherBtn.setAttribute('aria-expanded', 'false');
+  }
   if (dropdownMenu) dropdownMenu.style.display = 'none';
 }
 
 export function findRepoForRoute(urlPath) {
   if (!state.repos || state.repos.length === 0) return null;
-  const cleanPath = '/' + urlPath.replace(/^\/+|\/+$/g, '');
+  const cleanPath = '/' + String(urlPath || '').replace(/^\/+|\/+$/g, '');
 
   const sorted = [...state.repos].sort((a, b) => (b.RoutePrefix || '').length - (a.RoutePrefix || '').length);
   for (const r of sorted) {
     const prefix = '/' + (r.RoutePrefix || '').replace(/^\/+|\/+$/g, '');
+    if (prefix === '/') {
+      if (cleanPath.startsWith('/')) return r;
+      continue;
+    }
     if (cleanPath === prefix || cleanPath.startsWith(prefix + '/')) {
       return r;
     }
@@ -215,7 +159,11 @@ export function restoreSidebarScroll(repoID) {
 export async function selectRepo(repoID, restoreLastActive = true, options = {}) {
   const repo = state.repos.find(r => r.ID === repoID);
   if (!repo) return;
+  const switchedRepo = !state.currentRepo || state.currentRepo.ID !== repo.ID;
   state.currentRepo = repo;
+  if (switchedRepo) {
+    state.treeData = null;
+  }
   // 切换知识库时，目录树重置为纯净收拢缩进状态
   state.expandedDirs = new Set();
   const titleEl = document.getElementById('currentRepoName');
@@ -253,6 +201,7 @@ export async function selectRepo(repoID, restoreLastActive = true, options = {})
 const TREE_STORAGE_PREFIX = 'doc_lens_tree_v3_';
 
 export function getStoredTree(repoID) {
+  if (isLocalFolderActive()) return null;
   try {
     const raw = sessionStorage.getItem(TREE_STORAGE_PREFIX + repoID);
     if (!raw) return null;
@@ -267,6 +216,7 @@ export function getStoredTree(repoID) {
 const MAX_STORED_TREE_CHARS = 512 * 1024;
 
 function saveStoredTree(repoID, data) {
+  if (isLocalFolderActive()) return;
   try {
     const serialized = JSON.stringify({
       ts: Date.now(),
@@ -394,11 +344,20 @@ export async function loadTree(repoID, forceRefresh = false) {
 }
 
 function renderHighlightedText(text, query) {
-  if (!query) return escapeHtml(text);
-  const escapedText = escapeHtml(text);
-  const escapedQuery = escapeHtml(query);
-  const regex = new RegExp(`(${escapedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-  return escapedText.replace(regex, '<mark>$1</mark>');
+  const raw = String(text == null ? '' : text);
+  if (!query) return escapeHtml(raw);
+  const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+  let out = '';
+  let lastIdx = 0;
+  let m;
+  while ((m = regex.exec(raw)) !== null) {
+    if (m.index > lastIdx) out += escapeHtml(raw.slice(lastIdx, m.index));
+    out += `<mark>${escapeHtml(m[0])}</mark>`;
+    lastIdx = m.index + m[0].length;
+    if (m[0].length === 0) break;
+  }
+  if (lastIdx < raw.length) out += escapeHtml(raw.slice(lastIdx));
+  return out;
 }
 
 // 核心优化：按需惰性渲染（Lazy Mounting on Demand）
@@ -437,9 +396,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
     else if (['.py', '.sh', '.go', '.js', '.ts', '.yaml', '.yml', '.json'].includes(node.ext)) iconSvg = SVG_ICONS.code;
   }
 
-  const cleanPrefix = (routePrefix || '').replace(/\/+$/, '');
-  const cleanPath = (node.path || '').replace(/^\/+/, '');
-  const fullRoute = `${cleanPrefix}/${cleanPath}`;
+  const fullRoute = joinRoute(routePrefix, node.path);
 
   let item;
   if (node.is_dir) {
@@ -453,6 +410,9 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
 
     const isDirFav = !node.is_repo && isDirectoryFavorite(node.path, fullRoute, state.currentRepo?.ID);
     const isExpanded = forceExpand || (!highlightQuery && state.expandedDirs && state.expandedDirs.has(node.path));
+    item.setAttribute('aria-expanded', String(!!isExpanded));
+    const canShareDir = !state.isShareMode && state.capabilities?.share !== false;
+    const canOfflineDir = !state.isShareMode && !isLocalFolderActive() && typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
 
     item.innerHTML = `
       <span class="tree-chevron ${isExpanded ? 'open' : ''}">${SVG_ICONS.chevronRight}</span>
@@ -460,13 +420,15 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
       <span class="tree-item-label" title="${escapeHtml(node.name)}">${renderHighlightedText(node.name, highlightQuery)}</span>
       ${!node.is_repo ? `
       <div class="tree-dir-actions">
-        <button type="button" class="tree-dir-action-btn tree-dir-offline-btn" title="${window.t ? window.t('sidebar.cacheDirOfflineTitle') : '离线缓存此目录下全部文档'}" data-path="${escapeHtml(node.path)}" aria-label="${window.t ? window.t('sidebar.cacheDirOfflineAria') : '离线缓存目录'}">
+        ${canOfflineDir ? `
+        <button type="button" class="tree-dir-action-btn tree-dir-offline-btn" title="${escapeHtml(window.t ? window.t('sidebar.cacheDirOfflineTitle') : '离线缓存此目录下全部文档')}" data-path="${escapeHtml(node.path)}" aria-label="${escapeHtml(window.t ? window.t('sidebar.cacheDirOfflineAria') : '离线缓存目录')}">
           ${icon('download', { size: 13, strokeWidth: 2.1 })}
-        </button>
-        <button type="button" class="tree-dir-action-btn tree-dir-share-btn" title="${window.t ? window.t('sidebar.shareDirTitle') : '分享此专栏/目录'}" data-path="${escapeHtml(node.path)}" aria-label="${window.t ? window.t('sidebar.shareDirAria') : '分享目录'}">
+        </button>` : ''}
+        ${canShareDir ? `
+        <button type="button" class="tree-dir-action-btn tree-dir-share-btn" title="${escapeHtml(window.t ? window.t('sidebar.shareDirTitle') : '分享此专栏/目录')}" data-path="${escapeHtml(node.path)}" aria-label="${escapeHtml(window.t ? window.t('sidebar.shareDirAria') : '分享目录')}">
           ${SVG_ICONS.share}
-        </button>
-        <button type="button" class="tree-dir-action-btn tree-dir-star-btn ${isDirFav ? 'active' : ''}" title="${isDirFav ? (window.t ? window.t('sidebar.unstarDirTitle') : '取消目录书签') : (window.t ? window.t('sidebar.starDirTitle') : '设为目录书签')}" data-path="${escapeHtml(node.path)}" aria-label="${window.t ? window.t('sidebar.starDirAria') : '收藏目录'}">
+        </button>` : ''}
+        <button type="button" class="tree-dir-action-btn tree-dir-star-btn ${isDirFav ? 'active' : ''}" title="${escapeHtml(isDirFav ? (window.t ? window.t('sidebar.unstarDirTitle') : '取消目录书签') : (window.t ? window.t('sidebar.starDirTitle') : '设为目录书签'))}" data-path="${escapeHtml(node.path)}" aria-label="${escapeHtml(window.t ? window.t('sidebar.starDirAria') : '收藏目录')}">
           ${isDirFav ? SVG_ICONS.starFilled : SVG_ICONS.star}
         </button>
       </div>
@@ -526,22 +488,19 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
       childrenContainer.appendChild(frag);
     }
 
-    item.addEventListener('click', (e) => {
-      if (e.target.closest('.tree-dir-star-btn') || e.target.closest('.tree-dir-share-btn') || e.target.closest('.tree-dir-offline-btn')) return;
-      e.preventDefault();
-      e.stopPropagation();
-
+    const toggleDir = () => {
       if (!hasChildren) {
         childrenContainer.innerHTML = '<div style="padding:4px 10px;font-size:11px;color:var(--text-muted);">(空目录)</div>';
-        childrenContainer.style.display = childrenContainer.style.display === 'none' ? 'block' : 'none';
+        const nextOpen = childrenContainer.style.display === 'none';
+        childrenContainer.style.display = nextOpen ? 'block' : 'none';
+        item.setAttribute('aria-expanded', String(nextOpen));
         const chevron = item.querySelector('.tree-chevron');
-        if (chevron) chevron.classList.toggle('open', childrenContainer.style.display !== 'none');
+        if (chevron) chevron.classList.toggle('open', nextOpen);
         return;
       }
 
       const isCurrentlyOpen = childrenContainer.style.display !== 'none';
       if (!isCurrentlyOpen && childrenContainer.dataset.rendered !== 'true') {
-        // 首次展开时动态挂载子级 DOM，耗时低于 1ms
         const frag = document.createDocumentFragment();
         node.children.forEach(c => {
           frag.appendChild(createLazyTreeNodeElement(c, routePrefix, false, ''));
@@ -552,6 +511,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
 
       const willOpen = !isCurrentlyOpen;
       childrenContainer.style.display = willOpen ? 'block' : 'none';
+      item.setAttribute('aria-expanded', String(willOpen));
       const chevron = item.querySelector('.tree-chevron');
       if (chevron) chevron.classList.toggle('open', willOpen);
       const iconSpan = item.querySelector('.tree-item-icon');
@@ -559,14 +519,26 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
         iconSpan.innerHTML = willOpen ? SVG_ICONS.folderOpen : (node.is_repo ? SVG_ICONS.repo : SVG_ICONS.folder);
       }
 
-      // 核心：记录并持久化该目录的展开/折叠状态
       if (state.currentRepo && node.path) {
         setDirExpanded(state.currentRepo.ID, node.path, willOpen);
       }
 
-      // 展开普通目录时防抖 350ms 后低优增量批拉直属文档（主文档加载中自动让路）
       if (willOpen && !node.is_repo && !state.isShareMode) {
         scheduleDirectoryPrefetch(node, routePrefix, { delayMs: 350 });
+      }
+    };
+
+    item.addEventListener('click', (e) => {
+      if (e.target.closest('.tree-dir-star-btn') || e.target.closest('.tree-dir-share-btn') || e.target.closest('.tree-dir-offline-btn')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleDir();
+    });
+    item.addEventListener('keydown', (e) => {
+      if (e.target !== item) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleDir();
       }
     });
   } else {
@@ -607,7 +579,7 @@ export function expandPathToNode(urlPath) {
   const decoded = safeDecodeURIComponent(urlPath).replace(/\/+$/, '');
   const cleanPrefix = '/' + (state.currentRepo.RoutePrefix || '').replace(/^\/+|\/+$/g, '');
   let relPath = decoded.replace(/^\/+/, '');
-  if (decoded.startsWith(cleanPrefix)) {
+  if (cleanPrefix !== '/' && (decoded === cleanPrefix || decoded.startsWith(cleanPrefix + '/'))) {
     relPath = decoded.substring(cleanPrefix.length).replace(/^\/+/, '');
   }
 
@@ -615,7 +587,10 @@ export function expandPathToNode(urlPath) {
 
   for (let i = 0; i < segments.length; i++) {
     const segPath = segments.slice(0, i + 1).join('/');
-    const row = el.fileTree.querySelector(`.tree-item-row[data-path="${CSS.escape(segPath)}"]`);
+    let row = el.fileTree.querySelector(`.tree-item-row[data-path="${CSS.escape(segPath)}"]`);
+    if (!row && i === segments.length - 1 && !/\.[a-z0-9]+$/i.test(segPath)) {
+      row = el.fileTree.querySelector(`.tree-item-row[data-path="${CSS.escape(segPath + '.md')}"]`);
+    }
     if (row) {
       const group = row.closest('.tree-item-group');
       const chCont = group ? group.querySelector('.tree-children-container') : null;
@@ -702,6 +677,7 @@ export function onSearchInput(e) {
 }
 
 export function clearSearch() {
+  clearTimeout(searchDebounceTimer);
   el.searchInput.value = '';
   if (el.clearSearchBtn) el.clearSearchBtn.style.display = 'none';
   if (state.isShareMode) {
@@ -738,7 +714,13 @@ export function filterFileTree(query = (el.searchInput ? el.searchInput.value : 
       }
     }
 
-    if (nameMatches || pathMatches || matchedChildren.length > 0) {
+    if (nameMatches || pathMatches) {
+      return {
+        ...node,
+        children: matchedChildren.length > 0 ? matchedChildren : (node.children || [])
+      };
+    }
+    if (matchedChildren.length > 0) {
       return {
         ...node,
         children: matchedChildren
@@ -772,7 +754,7 @@ export function extractRecentDocsFromTree(treeData, cleanPrefix, limit = 8) {
           name: cleanName,
           rawName: rawName,
           path: node.path,
-          fullRoute: cleanPrefix + '/' + node.path.replace(/^\/+/, ''),
+          fullRoute: joinRoute(cleanPrefix, node.path),
           modTime: node.mod_time || 0,
           dirPath: dirPath
         });

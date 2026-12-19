@@ -130,6 +130,15 @@ export async function syncStaticBookLocale(newLang, handlers = {}) {
       if (resolvedUrl) targetDocRoute = mappedRoute;
     } catch (_) {}
   }
+  if (!targetDocRoute && state.staticManifest?.default_doc) {
+    const mappedDefault = translateRouteToLocale(state.staticManifest.default_doc, newLang);
+    if (mappedDefault) {
+      try {
+        const resolvedDefault = await resolveStaticDocUrl(mappedDefault);
+        if (resolvedDefault) targetDocRoute = mappedDefault;
+      } catch (_) {}
+    }
+  }
 
   if (typeof handlers.selectRepo === 'function') {
     await handlers.selectRepo(target.repo_id, false);
@@ -299,10 +308,16 @@ export async function fetchServerVersion(now = Date.now()) {
   return (data && data.version) ? String(data.version).trim() : '';
 }
 
-export function resolveOfflineContentUrl(fullRoute) {
+export async function resolveOfflineContentUrl(fullRoute) {
   if (isLocalFolderActive()) return '';
   if (state.isStaticMode) {
-    return resolveCachedStaticDocUrl(fullRoute, state.repos);
+    const cached = resolveCachedStaticDocUrl(fullRoute, state.repos);
+    if (cached) return cached;
+    try {
+      return await resolveStaticDocUrl(fullRoute, state.repos);
+    } catch (_) {
+      return '';
+    }
   }
   return `/api/content?path=${encodeURIComponent(fullRoute)}`;
 }

@@ -147,10 +147,15 @@ function removeDirFavorite(item) {
   }
 }
 
+let openBookmarkSeq = 0;
+let recentCreatedSeq = 0;
+
 async function openBookmarkedDir(item) {
+  const seq = ++openBookmarkSeq;
   if (item.repoId && (!state.currentRepo || state.currentRepo.ID !== item.repoId)) {
     await selectRepo(item.repoId, false);
   }
+  if (seq !== openBookmarkSeq) return;
   const targetPath = item.fullRoute || item.path;
   expandPathToNode(targetPath);
   if (state.currentRepo && item.path) {
@@ -369,15 +374,17 @@ export function clearRecentReads() {
 }
 
 export async function loadRecentCreated(repoID) {
+  const seq = ++recentCreatedSeq;
   const listEl = document.getElementById('recentCreatedList');
   if (!listEl) return;
   const t = window.t || ((k) => k);
-  listEl.innerHTML = `<div class="section-empty-hint">${t('sidebar.readingRecentDocs')}</div>`;
+  listEl.innerHTML = `<div class="section-empty-hint">${escapeHtml(t('sidebar.readingRecentDocs'))}</div>`;
 
   try {
     const files = await fetchRecentDocs(repoID, 30);
+    if (seq !== recentCreatedSeq || (state.currentRepo && state.currentRepo.ID !== repoID)) return;
     if (!files || files.length === 0) {
-      listEl.innerHTML = `<div class="section-empty-hint">${t('sidebar.emptyRecentCreated')}</div>`;
+      listEl.innerHTML = `<div class="section-empty-hint">${escapeHtml(t('sidebar.emptyRecentCreated'))}</div>`;
       return;
     }
 
@@ -411,7 +418,8 @@ export async function loadRecentCreated(repoID) {
       listEl.appendChild(card);
     });
   } catch (e) {
+    if (seq !== recentCreatedSeq) return;
     const failMsg = window.t ? window.t('common.readFailed', { msg: e.message }) : `读取失败: ${e.message}`;
-    listEl.innerHTML = `<div class="section-empty-hint" style="color:#ef4444;">${failMsg}</div>`;
+    listEl.innerHTML = `<div class="section-empty-hint" style="color:#ef4444;">${escapeHtml(failMsg)}</div>`;
   }
 }

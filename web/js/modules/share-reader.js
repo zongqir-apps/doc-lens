@@ -1,12 +1,16 @@
-import { startAudioPlayback } from './audio.js';
+import { cancelPendingAudioFetch, setActiveSharedAudio, startAudioPlayback } from './audio.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { openListenQueue, renderListenCurrentDocCard, saveGuestListenQueue } from './listen-queue.js';
-import { renderMarkdownDoc } from './markdown.js';
+import { renderMarkdownDoc, scrollToAnchor } from './markdown.js';
 import { openDocMindmap } from './mindmap.js';
-import { applyTtsCapability, closeModal, openModal } from './preferences.js';
+import { applyTtsCapability, closeMobileSidebar, closeModal, openModal } from './preferences.js';
 import { renderCodeDoc, renderDocumentSkeleton, renderHtmlDoc, renderPdfDoc, resetDocScroll } from './reader.js';
 import { audioState, el, state } from './state.js';
-import { cleanDocTitle, copyTextToClipboard, escapeHtml, estimateReadingStats, formatStorageBytes, formatTimeAgo } from './utils.js';
+import { cleanDocTitle, copyTextToClipboard, escapeHtml, estimateReadingStats, formatStorageBytes, formatTimeAgo, safeDecodeURIComponent } from './utils.js';
+
+let loadShareSeq = 0;
+let chapterSeq = 0;
+let chapterAbortCtrl = null;
 
 export function getStoredSharePasscode(shareId) {
   if (!shareId) return '';
@@ -62,6 +66,7 @@ export function filterSharedTree(query = '') {
 // 访客端：加载分享文档内容
 export async function loadSharedDoc(shareId, passcode = '', subpath = '') {
   if (!shareId) return;
+  const seq = ++loadShareSeq;
 
   const effectivePass = passcode || state.sharePasscode || getStoredSharePasscode(shareId) || '';
 
@@ -73,14 +78,20 @@ export async function loadSharedDoc(shareId, passcode = '', subpath = '') {
     // 安全边界：提取码通过请求头 X-DocLens-Passcode 传递，杜绝明文进入 URL、浏览器历史与 access.log
     const headers = effectivePass ? { 'X-DocLens-Passcode': effectivePass } : {};
     const res = await fetch(url, { headers, credentials: 'same-origin' });
+    if (seq !== loadShareSeq) return;
 
     if (res.status === 401) {
+      const hadPass = Boolean(effectivePass);
       setStoredSharePasscode(shareId, '');
       state.sharePasscode = '';
       const errData = await res.json().catch(() => ({}));
-      if (errData.error === 'need_passcode') {
+      if (seq !== loadShareSeq) return;
+      if (errData.error === 'need_passcode' || hadPass) {
         if (el.sharePasscodePromptText && errData.title) {
           el.sharePasscodePromptText.textContent = `《${errData.title}》已被作者设置访问保护，请输入密码继续：`;
+        }
+        if (el.sharePasscodeError) {
+          el.sharePasscodeError.textContent = hadPass ? '访问密码错误，请重试' : '';
         }
         openModal(el.sharePasscodeModal);
         if (el.guestPasscodeInput) {
@@ -91,8 +102,22 @@ export async function loadSharedDoc(shareId, passcode = '', subpath = '') {
       }
     }
 
+    if (res.status === 429) {
+      const modalOpen = el.sharePasscodeModal && el.sharePasscodeModal.classList.contains('open');
+      if (modalOpen || effectivePass) {
+        if (el.sharePasscodeError) {
+          el.sharePasscodeError.textContent = '尝试过于频繁，请稍后再试';
+        }
+        if (el.sharePasscodeModal) openModal(el.sharePasscodeModal);
+        return;
+      }
+      renderShareErrorPage('访问或密码尝试过于频繁，请稍后再试。');
+      return;
+    }
+
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
+      if (seq !== loadShareSeq) return;
       let errMsg = '该分享链接不存在、超出有效期限或已被作者撤销。';
       if (errData.error === 'disabled') {
         errMsg = '抱歉，此公开分享链接已被所有者暂时关闭。';
@@ -104,17 +129,22 @@ export async function loadSharedDoc(shareId, passcode = '', subpath = '') {
     }
 
     const docData = await res.json();
+    if (seq !== loadShareSeq) return;
     state.currentShareDoc = docData;
     if (typeof docData.tts_enabled === 'boolean') {
       applyTtsCapability(docData.tts_enabled);
     }
     state.sharePasscode = effectivePass;
     setStoredSharePasscode(shareId, effectivePass);
+    if (el.sharePasscodeError) el.sharePasscodeError.textContent = '';
     closeModal(el.sharePasscodeModal);
 
     if (docData.is_folder) {
       document.body.classList.add('is-share-folder');
       state.sharedActiveSubpath = docData.subpath;
+      if (!subpath || !state.sharedDefaultSubpath) {
+        state.sharedDefaultSubpath = docData.subpath;
+      }
       state.sharedFolderTree = docData.tree;
       renderSharedFolder(docData);
     } else {
@@ -122,6 +152,7 @@ export async function loadSharedDoc(shareId, passcode = '', subpath = '') {
       renderSharedDocument(docData);
     }
   } catch (err) {
+    if (seq !== loadShareSeq) return;
     renderShareErrorPage('网络加载失败，请检查网络连接或稍后重试。');
   }
 }
@@ -134,7 +165,7 @@ export function handleGuestPasscodeSubmit(e) {
   if (el.sharePasscodeError) el.sharePasscodeError.textContent = '';
   state.sharePasscode = code;
   setStoredSharePasscode(state.shareId, code);
-  const subpath = decodeURIComponent((window.location.hash || '').replace(/^#/, ''));
+  const subpath = safeDecodeURIComponent((window.location.hash || '').replace(/^#/, ''));
   loadSharedDoc(state.shareId, code, subpath);
 }
 
@@ -153,7 +184,11 @@ function renderShareErrorPage(msg) {
       </div>
     `;
   }
-  resetDocScroll();
+  if (anchor) {
+    setTimeout(() => scrollToAnchor(anchor), 30);
+  } else {
+    resetDocScroll();
+  }
 }
 
 function flattenSharedChapters(node) {
@@ -185,14 +220,20 @@ function flattenSharedChapters(node) {
   return list;
 }
 
-export async function switchSharedChapter(subpath) {
-  if (!state.shareId || !subpath || state.sharedActiveSubpath === subpath) return;
-  state.sharedActiveSubpath = subpath;
-
-  // 防止 hash 变更循环触发 popstate 全量重载
-  state.isInternalHashChange = true;
-  window.location.hash = '#' + encodeURIComponent(subpath);
-  setTimeout(() => { state.isInternalHashChange = false; }, 80);
+export async function switchSharedChapter(subpath, anchor = '') {
+  if (!state.shareId || !subpath) return;
+  if (state.sharedActiveSubpath === subpath) {
+    closeMobileSidebar();
+    if (anchor) scrollToAnchor(anchor);
+    return;
+  }
+  const prevSubpath = state.sharedActiveSubpath;
+  const seq = ++chapterSeq;
+  if (chapterAbortCtrl) {
+    try { chapterAbortCtrl.abort(); } catch (_) {}
+  }
+  const ctrl = new AbortController();
+  chapterAbortCtrl = ctrl;
 
   if (el.fileTree) {
     el.fileTree.querySelectorAll('.tree-file-row').forEach(row => {
@@ -200,28 +241,56 @@ export async function switchSharedChapter(subpath) {
     });
   }
 
+  closeMobileSidebar();
   renderDocumentSkeleton('/s/' + state.shareId + '#' + subpath);
 
   try {
     const effectivePass = state.sharePasscode || getStoredSharePasscode(state.shareId) || '';
     const url = `/api/share/content?id=${encodeURIComponent(state.shareId)}&subpath=${encodeURIComponent(subpath)}`;
     const headers = effectivePass ? { 'X-DocLens-Passcode': effectivePass } : {};
-    const res = await fetch(url, { headers, credentials: 'same-origin' });
+    const res = await fetch(url, { headers, credentials: 'same-origin', signal: ctrl.signal });
+    if (seq !== chapterSeq || ctrl.signal.aborted) return;
     if (res.status === 401) {
       setStoredSharePasscode(state.shareId, '');
       state.sharePasscode = '';
+      if (el.fileTree) {
+        el.fileTree.querySelectorAll('.tree-file-row').forEach(row => {
+          row.classList.toggle('shared-chapter-active', row.getAttribute('data-subpath') === prevSubpath);
+        });
+      }
       openModal(el.sharePasscodeModal);
       return;
     }
     if (!res.ok) {
-      renderShareErrorPage('章节加载失败或已被移除');
+      if (el.fileTree) {
+        el.fileTree.querySelectorAll('.tree-file-row').forEach(row => {
+          row.classList.toggle('shared-chapter-active', row.getAttribute('data-subpath') === prevSubpath);
+        });
+      }
+      renderShareErrorPage(res.status === 429 ? '访问过于频繁，请稍后再试' : '章节加载失败或已被移除');
       return;
     }
     const docData = await res.json();
+    if (seq !== chapterSeq || ctrl.signal.aborted) return;
+    state.sharedActiveSubpath = docData.subpath || subpath;
     state.currentShareDoc = docData;
-    renderSharedFolder(docData);
+
+    // 防止 hash 变更循环触发 popstate 全量重载
+    state.isInternalHashChange = true;
+    window.location.hash = '#' + encodeURIComponent(state.sharedActiveSubpath);
+    setTimeout(() => { state.isInternalHashChange = false; }, 80);
+
+    renderSharedFolder(docData, anchor);
   } catch (err) {
+    if (seq !== chapterSeq || ctrl.signal.aborted || (err && err.name === 'AbortError')) return;
+    if (el.fileTree) {
+      el.fileTree.querySelectorAll('.tree-file-row').forEach(row => {
+        row.classList.toggle('shared-chapter-active', row.getAttribute('data-subpath') === prevSubpath);
+      });
+    }
     renderShareErrorPage('章节网络加载失败，请重试');
+  } finally {
+    if (chapterAbortCtrl === ctrl) chapterAbortCtrl = null;
   }
 }
 
@@ -241,6 +310,8 @@ function renderSharedColumnTree(rootNode, container, activeSubpath) {
       const item = document.createElement('div');
       item.className = 'tree-item-row tree-dir-row';
       item.setAttribute('role', 'treeitem');
+      item.setAttribute('tabindex', '0');
+      item.setAttribute('aria-expanded', 'true');
       item.innerHTML = `
         <span class="tree-chevron open">${SVG_ICONS.chevronRight}</span>
         <span class="tree-item-icon">${SVG_ICONS.folderOpen}</span>
@@ -267,15 +338,20 @@ function renderSharedColumnTree(rootNode, container, activeSubpath) {
       }
       wrapper.appendChild(childrenContainer);
 
-      item.addEventListener('click', (e) => {
+      const toggleDir = (e) => {
         e.preventDefault();
         e.stopPropagation();
         const willOpen = childrenContainer.style.display === 'none';
         childrenContainer.style.display = willOpen ? 'block' : 'none';
+        item.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
         const ch = item.querySelector('.tree-chevron');
         if (ch) ch.classList.toggle('open', willOpen);
         const ic = item.querySelector('.tree-item-icon');
         if (ic) ic.innerHTML = willOpen ? SVG_ICONS.folderOpen : SVG_ICONS.folder;
+      };
+      item.addEventListener('click', toggleDir);
+      item.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') toggleDir(e);
       });
     } else {
       const item = document.createElement('a');
@@ -328,26 +404,35 @@ export function buildSharedAudioUrl(shareId, subpath) {
   return `/api/share/audio.mp3?${params}`;
 }
 
-export function playSharedAudio(docData) {
+export function playSharedAudio(docData, resumeAt = null) {
   if (!audioState.audio || !state.shareId) return;
   const subpath = docData.is_folder ? (docData.subpath || '') : '';
   const url = buildSharedAudioUrl(state.shareId, subpath);
-  if (audioState.audio.src === new URL(url, window.location.href).href) {
+  const title = docData.doc_title ? cleanDocTitle(docData.doc_title) : docData.title;
+  if (resumeAt === null && audioState.audio.src === new URL(url, window.location.href).href) {
     if (audioState.audio.paused) audioState.audio.play().catch(() => {});
     else audioState.audio.pause();
     return;
   }
+  cancelPendingAudioFetch();
   const queueItem = audioState.queue.items.find(item => item.share_id === state.shareId && item.subpath === subpath) || null;
   audioState.queueItem = queueItem;
   if (queueItem) audioState.queue.current_id = queueItem.id;
   audioState.currentDoc = null;
-  audioState.restorePosition = queueItem ? (queueItem.position || 0) : 0;
+  audioState.restorePosition = resumeAt !== null ? resumeAt : (queueItem ? (queueItem.position || 0) : 0);
+  setActiveSharedAudio({
+    replay: (pos) => playSharedAudio(docData, pos)
+  });
   if (el.docAudioBar) el.docAudioBar.style.display = 'block';
-  startAudioPlayback(url, docData.doc_title ? cleanDocTitle(docData.doc_title) : docData.title);
+  if (el.audioTrackTitle) {
+    el.audioTrackTitle.textContent = title || '';
+    el.audioTrackTitle.title = title || '';
+  }
+  startAudioPlayback(url, title);
   if (queueItem) saveGuestListenQueue();
 }
 
-export function renderSharedFolder(docData) {
+export function renderSharedFolder(docData, anchor = '') {
   if (!docData) return;
   if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard');
   const t = window.t || ((k) => k);
@@ -447,11 +532,7 @@ export function renderSharedFolder(docData) {
     const copyBtn = document.getElementById('copyShareLinkBtn');
     if (copyBtn) {
       copyBtn.addEventListener('click', async () => {
-        let shareUrl = `${window.location.origin}/s/${docData.id}`;
-        if (state.sharePasscode) {
-          shareUrl += `?pwd=${encodeURIComponent(state.sharePasscode)}`;
-        }
-        shareUrl += `#${encodeURIComponent(docData.subpath || '')}`;
+        const shareUrl = `${window.location.origin}/s/${docData.id}#${encodeURIComponent(docData.subpath || '')}`;
         await copyTextToClipboard(shareUrl);
         copyBtn.classList.add('copy-success');
         const copiedTxt = escapeHtml(t('article.codeCopied'));
@@ -470,7 +551,8 @@ export function renderSharedFolder(docData) {
     const sharePdfUrl = `/api/share/raw?id=${encodeURIComponent(docData.id)}&file=${encodeURIComponent(docData.subpath || '')}`;
     renderPdfDoc(sharePdfUrl, docTitle);
   } else if (docType === 'html') {
-    renderHtmlDoc(docData.path, docData.content);
+    const shareHtmlUrl = `/api/share/raw?id=${encodeURIComponent(docData.id)}&file=${encodeURIComponent(docData.subpath || '')}`;
+    renderHtmlDoc(docData.path, docData.content, shareHtmlUrl);
   } else {
     renderCodeDoc(docData.content, docData.path);
   }
@@ -552,7 +634,11 @@ export function renderSharedFolder(docData) {
     footerEl.style.display = 'flex';
   }
 
-  resetDocScroll();
+  if (anchor) {
+    setTimeout(() => scrollToAnchor(anchor), 30);
+  } else {
+    resetDocScroll();
+  }
 }
 
 export function renderSharedDocument(docData) {
@@ -634,7 +720,13 @@ export function renderSharedDocument(docData) {
     const copyBtn = document.getElementById('copyShareLinkBtn');
     if (copyBtn) {
       copyBtn.addEventListener('click', async () => {
-        await copyTextToClipboard(window.location.href);
+        let cleanHref = window.location.href;
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.delete('pwd');
+          cleanHref = u.href;
+        } catch (_) {}
+        await copyTextToClipboard(cleanHref);
         copyBtn.classList.add('copy-success');
         const copiedTxt = escapeHtml(t('article.codeCopied'));
         copyBtn.innerHTML = `${SVG_ICONS.check} <span class="btn-text-full" style="color:#10b981;">${copiedTxt}</span><span class="btn-text-short" style="color:#10b981;">${copiedTxt}</span>`;
@@ -653,7 +745,9 @@ export function renderSharedDocument(docData) {
     const sharePdfUrl = `/api/share/raw?id=${encodeURIComponent(docData.id)}&file=${encodeURIComponent(fileBase)}`;
     renderPdfDoc(sharePdfUrl, title);
   } else if (docData.type === 'html') {
-    renderHtmlDoc(docData.path, docData.content);
+    const fileBase = (docData.rel_path || '').split('/').pop() || 'index.html';
+    const shareHtmlUrl = `/api/share/raw?id=${encodeURIComponent(docData.id)}&file=${encodeURIComponent(fileBase)}`;
+    renderHtmlDoc(docData.path, docData.content, shareHtmlUrl);
   } else {
     renderCodeDoc(docData.content, docData.path);
   }
@@ -678,5 +772,9 @@ export function renderSharedDocument(docData) {
     footerEl.style.display = 'flex';
   }
 
-  resetDocScroll();
+  if (anchor) {
+    setTimeout(() => scrollToAnchor(anchor), 30);
+  } else {
+    resetDocScroll();
+  }
 }

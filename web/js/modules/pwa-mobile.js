@@ -5,12 +5,26 @@ import { cleanDocTitle } from './utils.js';
 // --- 1. 移动端虚拟键盘弹起检测（隐藏悬浮球，避免遮挡输入框） ---
 export function initMobileKeyboardGuard() {
   if (window.visualViewport) {
-    const baselineHeight = window.innerHeight;
+    let baselineHeight = window.innerHeight;
+    const isEditableFocused = () => {
+      const ae = document.activeElement;
+      return !!(ae && typeof ae.matches === 'function' && ae.matches('input, textarea, [contenteditable="true"]'));
+    };
     const onViewportResize = () => {
       const vv = window.visualViewport;
-      const isKeyboard = vv && vv.height < Math.max(baselineHeight, window.innerHeight) * 0.78;
+      if (!vv) return;
+      if (!isEditableFocused() && vv.height > baselineHeight) {
+        baselineHeight = vv.height;
+      }
+      const isKeyboard = isEditableFocused() && vv.height < Math.max(baselineHeight, window.innerHeight) * 0.78;
       document.body.classList.toggle('is-keyboard-open', !!isKeyboard);
     };
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => {
+        baselineHeight = window.innerHeight;
+        onViewportResize();
+      }, 250);
+    }, { passive: true });
     window.visualViewport.addEventListener('resize', onViewportResize);
   }
 }
@@ -38,7 +52,7 @@ export function initSwipeChapterGesture() {
     // 留出 24px 边缘给系统侧滑返回手势
     if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
     // 忽略可横向滚动元素或输入框
-    if (e.target && e.target.closest('pre, code, table, .mermaid-wrapper, input, textarea, .code-block-wrapper')) return;
+    if (e.target && e.target.closest('pre, code, table, .table-scroll-wrap, .katex-display, .doclens-math-block, .mermaid-wrapper, iframe, input, textarea, [contenteditable="true"], .code-block-wrapper')) return;
     const sel = window.getSelection ? window.getSelection().toString().trim() : '';
     if (sel.length > 0) return;
 
@@ -49,7 +63,12 @@ export function initSwipeChapterGesture() {
   }, { passive: true });
 
   el.contentArea.addEventListener('touchmove', (e) => {
-    if (!tracking || !e.touches || e.touches.length !== 1) return;
+    if (!tracking) return;
+    if (!e.touches || e.touches.length !== 1) {
+      tracking = false;
+      hideHint();
+      return;
+    }
     const dx = e.touches[0].clientX - startX;
     const dy = e.touches[0].clientY - startY;
     if (Math.abs(dy) > Math.abs(dx) * 0.7) {

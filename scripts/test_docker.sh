@@ -19,17 +19,18 @@ PORT_A="28086"
 PORT_B="28087"
 PORT_C="28088"
 STAMP="$(date +%s)"
-DIR_A="/tmp/doclens-smoke-a-${STAMP}"
-DIR_B="/tmp/doclens-smoke-b-${STAMP}"
-DIR_C="/tmp/doclens-smoke-c-${STAMP}"
-COOKIE_A="/tmp/doclens-cookie-a-${STAMP}.txt"
-COOKIE_B="/tmp/doclens-cookie-b-${STAMP}.txt"
-COOKIE_C="/tmp/doclens-cookie-c-${STAMP}.txt"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/doclens-smoke.XXXXXX")"
+DIR_A="${TMP_ROOT}/a"
+DIR_B="${TMP_ROOT}/b"
+DIR_C="${TMP_ROOT}/c"
+COOKIE_A="${TMP_ROOT}/cookie-a.txt"
+COOKIE_B="${TMP_ROOT}/cookie-b.txt"
+COOKIE_C="${TMP_ROOT}/cookie-c.txt"
 
 cleanup() {
   echo "=== 清理测试环境 ==="
   docker rm -f "${CONT_A}" "${CONT_B}" "${CONT_C}" >/dev/null 2>&1 || true
-  rm -rf "${DIR_A}" "${DIR_B}" "${DIR_C}" "${COOKIE_A}" "${COOKIE_B}" "${COOKIE_C}" >/dev/null 2>&1 || true
+  rm -rf "${TMP_ROOT}" >/dev/null 2>&1 || true
   echo "=== 测试环境已清理完毕 ==="
 }
 trap cleanup EXIT
@@ -223,7 +224,7 @@ repositories:
     route_prefix: "/docs"
 EOF
 chmod -R a+rX "${DIR_C}/alpha" "${DIR_C}/beta"
-chmod 0666 "${DIR_C}/data/config.yaml"
+chmod 0644 "${DIR_C}/data/config.yaml"
 
 docker run -d \
   --name "${CONT_C}" \
