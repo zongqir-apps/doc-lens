@@ -1,3 +1,4 @@
+import { fetchServerVersion } from './api.js';
 import { showConfirmDialog } from './dialog.js';
 import { initPodcastSheetAndSleepTimer, toggleListenQueue } from './listen-queue.js';
 import { initMobileKeyboardGuard, initSwipeChapterGesture } from './pwa-mobile.js';
@@ -254,10 +255,7 @@ async function checkServerVersion(force = false) {
   }
 
   try {
-    const res = await fetch('/api/version?t=' + now, { cache: 'no-store' });
-    if (!res.ok) return { updated: false };
-    const data = await res.json();
-    const serverVer = (data && data.version) ? String(data.version).trim() : '';
+    const serverVer = await fetchServerVersion(now);
     if (serverVer && pwaState.version && serverVer !== pwaState.version) {
       pwaState.updateDismissed = false;
       if (pwaState.registration) {

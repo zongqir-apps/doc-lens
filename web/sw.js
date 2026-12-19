@@ -11,6 +11,8 @@ const PRECACHE_SHELL = /*__DOCLENS_PRECACHE_SHELL__*/;
 
 const NEVER_CACHE_PREFIXES = [
   '/api/version',
+  '/static-data/version.json',
+  '/static-data/manifest.json',
   '/api/auth/',
   '/api/shares',
   '/api/share/',
@@ -63,7 +65,8 @@ function isNeverCachePath(pathname) {
 }
 
 function isOfflineApiPath(pathname) {
-  return OFFLINE_API_PREFIXES.some((p) => pathname === p);
+  return OFFLINE_API_PREFIXES.some((p) => pathname === p) ||
+    (pathname.startsWith('/static-data/') && pathname !== '/static-data/version.json' && pathname !== '/static-data/manifest.json');
 }
 
 function isAudioStreamPath(pathname) {
@@ -388,10 +391,10 @@ self.addEventListener('message', (event) => {
         const audios = [];
         for (const req of keys) {
           const u = new URL(req.url);
-          if (u.pathname === '/api/content') {
-            const p = u.searchParams.get('path') || '';
+          if (u.pathname === '/api/content' || u.pathname.startsWith('/static-data/docs/')) {
+            let p = u.searchParams.get('path') || '';
             const res = await cache.match(req);
-            let title = p.split('/').pop() || p;
+            let title = p.split('/').pop() || u.pathname.split('/').pop() || p;
             let repoName = '';
             let size = 0;
             if (res) {
@@ -399,6 +402,7 @@ self.addEventListener('message', (event) => {
                 const cloned = res.clone();
                 const obj = await cloned.json();
                 if (obj) {
+                  if (!p && obj.path) p = obj.path;
                   repoName = obj.repo_name || '';
                   size = obj.size || 0;
                   if (obj.rel_path) title = obj.rel_path.split('/').pop();

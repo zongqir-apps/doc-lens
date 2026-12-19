@@ -67,14 +67,14 @@ export function flushPendingScrollSync() {
     scrollSyncTimer = null;
   }
   const keys = Object.keys(pendingScrollPatch);
-  if (keys.length === 0 || state.isShareMode || !state.authenticated) return;
+  if (keys.length === 0 || state.isShareMode || state.isStaticMode || state.capabilities?.serverUserState === false || !state.authenticated) return;
   const batch = pendingScrollPatch;
   pendingScrollPatch = {};
   pushUserStatePatch({ scroll_positions: batch }, true);
 }
 
 export function pushUserStatePatch(patch, useKeepalive = false) {
-  if (state.isShareMode || !state.authenticated || !patch) return Promise.resolve(false);
+  if (state.isShareMode || state.isStaticMode || state.capabilities?.serverUserState === false || !state.authenticated || !patch) return Promise.resolve(false);
   return fetch('/api/user-state', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -139,7 +139,7 @@ export function mergeScrollPositionMaps(serverMap, localMap) {
 }
 
 export async function syncUserStateFromServer() {
-  if (state.isShareMode || !state.authenticated) return false;
+  if (state.isShareMode || state.isStaticMode || state.capabilities?.serverUserState === false || !state.authenticated) return false;
   try {
     const res = await fetch('/api/user-state', { cache: 'no-store' });
     if (!res.ok) return false;

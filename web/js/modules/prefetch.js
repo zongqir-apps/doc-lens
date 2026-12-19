@@ -11,7 +11,7 @@ let prefetchIdleHandle = null;
 let prefetchAbortController = null;
 
 export function shouldSkipBackgroundPrefetch(env = null) {
-  if (state.isShareMode) return true;
+  if (state.isShareMode || state.isStaticMode || state.isLocalFolderMode) return true;
   const nav = env && 'navigator' in env ? env.navigator : (typeof navigator !== 'undefined' ? navigator : null);
   if (!nav) return false;
   if (nav.onLine === false) return true;

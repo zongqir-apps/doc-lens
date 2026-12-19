@@ -11,6 +11,16 @@ function safeStorageGet(key, fallback) {
 export const state = {
   authenticated: false,
   ttsEnabled: true,
+  isStaticMode: false,
+  isLocalFolderMode: false,
+  staticManifest: null,
+  capabilities: {
+    auth: true,
+    share: true,
+    tts: true,
+    serverUserState: true,
+    localFolder: false
+  },
   repos: [],
   currentRepo: null,
   currentPath: '',

@@ -1,3 +1,4 @@
+import { fetchRecentDocs } from './api.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { openMobileSidebar } from './preferences.js';
@@ -73,9 +74,7 @@ function extractChaptersFromTree(treeData, cleanPrefix) {
 
 async function fetchRecentDocsForDashboard(repoID) {
   try {
-    const res = await fetch(`/api/recent?repo=${encodeURIComponent(repoID)}&limit=12`);
-    if (!res.ok) return;
-    const files = await res.json();
+    const files = await fetchRecentDocs(repoID, 12);
     if (!files || files.length === 0) return;
     const grid = document.getElementById('welcomeRecentGrid');
     if (!grid) return;

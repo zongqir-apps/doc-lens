@@ -1,0 +1,50 @@
+---
+title: DocLens 零后端静态书演示手册
+subtitle: 一份源码，两种形态：Go 单二进制自托管知识库 + Cloudflare Pages 纯静态在线书
+author: DocLens
+tags:
+  - DocLens
+  - Book-as-a-Site
+  - Cloudflare Pages
+---
+
+# DocLens 零后端静态书演示手册
+
+你正在阅读的这本在线手册，本身就是由单条命令 `doc-lens build-pages` 生成的**纯静态、零后端**站点：没有数据库、没有服务端运行时、没有 Node 构建链，却完整保留了目录树、全书内存检索、Mermaid 图表缩放、Markmap 思维导图与 PWA 离线书架。
+
+> [!TIP]
+> 桌面端 Chrome / Edge 用户可直接点击顶栏右上角的「**本地目录**」按钮，无需上传任何文件、无需安装 Docker 或 Go，即可在当前浏览器内存中直读你电脑里的任意 Markdown 与源码目录。
+
+## 一份源码，两种运行形态
+
+```mermaid
+flowchart LR
+  SRC["同一份 DocLens 源码"] --> BIN["doc-lens 单二进制"]
+  BIN -->|"serve (自托管完整版)"| NAS["NAS / Docker 私有知识库"]
+  BIN -->|"build-pages (静态书模式)"| CF["Cloudflare Pages 零后端站点"]
+  subgraph cluster_nas ["自托管完整版独享"]
+    NAS --> N1["fsnotify 实时热更新"]
+    NAS --> N2["私有鉴权与专栏提取码分享"]
+    NAS --> N3["后台 TTS 语音听书与跨端同步"]
+  end
+  subgraph cluster_cf ["CF Pages 纯静态版"]
+    CF --> C1["单书独立出版 (Book-as-a-Site)"]
+    CF --> C2["全书内存搜索 + 离线 PWA 书架"]
+    CF --> C3["桌面端本地文件夹零上传直读"]
+  end
+```
+
+## 本手册阅读导航
+
+- [01 排版引擎、宽表与 KaTeX 公式](./01-typography-and-math.md)：检验中文排版、货币符号保护与数学公式渲染。
+- [02 Mermaid 架构图与 Markmap 脑图](./02-mermaid-and-mindmap.md)：体验大图缩放视窗与一键文档脑图钻取。
+- [03 部署到 Cloudflare Pages](./03-zero-backend-deploy.md)：一条 Go 命令将任意目录编译为可上线静态包。
+- [04 双形态取舍与安全边界](./04-self-host-vs-pages.md)：厘清纯静态书与自托管知识库的清晰边界。
+- [附录：Go 源码同树透视](./appendix/example-export.go)：演示文档与真实源码共存于同一目录树。
+
+## 交互体验清单
+
+- [x] 按下 `Cmd/Ctrl + K` 测试全书零延迟标题与正文全文检索
+- [x] 点击顶部外观按钮切换深浅主题、正文字体、阅读栏宽与字号
+- [x] 在任意 Markdown 章节点击右上角「**导图**」将文档转为可缩放思维导图
+- [ ] 在桌面端点击「**本地目录**」直接预览你本机的笔记仓库

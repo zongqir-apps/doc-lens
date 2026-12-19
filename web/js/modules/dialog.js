@@ -130,21 +130,62 @@ export function positionAnchoredPopover(triggerEl, popoverEl, opts = {}) {
   const {
     placement = 'bottom-end',
     offsetPx = 8,
-    padding = 10
+    padding = 10,
+    allowFlip = false
   } = opts;
+
+  // 脱离带 backdrop-filter 的 <header> 包含块，防止 position: fixed 坐标系被劫持导致弹窗飞出视口
+  if (typeof document !== 'undefined' && document.body && popoverEl.parentElement !== document.body) {
+    document.body.appendChild(popoverEl);
+  }
+
+  // 计算前先固定为 viewport fixed 坐标系并隐藏首帧防闪烁，避免 Floating UI 按旧 absolute offsetParent 算出偏移坐标
+  popoverEl.style.visibility = 'hidden';
+  popoverEl.style.position = 'fixed';
+  popoverEl.style.left = '0px';
+  popoverEl.style.top = '0px';
+  popoverEl.style.right = 'auto';
+  popoverEl.style.bottom = 'auto';
+
+  const applyClampedCoords = (rawX, rawY) => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    const vw = (vv && vv.width) || (typeof window !== 'undefined' ? window.innerWidth : 375) || 375;
+    const vh = (vv && vv.height) || (typeof window !== 'undefined' ? window.innerHeight : 667) || 667;
+    const rect = popoverEl.getBoundingClientRect();
+    const popW = rect.width || popoverEl.offsetWidth || 280;
+
+    const maxLeft = Math.max(padding, Math.round(vw - popW - padding));
+    const clampedLeft = Math.max(padding, Math.min(Math.round(rawX), maxLeft));
+    const maxTop = Math.max(padding, Math.round(vh - 180 - padding));
+    const clampedTop = Math.max(padding, Math.min(Math.round(rawY), maxTop));
+    const maxH = Math.max(180, Math.floor(vh - clampedTop - padding));
+
+    popoverEl.style.position = 'fixed';
+    popoverEl.style.left = `${clampedLeft}px`;
+    popoverEl.style.top = `${clampedTop}px`;
+    popoverEl.style.right = 'auto';
+    popoverEl.style.bottom = 'auto';
+    popoverEl.style.maxHeight = `${maxH}px`;
+    popoverEl.style.visibility = 'visible';
+  };
+
+  const middleware = [offset(offsetPx)];
+  if (allowFlip) {
+    middleware.push(flip({ padding }));
+  }
+  middleware.push(shift({ padding }));
+
   return computePosition(triggerEl, popoverEl, {
     strategy: 'fixed',
     placement,
-    middleware: [
-      offset(offsetPx),
-      flip({ padding }),
-      shift({ padding })
-    ]
+    middleware
   }).then(({ x, y }) => {
-    popoverEl.style.position = 'fixed';
-    popoverEl.style.left = `${Math.round(x)}px`;
-    popoverEl.style.top = `${Math.round(y)}px`;
-    popoverEl.style.right = 'auto';
-    popoverEl.style.bottom = 'auto';
-  }).catch(() => {});
+    applyClampedCoords(x, y);
+  }).catch(() => {
+    const tr = typeof triggerEl.getBoundingClientRect === 'function'
+      ? triggerEl.getBoundingClientRect()
+      : { right: 360, bottom: 52 };
+    const popW = popoverEl.offsetWidth || 280;
+    applyClampedCoords(tr.right - popW, tr.bottom + offsetPx);
+  });
 }

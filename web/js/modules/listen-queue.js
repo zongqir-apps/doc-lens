@@ -52,6 +52,11 @@ function getQueueItems() {
 }
 
 export async function loadListenQueue() {
+  if (state.isStaticMode || state.capabilities?.tts === false || state.ttsEnabled === false) {
+    audioState.queue = { current_id: '', items: [] };
+    updateListenQueueUI();
+    return;
+  }
   const loadVersion = ++audioState.queueLoadVersion;
   if (state.isShareMode) {
     if (audioState.queueItem && !audioState.queueItem.share_id) audioState.queueItem = null;

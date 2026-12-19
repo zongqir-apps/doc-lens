@@ -530,3 +530,74 @@ html.reading-select-lock #selectionActionPopover {
 .pwa-diag-val.is-err {
   color: var(--danger-color);
 }
+
+/* 14. 静态书本模式 (Cloudflare Pages 零后端形态) 与本地文件夹直读按钮 */
+body.is-static-mode #sharesHubBtn,
+body.is-static-mode #authSessionSection,
+body.is-static-mode #listenQueueBtn,
+body.is-static-mode #refreshTreeBtn,
+body.is-static-mode #refreshRecentCreatedBtn {
+  display: none !important;
+}
+
+body.is-single-book .repo-switcher-chevron {
+  display: none !important;
+}
+
+body.is-single-book #repoSwitcherBtn {
+  cursor: default;
+}
+
+body.is-single-book #repoSwitcherBtn:hover {
+  background: transparent;
+}
+
+.btn-local-folder,
+.btn-exit-local {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.btn-local-folder:hover,
+.btn-exit-local:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.btn-exit-local {
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+  background: var(--accent-subtle);
+}
+
+@media (max-width: 768px) {
+  .btn-local-folder .btn-text,
+  .btn-exit-local .btn-text {
+    display: none;
+  }
+  .btn-local-folder,
+  .btn-exit-local {
+    padding: 0 8px;
+  }
+}
+
+.visually-hidden-file-input {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}

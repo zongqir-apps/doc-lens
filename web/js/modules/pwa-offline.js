@@ -1,3 +1,4 @@
+import { resolveOfflineContentUrl } from './api.js';
 import { buildAudioUrl, playDocAudio } from './audio.js';
 import { showConfirmDialog } from './dialog.js';
 import { icon, SVG_ICONS } from './icons.js';
@@ -118,7 +119,7 @@ function collectMarkdownRoutesFromNode(node, routePrefix, out = []) {
 }
 
 export async function cacheDirectoryOffline(dirNode, routePrefix) {
-  if (state.isShareMode) return;
+  if (state.isShareMode || state.isLocalFolderMode) return;
   const t = window.t || ((k) => k);
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
     showPwaToast(t('pwa.swNeedHttps'));
@@ -130,7 +131,11 @@ export async function cacheDirectoryOffline(dirNode, routePrefix) {
     return;
   }
   showPwaToast(t('pwa.dirCachingToast', { name: dirNode.name, count: routes.length }), 8000);
-  const urls = routes.map((r) => `/api/content?path=${encodeURIComponent(r)}`);
+  const urls = routes.map((r) => resolveOfflineContentUrl(r)).filter(Boolean);
+  if (!urls.length) {
+    showPwaToast(t('pwa.dirCacheFail'));
+    return;
+  }
   const resp = await postMessageToSW({ type: 'CACHE_OFFLINE_URLS', urls }, 120000);
   if (resp && typeof resp.cached === 'number') {
     showPwaToast(t('pwa.dirCachedToast', { name: dirNode.name, cached: resp.cached, total: routes.length }), 3200);
@@ -141,6 +146,7 @@ export async function cacheDirectoryOffline(dirNode, routePrefix) {
 
 export async function cacheCurrentDocOffline() {
   const t = window.t || ((k) => k);
+  if (state.isLocalFolderMode) return;
   if (!state.currentDoc || !state.currentPath) {
     showPwaToast(t('pwa.docNeedOpen'));
     return;
@@ -149,7 +155,12 @@ export async function cacheCurrentDocOffline() {
     showPwaToast(t('pwa.swNeedHttps'));
     return;
   }
-  const urls = [`/api/content?path=${encodeURIComponent(state.currentPath)}`];
+  const cacheUrl = resolveOfflineContentUrl(state.currentPath);
+  if (!cacheUrl) {
+    showPwaToast(t('pwa.docCacheFail'));
+    return;
+  }
+  const urls = [cacheUrl];
   showPwaToast(t('pwa.docCachingToast'), 4000);
   const resp = await postMessageToSW({ type: 'CACHE_OFFLINE_URLS', urls }, 30000);
   if (resp && resp.cached > 0) {

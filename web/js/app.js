@@ -1,14 +1,16 @@
+import { initRuntimeMode, updateStaticLocalFolderControls } from './modules/api.js';
 import { initLucideIcons } from './modules/icons.js';
 import { initAudioPlayer } from './modules/audio.js';
 import { renderWelcomeDashboard } from './modules/dashboard.js';
 import { clearRecentReads, loadRecentCreated, renderFavorites, renderRecentReads } from './modules/favorites.js';
+import { clearLocalFolderSession, openLocalDirectoryHandle, openLocalFileList } from './modules/local-dir-provider.js';
 import { loadListenQueue } from './modules/listen-queue.js';
 import { initMarkdownParser } from './modules/markdown.js';
 import { initMermaid } from './modules/mermaid.js';
 import { initMermaidLightboxEvents } from './modules/mermaid-lightbox.js';
 import { initMindmapEvents, openDocMindmap } from './modules/mindmap.js';
 import { applyTheme, applyTtsCapability, bindGlobalKeybindings, closeAllModals, closeMobileSidebar, closeModal, initFabDragAndPosition, initFontPreferences, initI18nListener, initSessionSecurityActions, initSidebarTabs, toggleMobileSidebar } from './modules/preferences.js';
-import { handlePwaShortcutAction, initPwaExperience, replaceAppHistory, syncPwaNavIndexFromHistory } from './modules/pwa.js';
+import { handlePwaShortcutAction, initPwaExperience, replaceAppHistory, showPwaToast, syncPwaNavIndexFromHistory } from './modules/pwa.js';
 import { initReadingProgressTracker, routeTo } from './modules/reader.js';
 import { clearModalSearch, onModalSearchInput, onModalSearchKeydown, openQuickSearchModal, switchSearchMode, triggerModalSearch } from './modules/search.js';
 import { copyActiveSharePasscode, copyMainShareUrl, copySafeShareUrl, generateRandomPasscode, handleActiveExpireChange, handleActiveRemovePasscode, handleActiveSavePasscode, handleCancelShare, handleStartShare, setShareChannel } from './modules/share-admin.js';
@@ -149,24 +151,34 @@ async function initApp() {
     return;
   }
 
+  await initRuntimeMode();
+  updateStaticLocalFolderControls();
   await checkAuth();
 
   if (state.authenticated) {
-    await syncUserStateFromServer();
+    if (!state.isStaticMode && state.capabilities?.serverUserState !== false) {
+      await syncUserStateFromServer();
+    }
     renderFavorites();
     renderRecentReads();
     await loadRepos();
-    loadAllShares(); // 异步预加载公开链接数据与更新 Header 角标
+    if (!state.isStaticMode && state.capabilities?.share !== false) {
+      loadAllShares(); // 异步预加载公开链接数据与更新 Header 角标
+    }
     const initPath = window.location.pathname;
     if (initPath && initPath !== '/') {
       await routeTo(initPath, false);
     } else if (state.repos.length > 0) {
+      const manifestDefaultRepo = state.staticManifest?.default_repo || '';
       const savedRepoId = localStorage.getItem('doc_lens_last_repo');
-      const defaultRepo = state.repos.find(r => r.ID === savedRepoId) || state.repos.find(r => r.ID === 'world_lens') || state.repos[0];
+      const defaultRepo = state.repos.find(r => r.ID === manifestDefaultRepo) || state.repos.find(r => r.ID === savedRepoId) || state.repos.find(r => r.ID === 'world_lens') || state.repos[0];
       await selectRepo(defaultRepo.ID, true, { replaceHistory: true });
+      const manifestDefaultDoc = state.staticManifest?.default_doc || '';
       if (window.location.pathname === '/' || window.location.pathname === defaultRepo.RoutePrefix) {
         const lastDoc = localStorage.getItem('doc_lens_last_active_' + defaultRepo.ID);
-        if (!lastDoc) {
+        if (!lastDoc && manifestDefaultDoc) {
+          await routeTo(manifestDefaultDoc, false);
+        } else if (!lastDoc) {
           renderWelcomeDashboard();
         }
       }
@@ -303,6 +315,94 @@ function bindDOMElements() {
 
   el.sharedBadge = document.getElementById('sharedBadge');
   el.sharedHomeBtn = document.getElementById('sharedHomeBtn');
+  el.openLocalFolderBtn = document.getElementById('openLocalFolderBtn');
+  el.exitLocalFolderBtn = document.getElementById('exitLocalFolderBtn');
+  el.localFolderFileInput = document.getElementById('localFolderFileInput');
+  el.localFilesMobileInput = document.getElementById('localFilesMobileInput');
+
+  const isTouchMobileDevice = () => {
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    const coarse = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    return /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua) || coarse;
+  };
+
+  const activateLocalFolderResult = async (result) => {
+    const t = window.t || ((k) => k);
+    if (!result || !result.fileCount) {
+      showPwaToast(t('header.localFolderEmptyToast'), 3200);
+      return;
+    }
+    state.isLocalFolderMode = true;
+    if (state.docCache) state.docCache.clear();
+    if (state.repoTreeCache) state.repoTreeCache.clear();
+    await loadRepos();
+    await selectRepo(result.repo.ID, false);
+    if (result.fileCount === 1 && result.firstRoute) {
+      await routeTo(result.firstRoute, false);
+    } else {
+      replaceAppHistory(result.repo.RoutePrefix || '/local');
+      renderWelcomeDashboard();
+    }
+    updateStaticLocalFolderControls();
+    showPwaToast(t('header.localFolderLoadedToast', { name: result.repo.Name, count: result.fileCount }), 3400);
+  };
+
+  if (el.openLocalFolderBtn) {
+    el.openLocalFolderBtn.addEventListener('click', async () => {
+      if (!isTouchMobileDevice() && typeof window.showDirectoryPicker === 'function') {
+        try {
+          const handle = await window.showDirectoryPicker({ mode: 'read' });
+          const result = await openLocalDirectoryHandle(handle);
+          await activateLocalFolderResult(result);
+        } catch (err) {
+          if (err && err.name !== 'AbortError') {
+            showPwaToast(err.message || '打开本地目录失败', 3000);
+          }
+        }
+        return;
+      }
+      // 移动端浏览器普遍禁用或静默忽略 webkitdirectory，自动切换为多文件原生选择器确保 100% 可响应
+      const supportsDirInput = !isTouchMobileDevice() && el.localFolderFileInput && ('webkitdirectory' in el.localFolderFileInput);
+      const targetInput = supportsDirInput ? el.localFolderFileInput : (el.localFilesMobileInput || el.localFolderFileInput);
+      if (targetInput) {
+        targetInput.value = '';
+        targetInput.click();
+      }
+    });
+  }
+
+  const handleLocalFilesSelected = async (e) => {
+    const files = e.target && e.target.files ? e.target.files : [];
+    if (!files.length) return;
+    const result = openLocalFileList(files);
+    await activateLocalFolderResult(result);
+  };
+
+  if (el.localFolderFileInput) {
+    el.localFolderFileInput.addEventListener('change', handleLocalFilesSelected);
+  }
+  if (el.localFilesMobileInput) {
+    el.localFilesMobileInput.addEventListener('change', handleLocalFilesSelected);
+  }
+
+  if (el.exitLocalFolderBtn) {
+    el.exitLocalFolderBtn.addEventListener('click', async () => {
+      const t = window.t || ((k) => k);
+      clearLocalFolderSession();
+      state.isLocalFolderMode = false;
+      if (state.docCache) state.docCache.clear();
+      if (state.repoTreeCache) state.repoTreeCache.clear();
+      await loadRepos();
+      if (state.repos.length > 0) {
+        const defaultRepo = state.repos.find(r => r.ID === state.staticManifest?.default_repo) || state.repos[0];
+        await selectRepo(defaultRepo.ID, false);
+        replaceAppHistory('/');
+        renderWelcomeDashboard();
+      }
+      updateStaticLocalFolderControls();
+      showPwaToast(t('header.localFolderExitedToast'), 2600);
+    });
+  }
 
   if (el.mainCopyShareBtn) {
     el.mainCopyShareBtn.addEventListener('click', copyMainShareUrl);

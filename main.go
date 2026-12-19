@@ -68,6 +68,12 @@ func main() {
 				os.Exit(1)
 			}
 			return
+		case "build-pages", "export-pages":
+			if err := runBuildPagesCLI(os.Args[2:]); err != nil {
+				fmt.Fprintf(os.Stderr, "build-pages failed: %v\n", err)
+				os.Exit(1)
+			}
+			return
 		case "version", "--version":
 			fmt.Printf("doc-lens version=%s commit=%s date=%s\n", buildVersion, buildCommit, buildDate)
 			return

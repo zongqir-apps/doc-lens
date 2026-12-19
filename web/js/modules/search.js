@@ -1,3 +1,4 @@
+import { searchDocuments } from './api.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { closeAllModals, closeMobileSidebar, closeModal, openModal } from './preferences.js';
 import { routeTo } from './reader.js';
@@ -126,11 +127,13 @@ export async function triggerModalSearch(immediate = false) {
   const mode = state.searchModalMode || 'title';
 
   try {
-    const fetchOpts = controller ? { signal: controller.signal } : {};
-    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&repo=${encodeURIComponent(repoParam)}&mode=${encodeURIComponent(mode)}&limit=35`, fetchOpts);
-    if (seq !== modalSearchSeq) return;
-    if (!res.ok) throw new Error('搜索失败');
-    const data = await res.json();
+    const data = await searchDocuments({
+      q,
+      repo: repoParam,
+      mode,
+      limit: 35,
+      signal: controller ? controller.signal : null
+    });
     if (seq !== modalSearchSeq) return;
     state.searchModalResults = Array.isArray(data) ? data : [];
     state.searchModalSelectedIndex = state.searchModalResults.length > 0 ? 0 : -1;

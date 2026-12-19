@@ -172,6 +172,17 @@
         <span class="shares-count-badge" id="sharesCountBadge" style="display:none;">0</span>
       </button>
 
+      <button type="button" class="btn btn-local-folder" id="openLocalFolderBtn" style="display:none;" title="选择本地文档文件夹（零上传，纯浏览器内存直读）" data-i18n-title="header.openLocalFolderTitle">
+        <i data-lucide="folder-open" width="14" height="14"></i>
+        <span class="btn-text" data-i18n="header.openLocalFolderBtn">本地目录</span>
+      </button>
+      <button type="button" class="btn btn-exit-local" id="exitLocalFolderBtn" style="display:none;" title="退出本地目录并返回在线书目" data-i18n-title="header.exitLocalFolderTitle">
+        <i data-lucide="rotate-ccw" width="14" height="14"></i>
+        <span class="btn-text" data-i18n="header.exitLocalFolderBtn">返回在线</span>
+      </button>
+      <input type="file" id="localFolderFileInput" class="visually-hidden-file-input" webkitdirectory multiple aria-hidden="true" tabindex="-1">
+      <input type="file" id="localFilesMobileInput" class="visually-hidden-file-input" multiple accept=".md,.markdown,.mdown,.txt,.html,.htm,.pdf,.json,.yaml,.yml,.toml,.xml,.csv,.go,.js,.ts,.py,.sh,.css,.sql,.rs,.java,.c,.cpp" aria-hidden="true" tabindex="-1">
+
       <!-- 系统设置、应用离线与账户会话菜单 -->
       <div class="font-dropdown-container app-menu-container">
         <button type="button" class="btn btn-icon-only app-menu-toggle-btn" id="appMenuBtn" aria-haspopup="true" aria-expanded="false" aria-label="系统与账户设置" title="语言、离线书架与会话设置" data-i18n-aria="header.systemMenuTitle" data-i18n-title="header.systemMenuTitle">

@@ -1,3 +1,4 @@
+import { fetchDocumentContent } from './api.js';
 import { renderWelcomeDashboard } from './dashboard.js';
 import { copyContextForAgent, renderCodeDoc, renderErrorDocument, renderHtmlDoc, renderPdfDoc } from './doc-viewers.js';
 import { isFavorite, loadRecentCreated, recordRecentRead, renderFavorites, renderRecentReads, toggleFavorite } from './favorites.js';
@@ -98,19 +99,7 @@ function fetchDocument(fullRoute, options = {}) {
     }
   }
 
-  const p = fetch(`/api/content?path=${encodeURIComponent(fullRoute)}`, fetchOpts)
-    .then(async res => {
-      const respEtag = res.headers?.get('ETag') || etag || '';
-      if (res.status === 304) {
-        return { notModified: true, doc: null, etag: respEtag };
-      }
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || '文件不存在或读取失败');
-      }
-      const doc = await res.json();
-      return { notModified: false, doc, etag: respEtag };
-    })
+  const p = fetchDocumentContent(fullRoute, fetchOpts, etag)
     .finally(() => {
       if (state.inFlightDocs.get(fullRoute) === p) {
         state.inFlightDocs.delete(fullRoute);
@@ -551,7 +540,8 @@ export function renderDocument(doc) {
   el.articleMeta.innerHTML = metaParts.join('');
 
   const fav = isFavorite(doc.path);
-  const canOffline = !state.isShareMode && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !isPdf;
+  const canShare = !state.isShareMode && state.capabilities?.share !== false;
+  const canOffline = !state.isShareMode && !state.isLocalFolderMode && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !isPdf;
   el.articleActions.innerHTML = `
     <button class="btn-ghost btn-ghost-icon ${fav ? 'btn-favorite-active' : ''}" id="favoriteBtn" title="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}" aria-label="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}">
       ${fav ? SVG_ICONS.starFilled : SVG_ICONS.star}
@@ -562,11 +552,12 @@ export function renderDocument(doc) {
       <span class="btn-text-full">${escapeHtml(t('article.mindmap'))}</span>
       <span class="btn-text-short">${escapeHtml(t('article.mindmapShort'))}</span>
     </button>` : ''}
+    ${canShare ? `
     <button class="btn-ghost btn-share" id="shareDocBtn" title="${escapeHtml(t('article.shareTitle'))}">
       ${SVG_ICONS.share}
       <span class="btn-text-full">${escapeHtml(t('article.share'))}</span>
       <span class="btn-text-short">${escapeHtml(t('article.shareShort'))}</span>
-    </button>
+    </button>` : ''}
     <div class="article-more-wrap">
       <button class="btn-ghost btn-ghost-icon" id="docMoreMenuBtn" aria-haspopup="true" aria-expanded="false" title="${escapeHtml(t('article.moreActions'))}" aria-label="${escapeHtml(t('article.moreActions'))}">
         ${SVG_ICONS.moreHorizontal}
@@ -690,9 +681,9 @@ export function renderDocument(doc) {
   if (doc.type === 'markdown') {
     renderMarkdownDoc(doc.content, doc.frontmatter, doc.raw_frontmatter);
   } else if (doc.type === 'pdf') {
-    renderPdfDoc('/raw' + doc.path, doc.rel_path || doc.path);
+    renderPdfDoc(doc.raw_url || ('/raw' + doc.path), doc.rel_path || doc.path);
   } else if (doc.type === 'html') {
-    renderHtmlDoc(doc.path, doc.content);
+    renderHtmlDoc(doc.path, doc.content, doc.raw_url || '');
   } else {
     renderCodeDoc(doc.content, doc.path);
   }

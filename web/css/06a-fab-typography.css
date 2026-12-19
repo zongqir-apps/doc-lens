@@ -216,9 +216,10 @@
 }
 
 .font-settings-popover {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
+  position: fixed;
+  top: 56px;
+  left: 10px;
+  right: auto;
   width: 280px;
   background-color: var(--bg-surface-elevated);
   border: 1px solid var(--border-default);

@@ -1,0 +1,199 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestBuildStaticPagesSingleBookEndToEnd(t *testing.T) {
+	tmpRoot := t.TempDir()
+	bookDir := filepath.Join(tmpRoot, "my-book")
+	secretOutside := filepath.Join(tmpRoot, "outside-secret.md")
+	if err := os.WriteFile(secretOutside, []byte("# TOP SECRET"), 0600); err != nil {
+		t.Fatalf("write secret failed: %v", err)
+	}
+
+	if err := os.MkdirAll(filepath.Join(bookDir, "ch1"), 0755); err != nil {
+		t.Fatalf("mkdir ch1 failed: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(bookDir, "assets"), 0755); err != nil {
+		t.Fatalf("mkdir assets failed: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(bookDir, ".hidden"), 0755); err != nil {
+		t.Fatalf("mkdir .hidden failed: %v", err)
+	}
+
+	mdContent := "---\ntitle: 第一章 零后端架构\nsummary: 测试静态书导出与中文 OG 摘要提取。\n---\n\n# 第一章 零后端架构\n\n正文包含关键字 **CloudflarePagesZeroBackend** 与图片 ![diagram](../assets/pic.png)。\n"
+	if err := os.WriteFile(filepath.Join(bookDir, "ch1", "01-intro.md"), []byte(mdContent), 0644); err != nil {
+		t.Fatalf("write md failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bookDir, "README.md"), []byte("# 书本首页\n\n欢迎阅读。"), 0644); err != nil {
+		t.Fatalf("write README failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bookDir, "assets", "pic.png"), []byte{0x89, 'P', 'N', 'G'}, 0644); err != nil {
+		t.Fatalf("write png failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bookDir, "assets", "widget.html"), []byte("<h1>Widget</h1>"), 0644); err != nil {
+		t.Fatalf("write html failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bookDir, ".hidden", "leak.md"), []byte("must not leak"), 0644); err != nil {
+		t.Fatalf("write hidden failed: %v", err)
+	}
+	// 创建越界软链，确认导出器严格拒绝穿透
+	_ = os.Symlink(secretOutside, filepath.Join(bookDir, "leak-symlink.md"))
+
+	outDir := filepath.Join(tmpRoot, "dist-pages")
+	report, err := BuildStaticPages(BuildPagesOptions{
+		Dir:         bookDir,
+		OutDir:      outDir,
+		Title:       "实战架构手册",
+		Subtitle:    "零后端在线书测试",
+		RoutePrefix: "/book",
+		SiteURL:     "https://book.example.com",
+	})
+	if err != nil {
+		t.Fatalf("BuildStaticPages failed: %v", err)
+	}
+
+	if !report.SingleBook {
+		t.Fatalf("expected SingleBook=true")
+	}
+	if report.Docs < 3 {
+		t.Fatalf("expected >=3 docs (README.md, ch1/01-intro.md, assets/widget.html), got %d", report.Docs)
+	}
+	if report.RawFiles < 2 {
+		t.Fatalf("expected >=2 raw assets (pic.png, widget.html), got %d", report.RawFiles)
+	}
+	if report.OGPages < 2 {
+		t.Fatalf("expected >=2 OG pages, got %d", report.OGPages)
+	}
+
+	// 1. 验证 index.html 与 sw.js 占位符全部替换完毕且带有静态模式 meta
+	indexBytes, err := os.ReadFile(filepath.Join(outDir, "index.html"))
+	if err != nil {
+		t.Fatalf("read index.html: %v", err)
+	}
+	indexStr := string(indexBytes)
+	if !strings.Contains(indexStr, `<meta name="doclens-mode" content="static">`) {
+		t.Fatalf("index.html missing doclens-mode=static meta")
+	}
+	if strings.Contains(indexStr, "__DOCLENS_VERSION__") || strings.Contains(indexStr, "<!--__DOCLENS_IMPORTMAP__-->") {
+		t.Fatalf("index.html still contains unresolved placeholders")
+	}
+	if !strings.Contains(indexStr, "<title>实战架构手册</title>") {
+		t.Fatalf("index.html title was not customized: %s", indexStr[:min(400, len(indexStr))])
+	}
+
+	swBytes, err := os.ReadFile(filepath.Join(outDir, "sw.js"))
+	if err != nil {
+		t.Fatalf("read sw.js: %v", err)
+	}
+	if strings.Contains(string(swBytes), "__DOCLENS_VERSION__") || strings.Contains(string(swBytes), "__DOCLENS_PRECACHE_SHELL__") {
+		t.Fatalf("sw.js still contains unresolved placeholders")
+	}
+
+	// 2. 验证 repos.json 绝对不泄露本机物理路径
+	reposBytes, err := os.ReadFile(filepath.Join(outDir, "static-data", "repos.json"))
+	if err != nil {
+		t.Fatalf("read repos.json: %v", err)
+	}
+	if strings.Contains(string(reposBytes), tmpRoot) || strings.Contains(string(reposBytes), `"Path"`) {
+		t.Fatalf("repos.json leaked local filesystem path: %s", string(reposBytes))
+	}
+
+	// 3. 验证 routeMap 包含 .md 与 clean URL，且无隐藏文件或软链泄露
+	routeMapBytes, err := os.ReadFile(filepath.Join(outDir, "static-data", "routes", "book.json"))
+	if err != nil {
+		t.Fatalf("read routes/book.json: %v", err)
+	}
+	var routeMap map[string]string
+	if err := json.Unmarshal(routeMapBytes, &routeMap); err != nil {
+		t.Fatalf("unmarshal routeMap: %v", err)
+	}
+	if routeMap["/book/ch1/01-intro.md"] == "" || routeMap["/book/ch1/01-intro"] == "" {
+		t.Fatalf("expected both .md and clean URL in routeMap, got: %#v", routeMap)
+	}
+	if routeMap["/book/ch1/01-intro.md"] != routeMap["/book/ch1/01-intro"] {
+		t.Fatalf("clean URL and .md route should point to same doc JSON")
+	}
+	for k := range routeMap {
+		if strings.Contains(k, "leak") || strings.Contains(k, ".hidden") {
+			t.Fatalf("routeMap leaked forbidden path: %s", k)
+		}
+	}
+
+	// 4. 验证搜索索引包含正文关键字
+	searchBytes, err := os.ReadFile(filepath.Join(outDir, "static-data", "search", "book.json"))
+	if err != nil {
+		t.Fatalf("read search/book.json: %v", err)
+	}
+	if !strings.Contains(string(searchBytes), "CloudflarePagesZeroBackend") {
+		t.Fatalf("search index missing document body content")
+	}
+	if strings.Contains(string(searchBytes), "TOP SECRET") {
+		t.Fatalf("search index leaked symlinked outside secret")
+	}
+
+	// 5. 验证章级 OG HTML 壳、raw 附件、_headers、_redirects 与 sitemap.xml
+	ogBytes, err := os.ReadFile(filepath.Join(outDir, "book", "ch1", "01-intro.html"))
+	if err != nil {
+		t.Fatalf("read chapter OG html: %v", err)
+	}
+	ogStr := string(ogBytes)
+	if !strings.Contains(ogStr, "第一章 零后端架构") || !strings.Contains(ogStr, "测试静态书导出与中文 OG 摘要提取") {
+		t.Fatalf("chapter OG html missing title/summary metadata")
+	}
+
+	if _, err := os.Stat(filepath.Join(outDir, "raw", "book", "assets", "pic.png")); err != nil {
+		t.Fatalf("expected raw/book/assets/pic.png to exist: %v", err)
+	}
+
+	headersBytes, err := os.ReadFile(filepath.Join(outDir, "_headers"))
+	if err != nil {
+		t.Fatalf("read _headers: %v", err)
+	}
+	headersStr := string(headersBytes)
+	for _, want := range []string{
+		"/raw/*.html",
+		"sandbox allow-scripts allow-forms",
+		"/raw/*.svg",
+		"/raw/*.pdf",
+		"/book/*",
+		"X-Content-Type-Options: nosniff",
+	} {
+		if !strings.Contains(headersStr, want) {
+			t.Fatalf("_headers missing required security directive %q", want)
+		}
+	}
+
+	redirectsBytes, err := os.ReadFile(filepath.Join(outDir, "_redirects"))
+	if err != nil {
+		t.Fatalf("read _redirects: %v", err)
+	}
+	if strings.TrimSpace(string(redirectsBytes)) != "/* /index.html 200" {
+		t.Fatalf("unexpected _redirects content: %q", string(redirectsBytes))
+	}
+
+	sitemapBytes, err := os.ReadFile(filepath.Join(outDir, "sitemap.xml"))
+	if err != nil {
+		t.Fatalf("read sitemap.xml: %v", err)
+	}
+	if !strings.Contains(string(sitemapBytes), "https://book.example.com/book/ch1/01-intro") {
+		t.Fatalf("sitemap.xml missing chapter URL: %s", string(sitemapBytes))
+	}
+}
+
+func TestValidateSafeOutDir(t *testing.T) {
+	for _, bad := range []string{"", ".", "/", "   "} {
+		if _, err := validateSafeOutDir(bad); err == nil {
+			t.Fatalf("expected unsafe outDir %q to fail", bad)
+		}
+	}
+	okPath, err := validateSafeOutDir("dist-pages")
+	if err != nil || !strings.HasSuffix(okPath, "dist-pages") {
+		t.Fatalf("expected dist-pages to pass, got %q, err=%v", okPath, err)
+	}
+}

@@ -3,6 +3,8 @@ config.yaml
 
 # Build artifacts
 bin/
+dist-pages/
+.wrangler/
 *.tmp
 *.log
 coverage.out

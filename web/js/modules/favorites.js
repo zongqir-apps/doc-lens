@@ -1,3 +1,4 @@
+import { fetchRecentDocs } from './api.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { closeMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
@@ -374,9 +375,7 @@ export async function loadRecentCreated(repoID) {
   listEl.innerHTML = `<div class="section-empty-hint">${t('sidebar.readingRecentDocs')}</div>`;
 
   try {
-    const res = await fetch(`/api/recent?repo=${encodeURIComponent(repoID)}&limit=30`);
-    if (!res.ok) throw new Error('Failed to load recent files');
-    const files = await res.json();
+    const files = await fetchRecentDocs(repoID, 30);
     if (!files || files.length === 0) {
       listEl.innerHTML = `<div class="section-empty-hint">${t('sidebar.emptyRecentCreated')}</div>`;
       return;

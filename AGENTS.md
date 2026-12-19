@@ -11,7 +11,8 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 ### 后端模块 (`*.go`)
 | 文件路径 | 职责范围 |
 | :--- | :--- |
-| **`main.go`** | CLI 参数解析（含 `--dir`/`--port`/`healthcheck`/`version`）、依赖装配、HTTP Server 启动与全链路优雅停机 |
+| **`main.go`** | CLI 参数解析（含 `--dir`/`--port`/`build-pages`/`healthcheck`/`version`）、依赖装配、HTTP Server 启动与全链路优雅停机 |
+| **`export_pages.go`** | Cloudflare Pages 零后端静态书编译器（`doc-lens build-pages`）：输出哈希化前端壳、`static-data/` 索引/文档 JSON、`raw/` 安全附件、章级 OG/SEO HTML 壳与带沙箱 CSP 的 `_headers`/`_redirects` |
 | **`server.go`** | 路由注册、嵌入式静态资源版本哈希 + `importmap`/懒加载哈希/CSP/SW 预缓存自动生成、结构化脱敏日志与 `X-Request-ID`、Gzip、安全头与分级限流中间件 |
 | **`observability.go`** | `/healthz`、`/readyz`、Prometheus `/api/metrics`、标准库 `log/slog` 初始化、低基数路由归并与内置 `healthcheck` 探针 |
 | **`handlers_auth.go`** | 认证鉴权中间件、登录（仅 HttpOnly Cookie，不暴露明文 token）、`POST`-only 登出、全端会话吊销（`/api/auth/revoke-all`）与能力探测（`tts_enabled`） |
@@ -33,6 +34,7 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`web/js/lucide.min.js` / `modules/icons.js` / `state.js` / `utils.js`** | 官方本地化 `lucide@1.94.0` 图标库与轻量适配层（静态 HTML `<i data-lucide>` + 动态 `icon()` 直调 `lucide.createElement()`，零手写 SVG path）、全局状态容器、纯工具函数（`escapeHtml` 含单引号转义、路径归一化） |
 | **`web/js/modules/sanitize.js`** | 基于 **DOMPurify 3.5** 的严格 HTML 清洗（防 mXSS/DOM Clobbering）、Pandoc 货币安全公式提取、强调修复与 Frontmatter 剥离 |
 | **`web/js/modules/preferences.js` / `dialog.js`** | 主题/字体（按需懒加载）/栏宽/字号/i18n、外观与系统拆分浮层（Floating UI 定位）、通用无原生确认弹层、侧边栏切换、快捷键与 FAB 悬浮球 |
+| **`web/js/modules/api.js` / `static-provider.js` / `local-dir-provider.js`** | 统一数据层代理（Go API / CF Pages 纯静态 `static-data/` 内存搜索 / 浏览器本地目录零上传直读三轨路由）与能力门控 |
 | **`web/js/modules/tree.js` / `favorites.js` / `search.js`** | 登录与仓库切换、惰性目录树（大树跳过 sessionStorage）、收藏/最近阅读、全局搜索弹窗 |
 | **`web/js/modules/reader.js` / `doc-viewers.js` / `user-state.js` / `prefetch.js` / `pagination.js` / `dashboard.js` / `markdown.js`** | 文档读取与 120 篇 / 12MB 双限额内存 LRU 缓存、跨设备阅读进度同步与恢复、PDF/HTML/代码专职查看器、主文档 P0 抢占 + 闲时同目录元数据增量批拉（`/api/content/batch`）、WeakMap 扁平翻页、精简首页仪表盘、Markdown（`markdown-it-github-alerts` + `markdown-it-task-lists`）/KaTeX/Prism 渲染 |
 | **`web/js/modules/mermaid.js` / `mermaid-engine.js` / `mermaid-lightbox.js`** | Mermaid 懒渲染调度、无 DOM 纯算法引擎（语法自愈/拓扑分析/智能选向/软折行）、基于 **@panzoom/panzoom** 的全屏架构图与图片缩放视窗 |

@@ -43,13 +43,13 @@ export function renderPdfDoc(rawUrl, title = '') {
   `;
 }
 
-export function renderHtmlDoc(path, content) {
+export function renderHtmlDoc(path, content, overrideRawUrl = '') {
   if (el.tocList) el.tocList.innerHTML = '';
   if (el.mobileTocList) el.mobileTocList.innerHTML = '';
   if (el.tocLevelCtrl) el.tocLevelCtrl.style.display = 'none';
   if (el.mobileTocLevelCtrl) el.mobileTocLevelCtrl.style.display = 'none';
   const t = window.t || ((k) => k);
-  const rawUrl = '/raw' + path;
+  const rawUrl = overrideRawUrl || ('/raw' + path);
   const safeRawUrl = escapeHtml(rawUrl);
   el.articleBody.innerHTML = `
     <div style="margin-bottom:14px;display:flex;gap:10px;">

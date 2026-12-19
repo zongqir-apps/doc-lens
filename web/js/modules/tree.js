@@ -1,3 +1,4 @@
+import { fetchAuthMe, fetchReposList, fetchRepoTree } from './api.js';
 import { renderWelcomeDashboard } from './dashboard.js';
 import { isDirectoryFavorite, loadRecentCreated, renderFavorites, renderRecentReads, toggleDirFavorite } from './favorites.js';
 import { icon, SVG_ICONS } from './icons.js';
@@ -18,8 +19,7 @@ let searchDebounceTimer = null;
 
 export async function checkAuth() {
   try {
-    const res = await fetch('/api/auth/me');
-    const data = await res.json();
+    const data = await fetchAuthMe();
     state.authenticated = !!data.authenticated;
     if (typeof data.tts_enabled === 'boolean') {
       applyTtsCapability(data.tts_enabled);
@@ -93,9 +93,9 @@ export async function loadRepos() {
       } catch (e) {}
     }
 
-    const res = await fetch('/api/repos');
-    if (!res.ok) return;
-    state.repos = await res.json();
+    const reposData = await fetchReposList();
+    if (!reposData) return;
+    state.repos = reposData;
     try {
       sessionStorage.setItem('doc_lens_repos_cache', JSON.stringify(state.repos));
     } catch (e) {}
@@ -142,6 +142,9 @@ export function renderRepoDropdownMenu() {
 }
 
 export function toggleRepoDropdown() {
+  if (typeof document !== 'undefined' && document.body?.classList.contains('is-single-book') && (!state.repos || state.repos.length <= 1)) {
+    return;
+  }
   const switcherBtn = document.getElementById('repoSwitcherBtn');
   const dropdownMenu = document.getElementById('repoDropdownMenu');
   if (!switcherBtn || !dropdownMenu) return;
@@ -356,14 +359,14 @@ export async function loadTree(repoID, forceRefresh = false) {
 
   const treePromise = (async () => {
     const fetchOpts = controller ? { signal: controller.signal } : {};
-    const res = await fetch(`/api/tree?repo=${encodeURIComponent(repoID)}&refresh=${forceRefresh}`, fetchOpts);
+    const res = await fetchRepoTree(repoID, forceRefresh, fetchOpts);
     if (res.status === 304 && hasLocalRendered) {
       const existing = state.repoTreeCache.get(repoID) || state.treeData;
       if (existing) saveStoredTree(repoID, existing);
       return existing;
     }
     if (!res.ok) throw new Error('Failed to load tree');
-    const freshTree = await res.json();
+    const freshTree = res.data;
     saveStoredTree(repoID, freshTree);
     return freshTree;
   })().finally(() => {

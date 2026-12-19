@@ -503,10 +503,15 @@ export function initFontPreferences() {
     togglePopover(appMenuBtn, appMenuPopover, fontBtn, popover);
   });
 
-  window.addEventListener('resize', () => {
-    if (popover.style.display !== 'none') positionAnchoredPopover(fontBtn, popover);
-    if (appMenuPopover && appMenuPopover.style.display !== 'none') positionAnchoredPopover(appMenuBtn, appMenuPopover);
-  }, { passive: true });
+  const repositionOpenPopovers = () => {
+    if (popover.style.display !== 'none') positionAnchoredPopover(fontBtn, popover, { placement: 'bottom-end', offsetPx: 8, padding: 10 });
+    if (appMenuPopover && appMenuPopover.style.display !== 'none') positionAnchoredPopover(appMenuBtn, appMenuPopover, { placement: 'bottom-end', offsetPx: 8, padding: 10 });
+  };
+  window.addEventListener('resize', repositionOpenPopovers, { passive: true });
+  window.addEventListener('orientationchange', repositionOpenPopovers, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', repositionOpenPopovers, { passive: true });
+  }
 
   document.addEventListener('click', (e) => {
     if (popover.style.display !== 'none' && !popover.contains(e.target) && e.target !== fontBtn && !fontBtn.contains(e.target)) {

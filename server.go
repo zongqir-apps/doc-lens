@@ -364,14 +364,7 @@ func (a *App) routes() http.Handler {
 	fileServer := http.FileServer(http.FS(webFS))
 
 	indexETag := fmt.Sprintf(`"idx_%s"`, bundle.appVersion)
-	scriptSrc := "'self'"
-	if bundle.importMapCSPHash != "" {
-		scriptSrc += " " + bundle.importMapCSPHash
-	}
-	spaCSP := fmt.Sprintf(
-		"default-src 'self'; script-src %s; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
-		scriptSrc,
-	)
+	spaCSP := buildSPACSPHeader(bundle.importMapCSPHash, false)
 
 	// 5.1 PWA 服务端版本指纹探针（供前端切回前台时秒级感知服务端更新）
 	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
