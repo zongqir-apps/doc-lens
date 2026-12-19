@@ -1,6 +1,8 @@
+import { computePosition, flip, offset, shift } from './floating-ui.js';
 import { closeModal, openModal } from './preferences.js';
+import { sanitizeRenderedHtml } from './sanitize.js';
 import { el, state } from './state.js';
-import { cleanDocTitle, escapeHtml } from './utils.js';
+import { cleanDocTitle, escapeHtml, versionedAssetUrl } from './utils.js';
 
 // ==========================================================================
 // 思维导图 (Markmap) 离线引擎与全景弹窗控制器
@@ -16,7 +18,7 @@ function ensureMarkmapLoaded() {
   if (markmapLoadingPromise) return markmapLoadingPromise;
   markmapLoadingPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = '/js/markmap.min.js';
+    script.src = versionedAssetUrl('/js/markmap.min.js');
     script.async = true;
     script.onload = () => {
       resolve(window.markmap);
@@ -45,13 +47,36 @@ let mindmapDrillStack = [];
 let currentHoveredNodeDatum = null;
 
 let pillHideTimeout = null;
+let focusPillSeq = 0;
 
-function extractNodeTitle(node) {
+// 安全清洗思维导图树：拦截 markmap Transformer 默认 html:true 导致的原生标签/事件/危险链接注入
+export function sanitizeMindmapTree(node, customPurify = null) {
+  if (!node || typeof node !== 'object') return node;
+  if (typeof node.content === 'string' && node.content.length > 0) {
+    node.content = sanitizeRenderedHtml(node.content, customPurify);
+  }
+  if (Array.isArray(node.children)) {
+    for (let i = 0; i < node.children.length; i++) {
+      sanitizeMindmapTree(node.children[i], customPurify);
+    }
+  }
+  return node;
+}
+
+export function extractNodeTitle(node) {
   if (!node) return '分支';
-  const tmp = document.createElement('div');
-  tmp.innerHTML = node.content || '';
-  const text = (tmp.textContent || tmp.innerText || '').trim();
-  return text || '分支节点';
+  const raw = String(node.content || '');
+  if (!raw) return '分支节点';
+  // 使用 DOMParser 惰性文档提取纯文本，杜绝离屏 div.innerHTML 触发图片探测或 DOM 副作用
+  if (typeof DOMParser !== 'undefined') {
+    try {
+      const doc = new DOMParser().parseFromString(raw, 'text/html');
+      const text = (doc.body && doc.body.textContent ? doc.body.textContent : '').trim();
+      return text || '分支节点';
+    } catch (_) {}
+  }
+  const stripped = raw.replace(/<[^>]*>/g, '').trim();
+  return stripped || '分支节点';
 }
 
 function cloneMindmapTree(n) {
@@ -77,6 +102,7 @@ function setTreeFoldDepth(node, currentDepth, maxDepth) {
 }
 
 export function hideFocusPill() {
+  focusPillSeq += 1;
   const pill = document.getElementById('mindmapFocusPill');
   if (pill) pill.style.display = 'none';
   currentHoveredNodeDatum = null;
@@ -93,6 +119,7 @@ function showFocusPillForNode(nodeGroup, datum) {
     return;
   }
 
+  const seq = ++focusPillSeq;
   currentHoveredNodeDatum = datum;
   clearTimeout(pillHideTimeout);
 
@@ -102,32 +129,21 @@ function showFocusPillForNode(nodeGroup, datum) {
     focusBtn.style.display = hasChildren ? 'inline-flex' : 'none';
   }
 
-  // 获取文字标签的精确边界（foreignObject）
-  const fo = nodeGroup.querySelector('foreignObject');
-  const targetRect = fo ? fo.getBoundingClientRect() : nodeGroup.getBoundingClientRect();
-  const bodyRect = body.getBoundingClientRect();
-
-  // 先设为 flex 方便测量准确宽高
+  // 优先锚定文字标签 foreignObject，使用 Floating UI 计算容器内相对坐标、自动翻转与防裁切
+  const targetEl = nodeGroup.querySelector('foreignObject') || nodeGroup;
   pill.style.display = 'flex';
-  const pillWidth = pill.offsetWidth || 116;
-  const pillHeight = pill.offsetHeight || 28;
-
-  // 水平居中对齐于节点文字
-  let x = (targetRect.left + targetRect.right) / 2 - bodyRect.left - (pillWidth / 2);
-  // 垂直悬浮于节点正上方（间隔 6px）
-  let y = targetRect.top - bodyRect.top - pillHeight - 6;
-
-  // 顶部安全防护：若节点过于靠顶，则自动翻转至节点下方展示
-  if (y < 6) {
-    y = targetRect.bottom - bodyRect.top + 6;
-  }
-  // 左右边缘安全防护
-  if (x < 10) x = 10;
-  if (x + pillWidth > bodyRect.width - 10) {
-    x = bodyRect.width - pillWidth - 10;
-  }
-
-  pill.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  computePosition(targetEl, pill, {
+    strategy: 'absolute',
+    placement: 'top',
+    middleware: [
+      offset(6),
+      flip({ boundary: body, padding: 6 }),
+      shift({ boundary: body, padding: 10 })
+    ]
+  }).then(({ x, y }) => {
+    if (seq !== focusPillSeq || currentHoveredNodeDatum !== datum || pill.style.display === 'none') return;
+    pill.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }).catch(() => {});
 }
 
 // 从思维导图节点穿透跳转并高亮文章正文对应章节
@@ -306,6 +322,7 @@ export async function openDocMindmap(doc) {
 
     const transformer = new window.markmap.Transformer();
     const { root } = transformer.transform(doc.content);
+    sanitizeMindmapTree(root);
 
     // 纯段落无大纲或内容空文档防呆空态检测
     const hasContent = root && (

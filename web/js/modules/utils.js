@@ -172,3 +172,32 @@ export function unescapeHtml(str) {
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&#x27;/gi, "'");
 }
+
+let cachedAssetHashes = null;
+
+function readEmbeddedAssetHashes() {
+  if (cachedAssetHashes !== null) return cachedAssetHashes;
+  cachedAssetHashes = {};
+  if (typeof document === 'undefined') return cachedAssetHashes;
+  const meta = document.querySelector('meta[name="doclens-asset-hashes"]');
+  const raw = meta ? meta.getAttribute('content') : '';
+  if (!raw || raw.startsWith('__DOCLENS_')) return cachedAssetHashes;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      cachedAssetHashes = parsed;
+    }
+  } catch (_) {}
+  return cachedAssetHashes;
+}
+
+// 为懒加载第三方库自动附加服务端编译期内容哈希 (?v=)，避免升级后被 immutable 强缓存锁死
+export function versionedAssetUrl(assetPath, hashMapOverride = null) {
+  if (!assetPath || typeof assetPath !== 'string') return '';
+  if (assetPath.includes('?')) return assetPath;
+  const hashes = hashMapOverride && typeof hashMapOverride === 'object'
+    ? hashMapOverride
+    : readEmbeddedAssetHashes();
+  const h = hashes[assetPath];
+  return h ? `${assetPath}?v=${encodeURIComponent(h)}` : assetPath;
+}

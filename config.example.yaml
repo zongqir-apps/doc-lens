@@ -53,6 +53,20 @@ repositories:
 # 语音朗读音频缓存容量上限（MB，超出后自动按最久未更新 LRU 清理，默认 200MB）
 audio_cache_max_mb: 200
 
+# 可选：跨环境 TTS 语音后端配置（不配置时默认 auto：有 api_base 用 OpenAI 兼容接口，否则用 edge-tts CLI）
+# tts:
+#   provider: "auto" # auto | openai | edge-cli | disabled
+#   api_base: "https://api.openai.com/v1" # 兼容 OpenAI / Azure / Kokoro-FastAPI / FishSpeech / SiliconFlow
+#   api_key: ""
+#   model: "tts-1"
+#   voice_map:
+#     zh-CN-YunyangNeural: "onyx"
+
+# 可选：结构化日志与监控指标配置
+# log_format: "text"      # text | json
+# log_level: "info"       # debug | info | warn | error
+# metrics_public: false   # 设为 true 可允许内网 Prometheus 免鉴权抓取 /api/metrics
+
 # 分享记录、音频缓存与持久化状态存储目录
 # 默认存储在用户目录: ~/.local/state/doc-lens
 state_dir: ""

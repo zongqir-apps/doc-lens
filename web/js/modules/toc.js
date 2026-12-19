@@ -47,339 +47,240 @@ export function initTocLevelControl() {
   applyMobileTocLevel(currentMobileTocLevel);
 }
 
-function applyDesktopTocLevel(level) {
-  currentDesktopTocLevel = level || '2';
-  try { localStorage.setItem('doc_lens_toc_level_desktop', currentDesktopTocLevel); } catch (e) {}
+function applyTocLevelForTarget({ level, defaultLevel, storageKey, ctrl, list, linkSelector }) {
+  const normalized = level || defaultLevel;
+  try { localStorage.setItem(storageKey, normalized); } catch (_) {}
 
-  // 1. 同步更新电脑端收缩控制按钮的 active 状态
-  if (el.tocLevelCtrl) {
-    el.tocLevelCtrl.querySelectorAll('.toc-level-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-level') === currentDesktopTocLevel);
+  if (ctrl) {
+    ctrl.querySelectorAll('.toc-level-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-level') === normalized);
     });
   }
 
-  // 2. 更新桌面端 TOC 列表容器的 CSS 过滤类
-  if (el.tocList) {
-    el.tocList.classList.remove('toc-filter-1', 'toc-filter-2');
-    if (currentDesktopTocLevel === '1') {
-      el.tocList.classList.add('toc-filter-1');
-    } else if (currentDesktopTocLevel === '2') {
-      el.tocList.classList.add('toc-filter-2');
+  if (list) {
+    list.classList.remove('toc-filter-1', 'toc-filter-2');
+    if (normalized === '1') {
+      list.classList.add('toc-filter-1');
+    } else if (normalized === '2') {
+      list.classList.add('toc-filter-2');
     }
-  }
-
-  // 3. 收缩后重新校验当前高亮位置
-  const activeLink = el.tocList?.querySelector('.toc-link.active');
-  if (activeLink) {
-    const id = activeLink.getAttribute('href')?.replace('#', '');
+    const activeLink = list.querySelector(`${linkSelector}.active`);
+    const id = activeLink?.getAttribute('href')?.replace('#', '');
     if (id) highlightTocLink(id);
   }
+  return normalized;
+}
+
+function applyDesktopTocLevel(level) {
+  currentDesktopTocLevel = applyTocLevelForTarget({
+    level,
+    defaultLevel: '2',
+    storageKey: 'doc_lens_toc_level_desktop',
+    ctrl: el.tocLevelCtrl,
+    list: el.tocList,
+    linkSelector: '.toc-link'
+  });
 }
 
 function applyMobileTocLevel(level) {
-  currentMobileTocLevel = level || '1';
-  try { localStorage.setItem('doc_lens_toc_level_mobile', currentMobileTocLevel); } catch (e) {}
-
-  // 1. 同步更新移动端收缩控制按钮的 active 状态
-  if (el.mobileTocLevelCtrl) {
-    el.mobileTocLevelCtrl.querySelectorAll('.toc-level-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-level') === currentMobileTocLevel);
-    });
-  }
-
-  // 2. 更新移动端 TOC 列表容器的 CSS 过滤类
-  if (el.mobileTocList) {
-    el.mobileTocList.classList.remove('toc-filter-1', 'toc-filter-2');
-    if (currentMobileTocLevel === '1') {
-      el.mobileTocList.classList.add('toc-filter-1');
-    } else if (currentMobileTocLevel === '2') {
-      el.mobileTocList.classList.add('toc-filter-2');
-    }
-  }
-
-  // 3. 收缩后重新校验当前高亮位置
-  const activeLink = el.mobileTocList?.querySelector('.mobile-toc-link.active');
-  if (activeLink) {
-    const id = activeLink.getAttribute('href')?.replace('#', '');
-    if (id) highlightTocLink(id);
-  }
-}
-
-function applyTocLevelFilter(level) {
-  if (level) {
-    applyDesktopTocLevel(level);
-    applyMobileTocLevel(level);
-  } else {
-    applyDesktopTocLevel(currentDesktopTocLevel);
-    applyMobileTocLevel(currentMobileTocLevel);
-  }
+  currentMobileTocLevel = applyTocLevelForTarget({
+    level,
+    defaultLevel: '1',
+    storageKey: 'doc_lens_toc_level_mobile',
+    ctrl: el.mobileTocLevelCtrl,
+    list: el.mobileTocList,
+    linkSelector: '.mobile-toc-link'
+  });
 }
 
 // ==========================================================================
-// 电脑端本页导航 (TOC) 伸缩折叠与动态拉伸控制器
-// 支持：1. 一键收起与悬浮唤起展开；2. 拖拽左边框动态伸缩宽度；3. 双击恢复默认；4. 偏好记忆；5. Alt+T 快捷键
+// 电脑端左右侧栏（左侧目录树 Sidebar / 右侧大纲 TOC）统一伸缩折叠与动态调宽控制器
+// 基于 Pointer Events + setPointerCapture，统一支持鼠标/触控笔/平板拖拽、双击复原与偏好持久化
 // ==========================================================================
-export function initDesktopToc() {
-  // 1. 恢复记忆的宽度
+function togglePanelCollapse(panel, bodyCollapsedClass, collapsedStorageKey, forceCollapse) {
+  if (!panel) return;
+  const isCurrentlyCollapsed = panel.classList.contains('is-collapsed');
+  const shouldCollapse = typeof forceCollapse === 'boolean' ? forceCollapse : !isCurrentlyCollapsed;
+
+  panel.classList.toggle('is-collapsed', shouldCollapse);
+  document.body.classList.toggle(bodyCollapsedClass, shouldCollapse);
+  try { localStorage.setItem(collapsedStorageKey, shouldCollapse ? '1' : '0'); } catch (_) {}
+}
+
+function initResizablePanel({
+  panel,
+  resizer,
+  cssVar,
+  widthKey,
+  collapsedKey,
+  defaultWidth,
+  minWidth = 180,
+  maxWidth = 540,
+  collapseThreshold = 140,
+  resizingBodyClass,
+  direction,
+  onToggleCollapse
+}) {
   try {
-    const savedWidth = localStorage.getItem('doc_lens_toc_width');
+    const savedWidth = localStorage.getItem(widthKey);
     if (savedWidth) {
       const w = parseInt(savedWidth, 10);
-      if (w >= 180 && w <= 540) {
-        document.documentElement.style.setProperty('--toc-width', `${w}px`);
+      if (w >= minWidth && w <= maxWidth) {
+        document.documentElement.style.setProperty(cssVar, `${w}px`);
       }
     }
-  } catch (e) {}
+  } catch (_) {}
 
-  // 2. 恢复折叠状态（默认展开）
   try {
-    const savedCollapsed = localStorage.getItem('doc_lens_toc_collapsed');
-    if (savedCollapsed === '1') {
-      toggleDesktopToc(true);
+    if (localStorage.getItem(collapsedKey) === '1') {
+      onToggleCollapse(true);
     }
-  } catch (e) {}
+  } catch (_) {}
 
-  // 3. 事件绑定
+  if (!resizer || !panel) return;
+  resizer.style.touchAction = 'none';
+
+  let activePointerId = null;
+  let startX = 0;
+  let startWidth = 0;
+
+  const onPointerMove = (e) => {
+    if (e.pointerId !== activePointerId) return;
+    const delta = direction * (e.clientX - startX);
+    let newWidth = Math.round(startWidth + delta);
+    // 拖动过小时暂不更新样式，松手时自动折叠
+    if (newWidth < collapseThreshold) return;
+    newWidth = Math.max(minWidth, Math.min(maxWidth, newWidth));
+    document.documentElement.style.setProperty(cssVar, `${newWidth}px`);
+  };
+
+  const cleanupDrag = () => {
+    if (activePointerId === null) return;
+    const pid = activePointerId;
+    activePointerId = null;
+    document.body.classList.remove(resizingBodyClass);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerCancel);
+    try {
+      if (resizer.hasPointerCapture?.(pid)) resizer.releasePointerCapture(pid);
+    } catch (_) {}
+  };
+
+  const onPointerUp = (e) => {
+    if (e.pointerId !== activePointerId) return;
+    const delta = direction * (e.clientX - startX);
+    const finalWidth = startWidth + delta;
+    cleanupDrag();
+
+    if (finalWidth < collapseThreshold) {
+      onToggleCollapse(true);
+      const resetW = startWidth >= minWidth ? startWidth : defaultWidth;
+      document.documentElement.style.setProperty(cssVar, `${resetW}px`);
+    } else {
+      const currentW = Math.max(minWidth, Math.min(maxWidth, Math.round(finalWidth)));
+      try { localStorage.setItem(widthKey, String(currentW)); } catch (_) {}
+    }
+  };
+
+  const onPointerCancel = (e) => {
+    if (e.pointerId !== activePointerId) return;
+    cleanupDrag();
+    const resetW = Math.max(minWidth, Math.min(maxWidth, Math.round(startWidth || defaultWidth)));
+    document.documentElement.style.setProperty(cssVar, `${resetW}px`);
+  };
+
+  resizer.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (panel.classList.contains('is-collapsed')) return;
+    activePointerId = e.pointerId;
+    startX = e.clientX;
+    startWidth = panel.getBoundingClientRect().width;
+    document.body.classList.add(resizingBodyClass);
+    try { resizer.setPointerCapture?.(e.pointerId); } catch (_) {}
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    e.preventDefault();
+  });
+
+  // 双击恢复默认宽度
+  resizer.addEventListener('dblclick', () => {
+    document.documentElement.style.setProperty(cssVar, `${defaultWidth}px`);
+    try { localStorage.removeItem(widthKey); } catch (_) {}
+  });
+}
+
+export function initDesktopToc() {
   if (el.tocCollapseBtn) {
     el.tocCollapseBtn.addEventListener('click', () => toggleDesktopToc(true));
   }
   if (el.desktopTocFloatBtn) {
     el.desktopTocFloatBtn.addEventListener('click', () => toggleDesktopToc(false));
   }
-
-  initTocResizer();
+  initResizablePanel({
+    panel: el.tocSidebar,
+    resizer: el.tocResizer,
+    cssVar: '--toc-width',
+    widthKey: 'doc_lens_toc_width',
+    collapsedKey: 'doc_lens_toc_collapsed',
+    defaultWidth: 280,
+    resizingBodyClass: 'is-resizing-toc',
+    direction: -1,
+    onToggleCollapse: toggleDesktopToc
+  });
 }
 
 export function toggleDesktopToc(forceCollapse) {
-  if (!el.tocSidebar) return;
-  const isCurrentlyCollapsed = el.tocSidebar.classList.contains('is-collapsed');
-  const shouldCollapse = typeof forceCollapse === 'boolean' ? forceCollapse : !isCurrentlyCollapsed;
-
-  if (shouldCollapse) {
-    el.tocSidebar.classList.add('is-collapsed');
-    document.body.classList.add('toc-collapsed');
-    try { localStorage.setItem('doc_lens_toc_collapsed', '1'); } catch (e) {}
-  } else {
-    el.tocSidebar.classList.remove('is-collapsed');
-    document.body.classList.remove('toc-collapsed');
-    try { localStorage.setItem('doc_lens_toc_collapsed', '0'); } catch (e) {}
-  }
+  togglePanelCollapse(el.tocSidebar, 'toc-collapsed', 'doc_lens_toc_collapsed', forceCollapse);
 }
 
-function initTocResizer() {
-  if (!el.tocResizer || !el.tocSidebar) return;
-  let isDragging = false;
-  let startX = 0;
-  let startWidth = 0;
-
-  el.tocResizer.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return; // 仅左键拖拽
-    if (el.tocSidebar.classList.contains('is-collapsed')) return;
-    isDragging = true;
-    startX = e.clientX;
-    startWidth = el.tocSidebar.getBoundingClientRect().width;
-    document.body.classList.add('is-resizing-toc');
-    e.preventDefault();
-  });
-
-  window.addEventListener('mousemove', (e) => {
-    if (!isDragging) return;
-    // 右侧栏：鼠标往左移动(clientX 减小) -> 宽度增加
-    const delta = startX - e.clientX;
-    let newWidth = Math.round(startWidth + delta);
-
-    // 如果拖动过小，先不更新样式（松开时直接折叠）
-    if (newWidth < 140) {
-      return;
-    }
-    newWidth = Math.max(180, Math.min(540, newWidth));
-    document.documentElement.style.setProperty('--toc-width', `${newWidth}px`);
-  });
-
-  window.addEventListener('mouseup', (e) => {
-    if (!isDragging) return;
-    isDragging = false;
-    document.body.classList.remove('is-resizing-toc');
-
-    const delta = startX - e.clientX;
-    const finalWidth = startWidth + delta;
-    if (finalWidth < 140) {
-      toggleDesktopToc(true);
-      // 恢复合理基准宽度，下次展开不至于过小
-      const resetW = startWidth >= 180 ? startWidth : 280;
-      document.documentElement.style.setProperty('--toc-width', `${resetW}px`);
-    } else {
-      const currentW = Math.max(180, Math.min(540, Math.round(finalWidth)));
-      try {
-        localStorage.setItem('doc_lens_toc_width', currentW.toString());
-      } catch (e) {}
-    }
-  });
-
-  // 双击恢复默认宽度 280px
-  el.tocResizer.addEventListener('dblclick', () => {
-    document.documentElement.style.setProperty('--toc-width', '280px');
-    try {
-      localStorage.removeItem('doc_lens_toc_width');
-    } catch (e) {}
-  });
-}
-
-// ==========================================================================
-// 电脑端左侧目录树 (Sidebar) 伸缩折叠与动态调宽控制器
-// 支持：1. 一键收起与悬浮唤起展开；2. 拖拽右边框动态伸缩调宽；3. 双击恢复默认；4. 偏好记忆；5. Alt+B / Alt+S 快捷键
-// ==========================================================================
 export function initDesktopSidebar() {
-  // 1. 恢复记忆的宽度
-  try {
-    const savedWidth = localStorage.getItem('doc_lens_sidebar_width');
-    if (savedWidth) {
-      const w = parseInt(savedWidth, 10);
-      if (w >= 180 && w <= 540) {
-        document.documentElement.style.setProperty('--sidebar-width', `${w}px`);
-      }
-    }
-  } catch (e) {}
-
-  // 2. 恢复折叠状态（默认展开）
-  try {
-    const savedCollapsed = localStorage.getItem('doc_lens_sidebar_collapsed');
-    if (savedCollapsed === '1') {
-      toggleDesktopSidebar(true);
-    }
-  } catch (e) {}
-
-  initSidebarResizer();
+  initResizablePanel({
+    panel: el.sidebar,
+    resizer: el.sidebarResizer,
+    cssVar: '--sidebar-width',
+    widthKey: 'doc_lens_sidebar_width',
+    collapsedKey: 'doc_lens_sidebar_collapsed',
+    defaultWidth: 290,
+    resizingBodyClass: 'is-resizing-sidebar',
+    direction: 1,
+    onToggleCollapse: toggleDesktopSidebar
+  });
 }
 
 export function toggleDesktopSidebar(forceCollapse) {
-  if (!el.sidebar) return;
-  const isCurrentlyCollapsed = el.sidebar.classList.contains('is-collapsed');
-  const shouldCollapse = typeof forceCollapse === 'boolean' ? forceCollapse : !isCurrentlyCollapsed;
-
-  if (shouldCollapse) {
-    el.sidebar.classList.add('is-collapsed');
-    document.body.classList.add('sidebar-collapsed');
-    try { localStorage.setItem('doc_lens_sidebar_collapsed', '1'); } catch (e) {}
-  } else {
-    el.sidebar.classList.remove('is-collapsed');
-    document.body.classList.remove('sidebar-collapsed');
-    try { localStorage.setItem('doc_lens_sidebar_collapsed', '0'); } catch (e) {}
-  }
+  togglePanelCollapse(el.sidebar, 'sidebar-collapsed', 'doc_lens_sidebar_collapsed', forceCollapse);
 }
 
-function initSidebarResizer() {
-  if (!el.sidebarResizer || !el.sidebar) return;
-  let isDragging = false;
-  let startX = 0;
-  let startWidth = 0;
+function highlightTocInContainer(container, itemSel, linkSel, activeId) {
+  if (!container) return;
+  const allItems = Array.from(container.querySelectorAll(itemSel));
+  container.querySelectorAll(linkSel).forEach(l => l.classList.remove('active'));
 
-  el.sidebarResizer.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return; // 仅左键拖拽
-    if (el.sidebar.classList.contains('is-collapsed')) return;
-    isDragging = true;
-    startX = e.clientX;
-    startWidth = el.sidebar.getBoundingClientRect().width;
-    document.body.classList.add('is-resizing-sidebar');
-    e.preventDefault();
-  });
+  const safeId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(activeId) : activeId;
+  const targetItem = container.querySelector(`${itemSel} a[href="#${safeId}"]`)?.closest(itemSel);
+  if (!targetItem) return;
 
-  window.addEventListener('mousemove', (e) => {
-    if (!isDragging) return;
-    // 左侧栏：鼠标往右移动(clientX 增大) -> 宽度增加
-    const delta = e.clientX - startX;
-    let newWidth = Math.round(startWidth + delta);
-
-    // 如果拖动过小，先不更新样式（松开时直接折叠）
-    if (newWidth < 140) {
-      return;
+  let itemToHighlight = targetItem;
+  // 若当前项在当前收缩层级下不可见，向上回溯最近的一个可见父级章节
+  if (itemToHighlight.offsetParent === null) {
+    const idx = allItems.indexOf(targetItem);
+    for (let i = idx - 1; i >= 0; i--) {
+      if (allItems[i].offsetParent !== null) {
+        itemToHighlight = allItems[i];
+        break;
+      }
     }
-    newWidth = Math.max(180, Math.min(540, newWidth));
-    document.documentElement.style.setProperty('--sidebar-width', `${newWidth}px`);
-  });
-
-  window.addEventListener('mouseup', (e) => {
-    if (!isDragging) return;
-    isDragging = false;
-    document.body.classList.remove('is-resizing-sidebar');
-
-    const delta = e.clientX - startX;
-    const finalWidth = startWidth + delta;
-    if (finalWidth < 140) {
-      toggleDesktopSidebar(true);
-      // 恢复合理基准宽度，下次展开不至于过小
-      const resetW = startWidth >= 180 ? startWidth : 290;
-      document.documentElement.style.setProperty('--sidebar-width', `${resetW}px`);
-    } else {
-      const currentW = Math.max(180, Math.min(540, Math.round(finalWidth)));
-      try {
-        localStorage.setItem('doc_lens_sidebar_width', currentW.toString());
-      } catch (e) {}
-    }
-  });
-
-  // 双击恢复默认宽度 290px
-  el.sidebarResizer.addEventListener('dblclick', () => {
-    document.documentElement.style.setProperty('--sidebar-width', '290px');
-    try {
-      localStorage.removeItem('doc_lens_sidebar_width');
-    } catch (e) {}
-  });
+  }
+  const activeLink = itemToHighlight?.querySelector(linkSel);
+  if (activeLink) activeLink.classList.add('active');
 }
 
 function highlightTocLink(activeId) {
   if (!activeId) return;
-
-  // 桌面端高亮与智能冒泡
-  if (el.tocList) {
-    const allItems = Array.from(el.tocList.querySelectorAll('.toc-item'));
-    const allLinks = el.tocList.querySelectorAll('.toc-link');
-    allLinks.forEach(l => l.classList.remove('active'));
-
-    const targetItem = el.tocList.querySelector(`.toc-item a[href="#${activeId}"]`)?.closest('.toc-item');
-    if (targetItem) {
-      let itemToHighlight = targetItem;
-      // 若当前项在当前收缩层级下不可见，向上回溯最近的一个可见父级章节
-      if (itemToHighlight.offsetParent === null) {
-        const idx = allItems.indexOf(targetItem);
-        for (let i = idx - 1; i >= 0; i--) {
-          if (allItems[i].offsetParent !== null) {
-            itemToHighlight = allItems[i];
-            break;
-          }
-        }
-      }
-      if (itemToHighlight) {
-        const activeLink = itemToHighlight.querySelector('.toc-link');
-        if (activeLink) activeLink.classList.add('active');
-      }
-    }
-  }
-
-  // 移动端独立判断高亮与智能冒泡
-  if (el.mobileTocList) {
-    const allMobileItems = Array.from(el.mobileTocList.querySelectorAll('.mobile-toc-item'));
-    const allMobileLinks = el.mobileTocList.querySelectorAll('.mobile-toc-link');
-    allMobileLinks.forEach(l => l.classList.remove('active'));
-
-    const targetMobileItem = el.mobileTocList.querySelector(`.mobile-toc-item a[href="#${activeId}"]`)?.closest('.mobile-toc-item');
-    if (targetMobileItem) {
-      let mobileItemToHighlight = targetMobileItem;
-      if (mobileItemToHighlight.offsetParent === null) {
-        const mIdx = allMobileItems.indexOf(targetMobileItem);
-        for (let i = mIdx - 1; i >= 0; i--) {
-          if (allMobileItems[i].offsetParent !== null) {
-            mobileItemToHighlight = allMobileItems[i];
-            break;
-          }
-        }
-      }
-      if (mobileItemToHighlight) {
-        const mLink = mobileItemToHighlight.querySelector('.mobile-toc-link');
-        if (mLink) mLink.classList.add('active');
-      }
-    }
-  }
+  highlightTocInContainer(el.tocList, '.toc-item', '.toc-link', activeId);
+  highlightTocInContainer(el.mobileTocList, '.mobile-toc-item', '.mobile-toc-link', activeId);
 }
 
 export function generateTOC() {

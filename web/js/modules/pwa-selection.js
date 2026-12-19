@@ -1,3 +1,4 @@
+import { computePosition, flip, offset, shift } from './floating-ui.js';
 import { showPwaToast } from './pwa.js';
 import { copyContextForAgent } from './reader.js';
 import { openQuickSearchModal, switchSearchMode } from './search.js';
@@ -14,8 +15,10 @@ export function initSelectionActionPopover() {
 
   let currentSelectedText = '';
   let selTimer = null;
+  let positionSeq = 0;
 
   const hidePopover = () => {
+    positionSeq += 1;
     pop.style.display = 'none';
     currentSelectedText = '';
   };
@@ -44,20 +47,28 @@ export function initSelectionActionPopover() {
       return;
     }
 
+    const seq = ++positionSeq;
     currentSelectedText = text;
     if (aiBtn) {
       aiBtn.style.display = !state.isShareMode ? 'inline-flex' : 'none';
     }
     pop.style.display = 'flex';
-    const popW = pop.offsetWidth || 200;
-    const popH = pop.offsetHeight || 36;
-    const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left + rect.width / 2 - popW / 2));
-    let top = rect.top - popH - 10;
-    if (top < 64) {
-      top = Math.min(window.innerHeight - popH - 76, rect.bottom + 10);
-    }
-    pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${Math.round(top)}px`;
+
+    // 使用 Floating UI 虚拟参考元素，自动完成视口防溢出、上下翻转与边缘偏移修正
+    const virtualRef = { getBoundingClientRect: () => rect };
+    computePosition(virtualRef, pop, {
+      strategy: 'fixed',
+      placement: 'top',
+      middleware: [
+        offset(10),
+        flip({ padding: { top: 64, bottom: 76, left: 12, right: 12 } }),
+        shift({ padding: 12 })
+      ]
+    }).then(({ x, y }) => {
+      if (seq !== positionSeq || pop.style.display === 'none') return;
+      pop.style.left = `${Math.round(x)}px`;
+      pop.style.top = `${Math.round(y)}px`;
+    }).catch(() => {});
   };
 
   document.addEventListener('selectionchange', () => {

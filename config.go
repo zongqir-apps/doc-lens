@@ -7,10 +7,19 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 )
+
+type TTSConfig struct {
+	Provider string            `yaml:"provider,omitempty"` // auto | openai | edge-cli | disabled
+	APIBase  string            `yaml:"api_base,omitempty"` // OpenAI-compatible base URL, e.g. https://api.openai.com/v1
+	APIKey   string            `yaml:"api_key,omitempty"`
+	Model    string            `yaml:"model,omitempty"`     // e.g. tts-1
+	VoiceMap map[string]string `yaml:"voice_map,omitempty"` // optional DocLens voice ID -> provider voice name
+}
 
 type Config struct {
 	Port            int                  `yaml:"port"`
@@ -21,6 +30,10 @@ type Config struct {
 	TrustedProxies  []string             `yaml:"trusted_proxies,omitempty"`
 	ShareChannels   []ShareChannelConfig `yaml:"share_channels,omitempty"`
 	AudioCacheMaxMB int                  `yaml:"audio_cache_max_mb,omitempty"`
+	TTS             TTSConfig            `yaml:"tts,omitempty"`
+	LogFormat       string               `yaml:"log_format,omitempty"`     // text | json
+	LogLevel        string               `yaml:"log_level,omitempty"`      // debug | info | warn | error
+	MetricsPublic   bool                 `yaml:"metrics_public,omitempty"` // allow unauthenticated /api/metrics for internal Prometheus
 }
 
 type ShareChannelConfig struct {
@@ -123,16 +136,11 @@ func LoadConfig(configPath string) (*Config, error) {
 	if cfg.AudioCacheMaxMB <= 0 {
 		cfg.AudioCacheMaxMB = 200
 	}
+	applyRuntimeEnvOverrides(&cfg)
 	_ = os.MkdirAll(cfg.StateDir, 0755)
 
 	// Smart repository path fallback and override
-	var envDocs string
-	if d := os.Getenv("DOCLENS_DOCS_DIR"); d != "" {
-		envDocs = d
-	} else if d := os.Getenv("DOCLENS_DOCS_PATH"); d != "" {
-		envDocs = d
-	}
-
+	envDocs := getEnvDocsDir()
 	if envDocs != "" {
 		if len(cfg.Repositories) == 0 {
 			cfg.Repositories = append(cfg.Repositories, RepoConfig{
@@ -165,6 +173,91 @@ func LoadConfig(configPath string) (*Config, error) {
 	return &cfg, nil
 }
 
+func getEnvDocsDir() string {
+	if d := strings.TrimSpace(os.Getenv("DOCLENS_DOCS_DIR")); d != "" {
+		return d
+	}
+	return strings.TrimSpace(os.Getenv("DOCLENS_DOCS_PATH"))
+}
+
+// detectDefaultDocsPath 明确区分环境变量、容器 Mode B (/docs 挂载)、Mode A (/data/docs) 与本地 ./docs 优先级
+func detectDefaultDocsPath(envDocs string, docsMounted, dataMounted bool) string {
+	if strings.TrimSpace(envDocs) != "" {
+		return strings.TrimSpace(envDocs)
+	}
+	if docsMounted {
+		return "/docs"
+	}
+	if dataMounted {
+		return "/data/docs"
+	}
+	return "./docs"
+}
+
+func applyRuntimeEnvOverrides(cfg *Config) {
+	if cfg == nil {
+		return
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_TTS_PROVIDER")); v != "" {
+		cfg.TTS.Provider = strings.ToLower(v)
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_TTS_API_BASE")); v != "" {
+		cfg.TTS.APIBase = v
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_TTS_API_KEY")); v != "" {
+		cfg.TTS.APIKey = v
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_TTS_MODEL")); v != "" {
+		cfg.TTS.Model = v
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_LOG_FORMAT")); v != "" {
+		cfg.LogFormat = strings.ToLower(v)
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_LOG_LEVEL")); v != "" {
+		cfg.LogLevel = strings.ToLower(v)
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_METRICS_PUBLIC")); v != "" {
+		cfg.MetricsPublic = strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
+	}
+}
+
+// ApplyCLIQuickOverrides 支持 `./doc-lens --dir ./my-notes --port 18086` 零配置单命令直起
+func ApplyCLIQuickOverrides(cfg *Config, dirPath string, portOverride int) error {
+	if cfg == nil {
+		return nil
+	}
+	if portOverride > 0 {
+		cfg.Port = portOverride
+	}
+	dirPath = strings.TrimSpace(dirPath)
+	if dirPath == "" {
+		return nil
+	}
+	absDir, err := filepath.Abs(dirPath)
+	if err != nil {
+		return fmt.Errorf("invalid --dir path: %w", err)
+	}
+	info, err := os.Stat(absDir)
+	if err != nil {
+		return fmt.Errorf("--dir path does not exist: %w", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("--dir path is not a directory: %s", absDir)
+	}
+	name := filepath.Base(absDir)
+	if name == "" || name == "." || name == "/" {
+		name = "Local Docs"
+	}
+	cfg.Repositories = []RepoConfig{{
+		ID:          "local",
+		Name:        name,
+		Path:        absDir,
+		RoutePrefix: "/docs",
+		Description: "CLI quick-mounted local directory",
+	}}
+	return nil
+}
+
 func SaveConfig(configPath string, cfg *Config) error {
 	// 安全边界：落盘前剥离明文初始密码（密码已转为 bcrypt 哈希），避免凭证长期明文驻留磁盘
 	persisted := *cfg
@@ -191,12 +284,14 @@ func createDefaultConfig() *Config {
 	hash, _ := bcrypt.GenerateFromPassword([]byte(defaultPass), bcrypt.DefaultCost)
 
 	stateDir := ""
-	docsPath := "./docs"
+	_, dataErr := os.Stat("/data")
+	_, docsErr := os.Stat("/docs")
+	dataMounted := dataErr == nil
+	docsMounted := docsErr == nil
 
-	// Smart container default detection
-	if _, err := os.Stat("/data"); err == nil {
+	// Smart container default detection: /docs 挂载优先于 /data/docs，彻底修复 Mode B 挂载失效问题
+	if dataMounted {
 		stateDir = "/data/state"
-		docsPath = "/data/docs"
 	} else {
 		home, _ := os.UserHomeDir()
 		stateDir = filepath.Join(home, ".local", "state", "doc-lens")
@@ -208,13 +303,7 @@ func createDefaultConfig() *Config {
 		stateDir = filepath.Join(envData, "state")
 	}
 
-	if envDocs := os.Getenv("DOCLENS_DOCS_DIR"); envDocs != "" {
-		docsPath = envDocs
-	} else if envDocs := os.Getenv("DOCLENS_DOCS_PATH"); envDocs != "" {
-		docsPath = envDocs
-	} else if _, err := os.Stat("/docs"); err == nil && docsPath == "./docs" {
-		docsPath = "/docs"
-	}
+	docsPath := detectDefaultDocsPath(getEnvDocsDir(), docsMounted, dataMounted)
 
 	port := 18086
 	if envPort := os.Getenv("DOCLENS_PORT"); envPort != "" {
@@ -228,7 +317,7 @@ func createDefaultConfig() *Config {
 		host = envHost
 	}
 
-	return &Config{
+	cfg := &Config{
 		Port: port,
 		Host: host,
 		Auth: AuthConfig{
@@ -249,12 +338,19 @@ func createDefaultConfig() *Config {
 		AudioCacheMaxMB: 200,
 		StateDir:        stateDir,
 	}
+	applyRuntimeEnvOverrides(cfg)
+	return cfg
 }
 
-// initDefaultDocs ensures repositories have valid folders and creates a welcoming guide if empty.
+// initDefaultDocs ensures repositories have valid folders and creates a welcoming guide if empty & writable.
+// 兼容 Docker 只读挂载 (:ro)：目录已存在且不可写时静默跳过，绝不阻塞启动。
 func initDefaultDocs(cfg *Config) {
 	for _, r := range cfg.Repositories {
-		_ = os.MkdirAll(r.Path, 0755)
+		if _, err := os.Stat(r.Path); os.IsNotExist(err) {
+			if mkErr := os.MkdirAll(r.Path, 0755); mkErr != nil {
+				continue
+			}
+		}
 		entries, err := os.ReadDir(r.Path)
 		if err == nil && len(entries) == 0 {
 			welcomeFile := filepath.Join(r.Path, "README.md")

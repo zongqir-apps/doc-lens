@@ -56,17 +56,28 @@ func TestSecurity_IsSecureRequest(t *testing.T) {
 		t.Fatalf("expected plain HTTP to be non-secure")
 	}
 
-	// 经由反代或 Cloudflare Tunnel 转发的 HTTPS
+	// 经由可信反代或 Cloudflare Tunnel 转发的 HTTPS
 	req2 := httptest.NewRequest("GET", "http://localhost:18086", nil)
+	req2.RemoteAddr = "127.0.0.1:12345"
 	req2.Header.Set("X-Forwarded-Proto", "https")
 	if !isSecureRequest(req2) {
-		t.Fatalf("expected X-Forwarded-Proto: https to be detected as secure")
+		t.Fatalf("expected trusted X-Forwarded-Proto: https to be detected as secure")
 	}
 
 	req3 := httptest.NewRequest("GET", "http://localhost:18086", nil)
+	req3.RemoteAddr = "127.0.0.1:12345"
 	req3.Header.Set("CF-Visitor", `{"scheme":"https"}`)
 	if !isSecureRequest(req3) {
-		t.Fatalf("expected CF-Visitor https to be detected as secure")
+		t.Fatalf("expected trusted CF-Visitor https to be detected as secure")
+	}
+
+	// 公网直连来源不得伪造 X-Forwarded-Proto / Origin / Referer 操纵 Secure 属性
+	reqUntrusted := httptest.NewRequest("GET", "http://example.com:18086", nil)
+	reqUntrusted.RemoteAddr = "203.0.113.50:54321"
+	reqUntrusted.Header.Set("X-Forwarded-Proto", "https")
+	reqUntrusted.Header.Set("Origin", "https://evil.example")
+	if isSecureRequest(reqUntrusted) {
+		t.Fatalf("untrusted public client must not spoof isSecureRequest via headers")
 	}
 }
 
@@ -208,7 +219,7 @@ func TestSecurity_HttpMaxBytesReader(t *testing.T) {
 	hugeShareJSON := `{"repo_id":"test_repo","rel_path":"` + strings.Repeat("x", 64*1024) + `"}`
 	reqShare := httptest.NewRequest("POST", "/api/shares", strings.NewReader(hugeShareJSON))
 	reqShare.Header.Set("Content-Type", "application/json")
-	token, _ := CreateSessionToken(cfg.Auth.SessionSecret, 1)
+	token, _ := CreateSessionToken(app.sessionSigningKey(), 1)
 	reqShare.AddCookie(&http.Cookie{Name: "doc_lens_session", Value: token})
 	wShare := httptest.NewRecorder()
 	handler.ServeHTTP(wShare, reqShare)

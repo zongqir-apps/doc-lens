@@ -1,10 +1,16 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestParseMarkdownFrontmatterYAMLv3(t *testing.T) {
@@ -177,5 +183,145 @@ func TestFuzzyTitleSearchAndRanking(t *testing.T) {
 	}
 	if rm.docCache.Len() != 1 || rm.docCacheBytes <= 0 {
 		t.Fatalf("expected LRU cache populated with positive bytes, len=%d bytes=%d", rm.docCache.Len(), rm.docCacheBytes)
+	}
+}
+
+func TestRateLimiterBoundedSlidingWindow(t *testing.T) {
+	rl := NewRateLimiter()
+	defer rl.Stop()
+
+	ip := "192.168.1.9"
+	for i := 0; i < 5; i++ {
+		if !rl.Allow(ip) {
+			t.Fatalf("expected Allow=true before reaching 5 failures (step %d)", i)
+		}
+		rl.RecordFail(ip)
+	}
+	if rl.Allow(ip) {
+		t.Fatalf("expected Allow=false after 5 recorded failures")
+	}
+	if !rl.Allow("192.168.1.10") {
+		t.Fatalf("distinct IP should not be affected by failed IP")
+	}
+
+	rl.Reset(ip)
+	if !rl.Allow(ip) {
+		t.Fatalf("Reset should clear failure records for IP")
+	}
+
+	attemptIP := "10.10.0.7"
+	for i := 0; i < 10; i++ {
+		if !rl.AllowAttempt(attemptIP) {
+			t.Fatalf("expected AllowAttempt=true on attempt %d/10", i+1)
+		}
+	}
+	if rl.AllowAttempt(attemptIP) {
+		t.Fatalf("expected AllowAttempt=false on 11th attempt within window")
+	}
+}
+
+type blockingMockTTSProvider struct {
+	calls   atomic.Int32
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (p *blockingMockTTSProvider) Name() string    { return "mock-sf" }
+func (p *blockingMockTTSProvider) Available() bool { return true }
+func (p *blockingMockTTSProvider) SynthesizeToFile(ctx context.Context, text, voice, outPath string) error {
+	p.calls.Add(1)
+	p.once.Do(func() { close(p.started) })
+	select {
+	case <-p.release:
+		return os.WriteFile(outPath, bytes.Repeat([]byte("M"), 2048), 0644)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestTTSSingleflightCallerCancelIsolation(t *testing.T) {
+	tm := NewTTSManagerWithConfig(t.TempDir(), 50, TTSConfig{Provider: "disabled"})
+	defer tm.Close()
+
+	mock := &blockingMockTTSProvider{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	tm.SetProvider(mock)
+
+	ctxA, cancelA := context.WithCancel(context.Background())
+	defer cancelA()
+	ctxB, cancelB := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelB()
+
+	type result struct {
+		path string
+		err  error
+	}
+	resA := make(chan result, 1)
+	resB := make(chan result, 1)
+
+	go func() {
+		p, err := tm.Synthesize(ctxA, "repo1", "doc.md", "zh-CN-YunyangNeural", 1700000000, "# 标题\n正文内容用于单飞测试。")
+		resA <- result{p, err}
+	}()
+
+	<-mock.started
+
+	go func() {
+		p, err := tm.Synthesize(ctxB, "repo1", "doc.md", "zh-CN-YunyangNeural", 1700000000, "# 标题\n正文内容用于单飞测试。")
+		resB <- result{p, err}
+	}()
+
+	// 稍候确保第二个请求已加入同一 singleflight 组，再取消第一个请求
+	time.Sleep(30 * time.Millisecond)
+	cancelA()
+
+	rA := <-resA
+	if !errors.Is(rA.err, context.Canceled) {
+		t.Fatalf("expected caller A to observe context.Canceled, got path=%q err=%v", rA.path, rA.err)
+	}
+
+	// 放行底层合成，验证调用者 B 仍能成功拿到结果且底层 provider 仅执行 1 次
+	close(mock.release)
+	rB := <-resB
+	if rB.err != nil || rB.path == "" {
+		t.Fatalf("expected caller B to succeed despite caller A canceling, got path=%q err=%v", rB.path, rB.err)
+	}
+	if calls := mock.calls.Load(); calls != 1 {
+		t.Fatalf("expected singleflight to deduplicate synthesis to 1 provider call, got %d", calls)
+	}
+}
+
+func TestTreeSingleflightConcurrentDedup(t *testing.T) {
+	tmp := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmp, "a.md"), []byte("# A\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rm := NewRepoManagerWithContext(ctx, []RepoConfig{{ID: "r1", Name: "R1", Path: tmp, RoutePrefix: "/r1"}})
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			tree, err := rm.GetCachedTree("r1", true)
+			if err != nil {
+				errs <- err
+				return
+			}
+			if tree == nil || tree.Root == nil || len(tree.Root.Children) != 1 {
+				errs <- errors.New("unexpected tree root children length")
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
 	}
 }

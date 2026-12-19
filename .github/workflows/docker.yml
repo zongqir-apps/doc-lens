@@ -6,6 +6,9 @@ on:
       - main
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 env:
@@ -13,12 +16,8 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  build-and-push:
+  verify:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,16 +28,32 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Run Go unit and race tests
-        run: go test -race -v ./...
+      - name: Run Go unit, race, and coverage gate (>= 68%)
+        run: |
+          go test -race -coverprofile=coverage.out -v ./...
+          TOTAL_COV=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+          echo "Go statement coverage: ${TOTAL_COV}%"
+          awk -v cov="${TOTAL_COV}" 'BEGIN { if (cov + 0 < 68.0) { print "Coverage gate failed (< 68.0%)"; exit 1 } }'
 
       - name: Run frontend ES Module & security tests
         run: node --test tests/frontend/*.test.mjs
 
-      - name: Run container automated smoke test
+      - name: Run Docker dual-mode E2E smoke test
         run: |
           chmod +x scripts/test_docker.sh
           ./scripts/test_docker.sh
+
+  build-and-push:
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -53,7 +68,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker metadata
+      - name: Extract Docker metadata (full image)
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -65,7 +80,16 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha
 
-      - name: Build and push Docker image
+      - name: Extract Docker metadata (slim zero-Python image)
+        id: meta_slim
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=slim,enable=${{ github.ref == 'refs/heads/main' }}
+            type=semver,pattern={{version}}-slim
+
+      - name: Build and push full image (out-of-the-box TTS)
         uses: docker/build-push-action@v5
         with:
           context: .
@@ -73,5 +97,26 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            WITH_EDGE_TTS=true
+            BUILD_VERSION=${{ github.ref_name }}
+            BUILD_COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ github.event.head_commit.timestamp }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push slim image (zero-Python / external HTTP TTS)
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta_slim.outputs.tags }}
+          labels: ${{ steps.meta_slim.outputs.labels }}
+          build-args: |
+            WITH_EDGE_TTS=false
+            BUILD_VERSION=${{ github.ref_name }}
+            BUILD_COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ github.event.head_commit.timestamp }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -55,6 +56,12 @@ func (a *App) handleAudioGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	voice, err := NormalizeVoice(req.Voice)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid voice")
+		return
+	}
+
 	repo, err := a.rm.GetRepoByID(req.RepoID)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "repo not found")
@@ -71,8 +78,12 @@ func (a *App) handleAudioGenerate(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
 
-	cacheFile, err := a.tts.Synthesize(ctx, req.RepoID, cleanPath, req.Voice, cachedDoc.ModTime, cachedDoc.Resp.Content)
+	cacheFile, err := a.tts.Synthesize(ctx, req.RepoID, cleanPath, voice, cachedDoc.ModTime, cachedDoc.Resp.Content)
 	if err != nil {
+		if errors.Is(err, ErrTTSUnavailable) {
+			writeJSONError(w, http.StatusServiceUnavailable, "tts provider unavailable")
+			return
+		}
 		writeJSONError(w, http.StatusInternalServerError, "audio synthesis failed")
 		return
 	}
@@ -85,19 +96,21 @@ func (a *App) handleAudioGenerate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ready",
 		"size":   size,
-		"voice":  req.Voice,
-		"url":    buildAudioStreamURL(req.RepoID, cleanPath, req.Voice),
+		"voice":  voice,
+		"url":    buildAudioStreamURL(req.RepoID, cleanPath, voice),
 	})
 }
 
 func (a *App) handleAudio(w http.ResponseWriter, r *http.Request) {
 	repoID := r.URL.Query().Get("repo")
 	relPath := r.URL.Query().Get("path")
-	voice := r.URL.Query().Get("voice")
+	rawVoice := r.URL.Query().Get("voice")
 	checkOnly := r.URL.Query().Get("check") == "true"
 
-	if voice == "" {
-		voice = "zh-CN-YunyangNeural"
+	voice, err := NormalizeVoice(rawVoice)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid voice")
+		return
 	}
 
 	repo, err := a.rm.GetRepoByID(repoID)
@@ -136,6 +149,10 @@ func (a *App) handleAudio(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		cacheFile, err = a.tts.Synthesize(ctx, repoID, cleanPath, voice, cachedDoc.ModTime, cachedDoc.Resp.Content)
 		if err != nil {
+			if errors.Is(err, ErrTTSUnavailable) {
+				writeJSONError(w, http.StatusServiceUnavailable, "tts provider unavailable")
+				return
+			}
 			writeJSONError(w, http.StatusInternalServerError, "audio synthesis failed")
 			return
 		}

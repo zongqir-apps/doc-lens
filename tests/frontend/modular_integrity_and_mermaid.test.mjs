@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
@@ -27,20 +28,21 @@ test('all frontend ES modules resolve every named import and load cleanly in Nod
   const allJsFiles = [path.join(repoRoot, 'web/js/app.js'), ...moduleFiles];
 
   const exportsByFile = new Map();
-  for (const file of allJsFiles) {
-    const src = fs.readFileSync(file, 'utf8');
-    const exps = new Set();
-    for (const m of src.matchAll(/^export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z0-9_$]+)/gm)) {
-      exps.add(m[1]);
-    }
-    for (const m of src.matchAll(/^export\s*\{([^}]+)\}/gm)) {
-      m[1].split(',').map((s) => s.trim()).filter(Boolean).forEach((part) => {
-        const asParts = part.split(/\s+as\s+/);
-        exps.add(asParts[asParts.length - 1].trim());
-      });
-    }
-    exportsByFile.set(path.resolve(file), exps);
+  for (const file of moduleFiles) {
+    const mod = await import(pathToFileURL(file).href);
+    assert.ok(mod && typeof mod === 'object', `module ${path.basename(file)} should import cleanly`);
+    exportsByFile.set(path.resolve(file), new Set(Object.keys(mod)));
   }
+
+  // 显式校验 vendored @floating-ui/dom 核心导出完整且无外链依赖
+  const floatingUiPath = path.resolve(modulesDir, 'floating-ui.js');
+  const floatingUiExps = exportsByFile.get(floatingUiPath);
+  assert.ok(floatingUiExps, 'floating-ui.js must exist in web/js/modules');
+  for (const sym of ['computePosition', 'flip', 'shift', 'offset', 'autoUpdate']) {
+    assert.ok(floatingUiExps.has(sym), `floating-ui.js must export ${sym}`);
+  }
+  const floatingUiSrc = fs.readFileSync(floatingUiPath, 'utf8');
+  assert.equal(/https?:\/\/|\beval\s*\(|new\s+Function\s*\(/.test(floatingUiSrc), false, 'floating-ui.js must be self-contained and CSP-safe');
 
   for (const file of allJsFiles) {
     const src = fs.readFileSync(file, 'utf8');
@@ -61,11 +63,45 @@ test('all frontend ES modules resolve every named import and load cleanly in Nod
       }
     }
   }
+});
 
-  for (const file of moduleFiles) {
-    const mod = await import(pathToFileURL(file).href);
-    assert.ok(mod && typeof mod === 'object', `module ${path.basename(file)} should import cleanly`);
-  }
+test('service worker buildRangeResponse uses zero-copy blob.slice and handles RFC 9110 ranges', async () => {
+  const swSrc = fs.readFileSync(path.join(repoRoot, 'web/sw.js'), 'utf8');
+  const fnMatch = swSrc.match(/async function buildRangeResponse\([\s\S]*?\n\}/);
+  assert.ok(fnMatch, 'buildRangeResponse should exist in web/sw.js');
+  assert.equal(fnMatch[0].includes('arrayBuffer('), false, 'buildRangeResponse should avoid arrayBuffer() full-copy');
+  assert.ok(fnMatch[0].includes('blob.slice('), 'buildRangeResponse should slice via Blob');
+
+  const sandbox = { Response, Blob, Number, String, parseInt };
+  vm.runInNewContext(`${fnMatch[0]}; this.buildRangeResponse = buildRangeResponse;`, sandbox);
+  const { buildRangeResponse } = sandbox;
+
+  const makeCached = () => new Response(new Blob(['0123456789'], { type: 'audio/mpeg' }), {
+    headers: { 'Content-Type': 'audio/mpeg' }
+  });
+
+  const r1 = await buildRangeResponse(makeCached(), 'bytes=2-5');
+  assert.equal(r1.status, 206);
+  assert.equal(r1.headers.get('Content-Range'), 'bytes 2-5/10');
+  assert.equal(r1.headers.get('Content-Length'), '4');
+  assert.equal(await r1.text(), '2345');
+
+  const r2 = await buildRangeResponse(makeCached(), 'bytes=7-');
+  assert.equal(r2.status, 206);
+  assert.equal(r2.headers.get('Content-Range'), 'bytes 7-9/10');
+  assert.equal(await r2.text(), '789');
+
+  const r3 = await buildRangeResponse(makeCached(), 'bytes=-3');
+  assert.equal(r3.status, 206);
+  assert.equal(r3.headers.get('Content-Range'), 'bytes 7-9/10');
+  assert.equal(await r3.text(), '789');
+
+  const r4 = await buildRangeResponse(makeCached(), 'bytes=20-30');
+  assert.equal(r4.status, 416);
+  assert.equal(r4.headers.get('Content-Range'), 'bytes */10');
+
+  const r5 = await buildRangeResponse(makeCached(), 'bytes=-');
+  assert.equal(r5.status, 416);
 });
 
 test('all modular CSS stylesheets in web/css are linked in web/index.html with zero orphans', () => {

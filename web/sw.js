@@ -16,7 +16,10 @@ const NEVER_CACHE_PREFIXES = [
   '/api/share/',
   '/api/search',
   '/api/audio/generate',
-  '/api/listen-progress'
+  '/api/listen-progress',
+  '/api/metrics',
+  '/healthz',
+  '/readyz'
 ];
 
 const OFFLINE_API_PREFIXES = [
@@ -118,14 +121,15 @@ async function pruneOfflineCache(cache) {
 }
 
 async function buildRangeResponse(cachedResponse, rangeHeader) {
-  const buf = await cachedResponse.arrayBuffer();
-  const total = buf.byteLength;
+  const blob = await cachedResponse.blob();
+  const total = blob.size;
+  const contentType = cachedResponse.headers.get('Content-Type') || 'audio/mpeg';
   const match = /^bytes=(\d*)-(\d*)$/i.exec((rangeHeader || '').trim());
   if (!match) {
-    return new Response(buf, {
+    return new Response(blob, {
       status: 200,
       headers: {
-        'Content-Type': cachedResponse.headers.get('Content-Type') || 'audio/mpeg',
+        'Content-Type': contentType,
         'Content-Length': String(total),
         'Accept-Ranges': 'bytes',
         'X-DocLens-Offline-Cache': '1'
@@ -133,25 +137,44 @@ async function buildRangeResponse(cachedResponse, rangeHeader) {
     });
   }
 
-  let start = match[1] === '' ? 0 : parseInt(match[1], 10);
-  let end = match[2] === '' ? total - 1 : parseInt(match[2], 10);
+  let start;
+  let end;
+  if (match[1] === '' && match[2] === '') {
+    return new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': 'bytes */' + total }
+    });
+  } else if (match[1] === '') {
+    const suffixLen = parseInt(match[2], 10);
+    if (Number.isNaN(suffixLen) || suffixLen <= 0) {
+      return new Response(null, {
+        status: 416,
+        headers: { 'Content-Range': 'bytes */' + total }
+      });
+    }
+    start = Math.max(0, total - suffixLen);
+    end = total - 1;
+  } else {
+    start = parseInt(match[1], 10);
+    end = match[2] === '' ? total - 1 : parseInt(match[2], 10);
+  }
   if (Number.isNaN(start) || start < 0) start = 0;
   if (Number.isNaN(end) || end >= total) end = total - 1;
-  if (start > end || start >= total) {
+  if (total === 0 || start > end || start >= total) {
     return new Response(null, {
       status: 416,
       headers: { 'Content-Range': 'bytes */' + total }
     });
   }
 
-  const chunk = buf.slice(start, end + 1);
+  const chunk = blob.slice(start, end + 1, contentType);
   return new Response(chunk, {
     status: 206,
     statusText: 'Partial Content',
     headers: {
-      'Content-Type': cachedResponse.headers.get('Content-Type') || 'audio/mpeg',
+      'Content-Type': contentType,
       'Content-Range': `bytes ${start}-${end}/${total}`,
-      'Content-Length': String(chunk.byteLength),
+      'Content-Length': String(chunk.size),
       'Accept-Ranges': 'bytes',
       'X-DocLens-Offline-Cache': '1'
     }
@@ -203,14 +226,29 @@ async function handleCoreAsset(request) {
 }
 
 async function handleImmutableStatic(request) {
+  const url = new URL(request.url);
   const cache = await caches.open(STATIC_CACHE);
-  const cached = await cache.match(request);
-  if (cached) return cached;
-  const networkResp = await fetch(request);
-  if (networkResp && networkResp.ok) {
-    cache.put(request, networkResp.clone()).catch(() => {});
+  // 字体文件按路径天然不可变；懒加载 JS/CSS 仅在携带 ?v= 内容哈希时走 Cache-First，升级后自动切换新缓存键
+  if (url.pathname.startsWith('/fonts/') || url.pathname.startsWith('/icons/') || url.searchParams.has('v')) {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    const networkResp = await fetch(request);
+    if (networkResp && networkResp.ok) {
+      cache.put(request, networkResp.clone()).catch(() => {});
+    }
+    return networkResp;
   }
-  return networkResp;
+  try {
+    const networkResp = await fetch(request);
+    if (networkResp && networkResp.ok) {
+      cache.put(request, networkResp.clone()).catch(() => {});
+    }
+    return networkResp;
+  } catch (_) {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    throw new Error('Static asset offline miss');
+  }
 }
 
 async function handleOfflineApi(request) {

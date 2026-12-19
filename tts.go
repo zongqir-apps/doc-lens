@@ -3,9 +3,9 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
-	"io"
-	"log"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/yuin/goldmark"
@@ -20,12 +21,16 @@ import (
 	"github.com/yuin/goldmark/extension"
 	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
+	"golang.org/x/sync/singleflight"
 )
 
 var (
-	ttsMarkdown      = goldmark.New(goldmark.WithExtensions(extension.GFM))
-	ttsReAlertMarker = regexp.MustCompile(`^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*`)
-	ttsReMultiSpaces = regexp.MustCompile(`[ \t]+`)
+	ttsMarkdown       = goldmark.New(goldmark.WithExtensions(extension.GFM))
+	ttsReAlertMarker  = regexp.MustCompile(`^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*`)
+	ttsReMultiSpaces  = regexp.MustCompile(`[ \t]+`)
+	ttsSafeVoiceRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+	ErrInvalidVoice   = errors.New("invalid voice")
+	ErrTTSUnavailable = errors.New("tts provider is unavailable")
 )
 
 const (
@@ -67,36 +72,129 @@ var AvailableVoices = []VoiceOption{
 	},
 }
 
+// NormalizeVoice 强制校验并归一化音色参数，作为所有管理员与访客音频入口的统一安全边界，
+// 彻底阻断非法参数与缓存路径拼接穿越（例如 ../../evil）。
+func NormalizeVoice(voice string) (string, error) {
+	v := strings.TrimSpace(voice)
+	if v == "" {
+		return defaultListenVoice, nil
+	}
+	if !ttsSafeVoiceRe.MatchString(v) {
+		return "", ErrInvalidVoice
+	}
+	for _, option := range AvailableVoices {
+		if option.ID == v {
+			return v, nil
+		}
+	}
+	return "", ErrInvalidVoice
+}
+
 type TTSManager struct {
 	cacheDir      string
 	maxCacheBytes int64
+	provider      TTSProvider
 	mu            sync.Mutex
-	active        map[string]chan struct{}
+	sfGroup       singleflight.Group
 	sem           chan struct{}
 	pruneMu       sync.Mutex
+	onMetric      func(provider, result string)
+	baseCtx       context.Context
+	cancel        context.CancelFunc
 }
 
 func NewTTSManager(stateDir string) *TTSManager {
-	return NewTTSManagerWithLimit(stateDir, defaultMaxAudioCacheMB)
+	return NewTTSManagerWithConfig(stateDir, defaultMaxAudioCacheMB, TTSConfig{})
 }
 
 func NewTTSManagerWithLimit(stateDir string, maxCacheMB int) *TTSManager {
+	return NewTTSManagerWithConfig(stateDir, maxCacheMB, TTSConfig{})
+}
+
+func NewTTSManagerWithConfig(stateDir string, maxCacheMB int, ttsCfg TTSConfig) *TTSManager {
+	return NewTTSManagerWithContext(context.Background(), stateDir, maxCacheMB, ttsCfg)
+}
+
+func NewTTSManagerWithContext(parent context.Context, stateDir string, maxCacheMB int, ttsCfg TTSConfig) *TTSManager {
+	if parent == nil {
+		parent = context.Background()
+	}
 	if maxCacheMB <= 0 {
 		maxCacheMB = defaultMaxAudioCacheMB
 	}
 	cacheDir := filepath.Join(stateDir, "audio_cache")
 	_ = os.MkdirAll(cacheDir, 0755)
+	ctx, cancel := context.WithCancel(parent)
 	tm := &TTSManager{
 		cacheDir:      cacheDir,
 		maxCacheBytes: int64(maxCacheMB) * 1024 * 1024,
-		active:        make(map[string]chan struct{}),
+		provider:      BuildTTSProvider(ttsCfg),
 		sem:           make(chan struct{}, maxConcurrentTTSJobs),
+		baseCtx:       ctx,
+		cancel:        cancel,
 	}
-	go tm.pruneCache()
+	initMaxBytes := tm.maxCacheBytes
+	go tm.pruneCacheWithLimit(initMaxBytes)
 	return tm
 }
 
+func (tm *TTSManager) Close() {
+	if tm != nil && tm.cancel != nil {
+		tm.cancel()
+	}
+}
+
+func (tm *TTSManager) baseContext() context.Context {
+	if tm != nil && tm.baseCtx != nil {
+		return tm.baseCtx
+	}
+	return context.Background()
+}
+
+func (tm *TTSManager) SetProvider(p TTSProvider) {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	if p == nil {
+		tm.provider = &DisabledTTSProvider{}
+		return
+	}
+	tm.provider = p
+}
+
+func (tm *TTSManager) getProvider() TTSProvider {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	if tm.provider == nil {
+		return &DisabledTTSProvider{}
+	}
+	return tm.provider
+}
+
+func (tm *TTSManager) IsAvailable() bool {
+	if tm == nil {
+		return false
+	}
+	return tm.getProvider().Available()
+}
+
+func (tm *TTSManager) ProviderName() string {
+	if tm == nil {
+		return "disabled"
+	}
+	return tm.getProvider().Name()
+}
+
+func (tm *TTSManager) recordMetric(provider, result string) {
+	if tm != nil && tm.onMetric != nil {
+		tm.onMetric(provider, result)
+	}
+}
+
 func (tm *TTSManager) pruneCache() {
+	tm.pruneCacheWithLimit(tm.maxCacheBytes)
+}
+
+func (tm *TTSManager) pruneCacheWithLimit(maxCacheBytes int64) {
 	tm.pruneMu.Lock()
 	defer tm.pruneMu.Unlock()
 
@@ -142,7 +240,7 @@ func (tm *TTSManager) pruneCache() {
 		})
 	}
 
-	if totalSize <= tm.maxCacheBytes {
+	if totalSize <= maxCacheBytes {
 		return
 	}
 
@@ -150,7 +248,7 @@ func (tm *TTSManager) pruneCache() {
 	sort.Slice(files, func(i, j int) bool {
 		return files[i].modTime.Before(files[j].modTime)
 	})
-	targetBytes := tm.maxCacheBytes * 80 / 100
+	targetBytes := maxCacheBytes * 80 / 100
 	for _, f := range files {
 		if totalSize <= targetBytes {
 			break
@@ -261,10 +359,14 @@ func sanitizeMarkdownForSpeech(content string) string {
 }
 
 func (tm *TTSManager) getAudioCachePath(repoID, relPath, voice string, modTime int64) string {
+	safeVoice := "default"
+	if normalized, err := NormalizeVoice(voice); err == nil {
+		safeVoice = normalized
+	}
 	h := sha256.New()
-	_, _ = h.Write([]byte(fmt.Sprintf("%s:%s:%s:%d", repoID, relPath, voice, modTime)))
+	_, _ = h.Write([]byte(fmt.Sprintf("%s:%s:%s:%d", repoID, relPath, safeVoice, modTime)))
 	hashStr := fmt.Sprintf("%x", h.Sum(nil))[:20]
-	return filepath.Join(tm.cacheDir, fmt.Sprintf("%s_%s.mp3", hashStr, voice))
+	return filepath.Join(tm.cacheDir, fmt.Sprintf("%s_%s.mp3", hashStr, safeVoice))
 }
 
 var (
@@ -315,9 +417,11 @@ func findEdgeTTSCommand() (string, []string) {
 
 // Synthesize 异步/防并发单飞生成文档音频
 func (tm *TTSManager) Synthesize(ctx context.Context, repoID, relPath, voice string, modTime int64, rawMarkdown string) (string, error) {
-	if voice == "" {
-		voice = "zh-CN-YunyangNeural"
+	safeVoice, err := NormalizeVoice(voice)
+	if err != nil {
+		return "", err
 	}
+	voice = safeVoice
 
 	cacheFile := tm.getAudioCachePath(repoID, relPath, voice, modTime)
 
@@ -325,94 +429,84 @@ func (tm *TTSManager) Synthesize(ctx context.Context, repoID, relPath, voice str
 	if fi, err := os.Stat(cacheFile); err == nil && fi.Size() > 1024 {
 		now := time.Now()
 		_ = os.Chtimes(cacheFile, now, now)
+		tm.recordMetric(tm.ProviderName(), "cache_hit")
 		return cacheFile, nil
 	}
 
-	// 2. 单飞互斥：同一篇文档同一版本同一音色同时只能有一个进程在生成
+	provider := tm.getProvider()
+	if !provider.Available() {
+		tm.recordMetric(provider.Name(), "unavailable")
+		return "", ErrTTSUnavailable
+	}
+
+	// 2. 官方 singleflight 单飞互斥：挂接服务级生命周期上下文，既避免单个请求断开连坐其他等待者，又确保 SIGTERM 立刻终止在途合成
 	cacheKey := fmt.Sprintf("%s:%s:%s:%d", repoID, relPath, voice, modTime)
-	tm.mu.Lock()
-	waitCh, inProgress := tm.active[cacheKey]
-	if inProgress {
-		tm.mu.Unlock()
-		select {
-		case <-waitCh:
-			// 上一个协程完成，直接返回生成好的缓存文件
-			if fi, err := os.Stat(cacheFile); err == nil && fi.Size() > 1024 {
-				return cacheFile, nil
-			}
-			return "", fmt.Errorf("audio generation finished but file invalid")
-		case <-ctx.Done():
-			return "", ctx.Err()
+	var isLeader atomic.Bool
+	ch := tm.sfGroup.DoChan(cacheKey, func() (any, error) {
+		isLeader.Store(true)
+		synthCtx, cancel := context.WithTimeout(tm.baseContext(), 2*time.Minute)
+		defer cancel()
+
+		// 3. 规整文本
+		speechText := sanitizeMarkdownForSpeech(rawMarkdown)
+		if strings.TrimSpace(speechText) == "" {
+			return "", fmt.Errorf("document has no readable text for TTS")
 		}
-	}
 
-	waitCh = make(chan struct{})
-	tm.active[cacheKey] = waitCh
-	tm.mu.Unlock()
+		// 3.5 全局并发槽位控制，防止高并发触发大量合成任务耗尽资源
+		select {
+		case tm.sem <- struct{}{}:
+			defer func() { <-tm.sem }()
+		case <-synthCtx.Done():
+			return "", synthCtx.Err()
+		}
 
-	defer func() {
-		tm.mu.Lock()
-		delete(tm.active, cacheKey)
-		close(waitCh)
-		tm.mu.Unlock()
-	}()
+		// 获取并发槽位后再次检查缓存
+		if fi, err := os.Stat(cacheFile); err == nil && fi.Size() > 1024 {
+			tm.recordMetric(provider.Name(), "cache_hit")
+			return cacheFile, nil
+		}
 
-	// 3. 规整文本
-	speechText := sanitizeMarkdownForSpeech(rawMarkdown)
-	if strings.TrimSpace(speechText) == "" {
-		return "", fmt.Errorf("document has no readable text for TTS")
-	}
+		// 4. 调用当前配置后端生成音频至临时文件
+		tmpFile := cacheFile + ".tmp." + fmt.Sprintf("%d", time.Now().UnixNano())
+		defer func() {
+			_ = os.Remove(tmpFile)
+		}()
 
-	// 3.5 全局并发槽位控制，防止高并发触发大量 edge-tts 子进程耗尽资源
+		if err := provider.SynthesizeToFile(synthCtx, speechText, voice, tmpFile); err != nil {
+			tm.recordMetric(provider.Name(), "error")
+			slog.Warn("tts synthesis failed", "provider", provider.Name(), "path", relPath, "voice", voice, "error", err)
+			return "", err
+		}
+
+		// 5. 校验临时文件并原子替换
+		fi, err := os.Stat(tmpFile)
+		if err != nil || fi.Size() < 1024 {
+			tm.recordMetric(provider.Name(), "error")
+			return "", fmt.Errorf("tts provider generated empty or truncated audio file")
+		}
+
+		if err := os.Rename(tmpFile, cacheFile); err != nil {
+			tm.recordMetric(provider.Name(), "error")
+			return "", fmt.Errorf("failed to save audio cache: %w", err)
+		}
+
+		tm.recordMetric(provider.Name(), "ok")
+		go tm.pruneCache()
+		slog.Info("tts audio synthesized", "provider", provider.Name(), "path", relPath, "voice", voice, "bytes", fi.Size())
+		return cacheFile, nil
+	})
+
 	select {
-	case tm.sem <- struct{}{}:
-		defer func() { <-tm.sem }()
+	case res := <-ch:
+		if res.Err != nil {
+			return "", res.Err
+		}
+		if res.Shared && !isLeader.Load() {
+			tm.recordMetric(provider.Name(), "singleflight_hit")
+		}
+		return res.Val.(string), nil
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
-
-	// 获取并发槽位后再次检查缓存
-	if fi, err := os.Stat(cacheFile); err == nil && fi.Size() > 1024 {
-		return cacheFile, nil
-	}
-
-	// 4. 调用 edge-tts 生成音频至临时文件
-	tmpFile := cacheFile + ".tmp." + fmt.Sprintf("%d", time.Now().UnixNano())
-	defer func() {
-		_ = os.Remove(tmpFile)
-	}()
-
-	cmdPath, extraArgs := findEdgeTTSCommand()
-	args := append(extraArgs, "--voice", voice, "--file", "-", "--write-media", tmpFile)
-
-	ttsCmd := exec.CommandContext(ctx, cmdPath, args...)
-	stdin, err := ttsCmd.StdinPipe()
-	if err != nil {
-		return "", fmt.Errorf("failed to open stdin pipe: %w", err)
-	}
-
-	go func() {
-		defer stdin.Close()
-		_, _ = io.WriteString(stdin, speechText)
-	}()
-
-	output, err := ttsCmd.CombinedOutput()
-	if err != nil {
-		log.Printf("[TTS] edge-tts error: %v, output: %s", err, string(output))
-		return "", fmt.Errorf("edge-tts synthesis failed: %v", err)
-	}
-
-	// 5. 校验临时文件并原子替换
-	fi, err := os.Stat(tmpFile)
-	if err != nil || fi.Size() < 1024 {
-		return "", fmt.Errorf("edge-tts generated empty or truncated audio file")
-	}
-
-	if err := os.Rename(tmpFile, cacheFile); err != nil {
-		return "", fmt.Errorf("failed to save audio cache: %w", err)
-	}
-
-	go tm.pruneCache()
-	log.Printf("[TTS] Successfully synthesized: %s (voice: %s, size: %d bytes)", relPath, voice, fi.Size())
-	return cacheFile, nil
 }

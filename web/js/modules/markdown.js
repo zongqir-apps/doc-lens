@@ -7,7 +7,7 @@ import { routeTo } from './reader.js';
 import { extractMathPlaceholders, fixBrokenEmphasis, parseYamlFrontmatter, sanitizeRenderedHtml, stripFrontmatterBlock } from './sanitize.js';
 import { el, mathStore, mermaidStore, state } from './state.js';
 import { generateTOC } from './toc.js';
-import { copyTextToClipboard, escapeHtml, mergeOverlappingPaths, normalizePath, unescapeHtml } from './utils.js';
+import { copyTextToClipboard, escapeHtml, mergeOverlappingPaths, normalizePath, unescapeHtml, versionedAssetUrl } from './utils.js';
 
 let katexLoadingPromise = null;
 
@@ -46,11 +46,11 @@ function ensureKatexLoaded() {
       const link = document.createElement('link');
       link.id = 'doclensKatexCss';
       link.rel = 'stylesheet';
-      link.href = '/css/katex.min.css';
+      link.href = versionedAssetUrl('/css/katex.min.css');
       document.head.appendChild(link);
     }
     const script = document.createElement('script');
-    script.src = '/js/katex.min.js';
+    script.src = versionedAssetUrl('/js/katex.min.js');
     script.async = true;
     script.onload = () => {
       if (window.katex) resolve(window.katex);

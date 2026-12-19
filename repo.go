@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hashicorp/golang-lru/v2/simplelru"
+	"golang.org/x/sync/singleflight"
 )
 
 func isASCIIDigit(b byte) bool {
@@ -220,17 +222,11 @@ type CachedDoc struct {
 	ETag      string
 }
 
-type treeFlight struct {
-	done chan struct{}
-	res  *CachedTree
-	err  error
-}
-
 type RepoManager struct {
 	repos         []RepoConfig
 	sortedRepos   []RepoConfig
 	treeCache     map[string]*CachedTree
-	treeInflight  map[string]*treeFlight
+	treeGroup     singleflight.Group
 	docCache      *simplelru.LRU[string, *CachedDoc]
 	docCacheBytes int64
 	docCacheMu    sync.Mutex
@@ -238,6 +234,13 @@ type RepoManager struct {
 }
 
 func NewRepoManager(repos []RepoConfig) *RepoManager {
+	return NewRepoManagerWithContext(context.Background(), repos)
+}
+
+func NewRepoManagerWithContext(ctx context.Context, repos []RepoConfig) *RepoManager {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	sorted := make([]RepoConfig, len(repos))
 	copy(sorted, repos)
 	sort.Slice(sorted, func(i, j int) bool {
@@ -245,10 +248,9 @@ func NewRepoManager(repos []RepoConfig) *RepoManager {
 	})
 
 	rm := &RepoManager{
-		repos:        repos,
-		sortedRepos:  sorted,
-		treeCache:    make(map[string]*CachedTree),
-		treeInflight: make(map[string]*treeFlight),
+		repos:       repos,
+		sortedRepos: sorted,
+		treeCache:   make(map[string]*CachedTree),
 	}
 	lruCache, _ := simplelru.NewLRU[string, *CachedDoc](maxDocCacheEntries, func(_ string, doc *CachedDoc) {
 		if doc != nil {
@@ -260,15 +262,38 @@ func NewRepoManager(repos []RepoConfig) *RepoManager {
 	})
 	rm.docCache = lruCache
 
-	// 启动后台静默异步预热所有仓库树，确保用户访问时永远 0ms 命中
+	// 启动后台静默异步预热所有仓库树（响应停机上下文取消，避免测试或停机时泄漏协程）
 	go func() {
-		time.Sleep(500 * time.Millisecond)
+		timer := time.NewTimer(500 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
 		for _, r := range repos {
+			if ctx.Err() != nil {
+				return
+			}
 			_, _ = rm.GetCachedTree(r.ID, true)
 		}
 	}()
 
 	return rm
+}
+
+func (rm *RepoManager) CacheStats() (docEntries int, docBytes int64, treeRepos int) {
+	rm.docCacheMu.Lock()
+	if rm.docCache != nil {
+		docEntries = rm.docCache.Len()
+	}
+	docBytes = rm.docCacheBytes
+	rm.docCacheMu.Unlock()
+
+	rm.cacheMu.RLock()
+	treeRepos = len(rm.treeCache)
+	rm.cacheMu.RUnlock()
+	return docEntries, docBytes, treeRepos
 }
 
 func (rm *RepoManager) GetRepoByID(id string) (*RepoConfig, error) {
@@ -415,78 +440,64 @@ func (rm *RepoManager) GetCachedTree(repoID string, forceRefresh bool) (*CachedT
 		return cached, nil
 	}
 
-	// 单飞合并：同一仓库并发触发全树扫描时复用同一轮扫描结果，杜绝并发 I/O 惊群
-	rm.cacheMu.Lock()
-	if c, exists := rm.treeCache[repoID]; exists {
-		if (!forceRefresh && time.Since(c.ModTime) < 2*time.Hour) || (forceRefresh && time.Since(c.ModTime) < 5*time.Second) {
-			rm.cacheMu.Unlock()
-			return c, nil
+	// 官方 singleflight 单飞合并：同一仓库并发触发全树扫描时复用同一轮扫描结果，防 I/O 惊群与 panic 死锁
+	v, scanErr, _ := rm.treeGroup.Do(repoID, func() (any, error) {
+		rm.cacheMu.RLock()
+		c, exists := rm.treeCache[repoID]
+		rm.cacheMu.RUnlock()
+		if exists {
+			if (!forceRefresh && time.Since(c.ModTime) < 2*time.Hour) || (forceRefresh && time.Since(c.ModTime) < 5*time.Second) {
+				return c, nil
+			}
 		}
-		cached, ok = c, true
-	}
-	if fl, running := rm.treeInflight[repoID]; running {
-		rm.cacheMu.Unlock()
-		<-fl.done
-		return fl.res, fl.err
-	}
-	fl := &treeFlight{done: make(chan struct{})}
-	rm.treeInflight[repoID] = fl
-	rm.cacheMu.Unlock()
 
-	defer func() {
+		ignoreMap := make(map[string]bool)
+		for _, ign := range repo.IgnoreDirs {
+			clean := filepath.ToSlash(filepath.Clean(ign))
+			clean = strings.Trim(clean, "/")
+			if clean != "" {
+				ignoreMap[clean] = true
+			}
+		}
+
+		rootNode, sErr := rm.scanDirectory(repo.Path, "", 0, 10, ignoreMap)
+		if sErr != nil {
+			if exists {
+				return c, nil
+			}
+			return nil, sErr
+		}
+		rootNode.Name = repo.Name
+
+		jsonBytes, mErr := json.Marshal(rootNode)
+		if mErr != nil {
+			if exists {
+				return c, nil
+			}
+			return nil, mErr
+		}
+
+		// 纯内容哈希作为 ETag，目录树未变化时保持 ETag 稳定命中 304
+		h := sha256.Sum256(jsonBytes)
+		etag := fmt.Sprintf(`"w_%x"`, h[:12])
+
+		newCached := &CachedTree{
+			Root:      rootNode,
+			JSONBytes: jsonBytes,
+			ETag:      etag,
+			ModTime:   time.Now(),
+		}
+
 		rm.cacheMu.Lock()
-		delete(rm.treeInflight, repoID)
+		rm.treeCache[repoID] = newCached
 		rm.cacheMu.Unlock()
-		close(fl.done)
-	}()
 
-	ignoreMap := make(map[string]bool)
-	for _, ign := range repo.IgnoreDirs {
-		clean := filepath.ToSlash(filepath.Clean(ign))
-		clean = strings.Trim(clean, "/")
-		if clean != "" {
-			ignoreMap[clean] = true
-		}
+		return newCached, nil
+	})
+	if scanErr != nil {
+		return nil, scanErr
 	}
-
-	rootNode, err := rm.scanDirectory(repo.Path, "", 0, 10, ignoreMap)
-	if err != nil {
-		if ok {
-			fl.res = cached
-			return cached, nil
-		}
-		fl.err = err
-		return nil, err
-	}
-	rootNode.Name = repo.Name
-
-	jsonBytes, err := json.Marshal(rootNode)
-	if err != nil {
-		if ok {
-			fl.res = cached
-			return cached, nil
-		}
-		fl.err = err
-		return nil, err
-	}
-
-	// 纯内容哈希作为 ETag，目录树未变化时保持 ETag 稳定命中 304
-	h := sha256.Sum256(jsonBytes)
-	etag := fmt.Sprintf(`"w_%x"`, h[:12])
-
-	newCached := &CachedTree{
-		Root:      rootNode,
-		JSONBytes: jsonBytes,
-		ETag:      etag,
-		ModTime:   time.Now(),
-	}
-
-	rm.cacheMu.Lock()
-	rm.treeCache[repoID] = newCached
-	rm.cacheMu.Unlock()
-
-	fl.res = newCached
-	return newCached, nil
+	return v.(*CachedTree), nil
 }
 
 func (rm *RepoManager) GetTree(repoID string, forceRefresh bool) (*TreeNode, error) {

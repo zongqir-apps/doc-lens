@@ -395,3 +395,24 @@ func (sm *ShareManager) ListShares(repoID, relPath string) []*ShareItem {
 
 	return result
 }
+
+func (sm *ShareManager) Stats() (active, disabled, expired int) {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	now := time.Now().Unix()
+	for _, item := range sm.shares {
+		if item == nil {
+			continue
+		}
+		isExp := item.ExpiresAt > 0 && now > item.ExpiresAt
+		switch {
+		case isExp:
+			expired++
+		case item.Disabled:
+			disabled++
+		default:
+			active++
+		}
+	}
+	return active, disabled, expired
+}

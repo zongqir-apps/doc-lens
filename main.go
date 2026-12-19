@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -34,37 +36,83 @@ func resolveConfigPath(flagPath string) string {
 	return "config.yaml"
 }
 
+func resolveHealthcheckPort(args []string) int {
+	fs := flag.NewFlagSet("healthcheck", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	portFlag := fs.Int("port", 0, "port to probe")
+	_ = fs.Parse(args)
+	if *portFlag > 0 {
+		return *portFlag
+	}
+	if envPort := os.Getenv("DOCLENS_PORT"); envPort != "" {
+		if p, err := strconv.Atoi(envPort); err == nil && p > 0 {
+			return p
+		}
+	}
+	return 18086
+}
+
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "healthcheck":
+			if err := runHealthcheckProbe(resolveHealthcheckPort(os.Args[2:])); err != nil {
+				fmt.Fprintf(os.Stderr, "healthcheck failed: %v\n", err)
+				os.Exit(1)
+			}
+			return
+		case "version", "--version":
+			fmt.Printf("doc-lens version=%s commit=%s date=%s\n", buildVersion, buildCommit, buildDate)
+			return
+		}
+	}
+
 	cfgPath := flag.String("config", "config.yaml", "path to yaml config file")
+	dirOverride := flag.String("dir", "", "quick-mount a local markdown/code directory without editing config.yaml")
+	portOverride := flag.Int("port", 0, "override HTTP listen port")
 	flag.Parse()
 
 	actualCfgPath := resolveConfigPath(*cfgPath)
 
 	cfg, err := LoadConfig(actualCfgPath)
 	if err != nil {
-		log.Fatalf("Fatal: failed to load config: %v", err)
+		log.Fatalf("Fatal: failed to load config (%s): %v (if running in Docker with bind-mounted /data, check directory ownership or pass --user $(id -u):$(id -g))", actualCfgPath, err)
+	}
+	if err := ApplyCLIQuickOverrides(cfg, *dirOverride, *portOverride); err != nil {
+		log.Fatalf("Fatal: %v", err)
 	}
 	SetTrustedProxies(cfg.TrustedProxies)
 
-	rm := NewRepoManager(cfg.Repositories)
-	tts := NewTTSManagerWithLimit(cfg.StateDir, cfg.AudioCacheMaxMB)
-	lq := NewListenQueueManager(cfg.StateDir, rm, tts)
-	sm := NewShareManager(cfg.StateDir)
-
 	_ = os.MkdirAll(cfg.StateDir, 0755)
+	var logOut io.Writer = os.Stderr
 	logWriter, err := newRotatingLogWriter(filepath.Join(cfg.StateDir, "access.log"), maxAccessLogBytes)
 	if err == nil {
-		log.SetOutput(io.MultiWriter(os.Stderr, logWriter))
+		logOut = io.MultiWriter(os.Stderr, logWriter)
 		defer logWriter.Close()
 	}
+	log.SetOutput(logOut)
+	setupStructuredLogger(cfg.LogFormat, cfg.LogLevel, logOut)
+
+	sigCtx, stopSig := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stopSig()
+
+	metrics := NewMetricsRegistry()
+	sessions := NewSessionEpochStore(cfg.StateDir)
+	rm := NewRepoManagerWithContext(sigCtx, cfg.Repositories)
+	tts := NewTTSManagerWithContext(sigCtx, cfg.StateDir, cfg.AudioCacheMaxMB, cfg.TTS)
+	tts.onMetric = metrics.RecordTTS
+	lq := NewListenQueueManagerWithContext(sigCtx, cfg.StateDir, rm, tts)
+	sm := NewShareManager(cfg.StateDir)
 
 	app := &App{
-		cfg:     cfg,
-		rm:      rm,
-		tts:     tts,
-		lq:      lq,
-		sm:      sm,
-		cfgPath: actualCfgPath,
+		cfg:      cfg,
+		rm:       rm,
+		tts:      tts,
+		lq:       lq,
+		sm:       sm,
+		sessions: sessions,
+		metrics:  metrics,
+		cfgPath:  actualCfgPath,
 	}
 
 	server := &http.Server{
@@ -76,14 +124,17 @@ func main() {
 		IdleTimeout:       180 * time.Second,
 	}
 
-	log.Printf("[doc-lens] Server starting on http://%s:%d", cfg.Host, cfg.Port)
-	log.Printf("[doc-lens] Mounted %d repositories. StateDir: %s", len(cfg.Repositories), cfg.StateDir)
+	slog.Info("doc-lens starting",
+		"listen", fmt.Sprintf("http://%s:%d", cfg.Host, cfg.Port),
+		"version", buildVersion,
+		"repos", len(cfg.Repositories),
+		"state_dir", cfg.StateDir,
+		"tts_provider", tts.ProviderName(),
+		"tts_enabled", tts.IsAvailable(),
+	)
 	if cfg.Auth.InitialPass != "" {
-		log.Printf("[doc-lens] Initial password is '%s' (please change in config.yaml)", cfg.Auth.InitialPass)
+		slog.Warn("initial password active; change it in config.yaml", "initial_password", cfg.Auth.InitialPass)
 	}
-
-	sigCtx, stopSig := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stopSig()
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -94,6 +145,8 @@ func main() {
 	}()
 
 	stopBackground := func() {
+		tts.Close()
+		lq.Close()
 		sm.Close()
 		limiter.Stop()
 		sharePassLimiter.Stop()
@@ -109,13 +162,13 @@ func main() {
 			log.Fatalf("Server stopped: %v", err)
 		}
 	case <-sigCtx.Done():
-		log.Printf("[doc-lens] Shutdown signal received, draining connections...")
+		slog.Info("shutdown signal received, draining connections")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("[doc-lens] Graceful shutdown warning: %v", err)
+			slog.Warn("graceful shutdown warning", "error", err)
 		}
 		stopBackground()
-		log.Printf("[doc-lens] Server exited cleanly.")
+		slog.Info("server exited cleanly")
 	}
 }

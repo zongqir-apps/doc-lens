@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,10 +38,28 @@ type ListenQueueManager struct {
 	rm        *RepoManager
 	tts       *TTSManager
 	preparing map[string]bool
+	ctx       context.Context
+	cancel    context.CancelFunc
+	wg        sync.WaitGroup
 }
 
 func NewListenQueueManager(stateDir string, rm *RepoManager, tts *TTSManager) *ListenQueueManager {
-	lm := &ListenQueueManager{file: filepath.Join(stateDir, "listen_queue.json"), rm: rm, tts: tts, preparing: make(map[string]bool)}
+	return NewListenQueueManagerWithContext(context.Background(), stateDir, rm, tts)
+}
+
+func NewListenQueueManagerWithContext(parent context.Context, stateDir string, rm *RepoManager, tts *TTSManager) *ListenQueueManager {
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	lm := &ListenQueueManager{
+		file:      filepath.Join(stateDir, "listen_queue.json"),
+		rm:        rm,
+		tts:       tts,
+		preparing: make(map[string]bool),
+		ctx:       ctx,
+		cancel:    cancel,
+	}
 	data, err := os.ReadFile(lm.file)
 	if err == nil {
 		_ = json.Unmarshal(data, &lm.queue)
@@ -50,6 +68,16 @@ func NewListenQueueManager(stateDir string, rm *RepoManager, tts *TTSManager) *L
 		lm.queue.Items = []ListenItem{}
 	}
 	return lm
+}
+
+func (lm *ListenQueueManager) Close() {
+	if lm == nil {
+		return
+	}
+	if lm.cancel != nil {
+		lm.cancel()
+	}
+	lm.wg.Wait()
 }
 
 func (lm *ListenQueueManager) saveLocked() error {
@@ -166,6 +194,12 @@ func (lm *ListenQueueManager) progress(id string, position float64, status strin
 }
 
 func (lm *ListenQueueManager) prepare(item ListenItem) {
+	if lm == nil || lm.tts == nil || !lm.tts.IsAvailable() {
+		return
+	}
+	if lm.ctx != nil && lm.ctx.Err() != nil {
+		return
+	}
 	lm.mu.Lock()
 	if lm.preparing[item.ID] {
 		lm.mu.Unlock()
@@ -173,7 +207,9 @@ func (lm *ListenQueueManager) prepare(item ListenItem) {
 	}
 	lm.preparing[item.ID] = true
 	lm.mu.Unlock()
+	lm.wg.Add(1)
 	go func() {
+		defer lm.wg.Done()
 		defer func() { lm.mu.Lock(); delete(lm.preparing, item.ID); lm.mu.Unlock() }()
 		repo, err := lm.rm.GetRepoByID(item.RepoID)
 		if err != nil {
@@ -194,18 +230,34 @@ func (lm *ListenQueueManager) prepare(item ListenItem) {
 		if err != nil {
 			return
 		}
+		parentCtx := lm.ctx
+		if parentCtx == nil {
+			parentCtx = context.Background()
+		}
 		for attempt, delay := range []time.Duration{0, 5 * time.Second, 15 * time.Second} {
 			if delay > 0 {
-				time.Sleep(delay)
+				timer := time.NewTimer(delay)
+				select {
+				case <-parentCtx.Done():
+					timer.Stop()
+					return
+				case <-timer.C:
+				}
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+			if parentCtx.Err() != nil {
+				return
+			}
+			ctx, cancel := context.WithTimeout(parentCtx, 8*time.Minute)
 			_, err = lm.tts.Synthesize(ctx, item.RepoID, item.Path, defaultListenVoice, info.ModTime().Unix(), string(content))
 			cancel()
 			if err == nil {
 				return
 			}
+			if parentCtx.Err() != nil || errors.Is(err, context.Canceled) {
+				return
+			}
 			if attempt == 2 {
-				log.Printf("[ListenQueue] audio preparation failed for %s: %v", item.Path, err)
+				slog.Warn("listen queue audio preparation failed", "path", item.Path, "error", err)
 			}
 		}
 	}()

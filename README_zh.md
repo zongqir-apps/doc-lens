@@ -86,14 +86,15 @@ docker run -d \
 ```
 > **说明**：DocLens 会自动在 `./data` 下生成 `config.yaml`（配置文件）、`docs/`（文档库）和 `state/`（状态与日志）。迁移备份只需拷贝这一个文件夹！
 
-#### 模式 B：直接挂载现有 Markdown 笔记目录
+#### 模式 B：直接只读挂载现有 Markdown 笔记目录（免配 `/data` 开箱即读）
 ```bash
 docker run -d \
   --name doc-lens \
   -p 18086:18086 \
-  -v /本地已有Markdown笔记绝对路径:/docs \
+  -v /本地已有Markdown笔记绝对路径:/docs:ro \
   ghcr.io/zongqir-apps/doc-lens:latest
 ```
+> **镜像变体**：默认 `:latest` 内置精简隔离 `edge-tts` 运行环境（非 root UID `1000` + 原生 `HEALTHCHECK`），拉起即可听书；`:slim` 镜像零 Python，配合 `DOCLENS_TTS_API_BASE` 可对接 OpenAI / Kokoro / SiliconFlow / FishSpeech 等任意兼容接口。
 
 #### 使用 Docker Compose：
 ```yaml
@@ -122,9 +123,9 @@ services:
 ### 方式二：直接下载预编译二进制
 
 1. 前往 [GitHub Releases](https://github.com/zongqir-apps/doc-lens/releases) 下载适合您操作系统的预编译包；
-2. 运行二进制即可：
+2. 直接运行，或用 `--dir` 零配置单命令直起任意本地目录：
 ```bash
-./doc-lens
+./doc-lens --dir ~/my-notes --port 18086
 ```
 
 ---
@@ -167,7 +168,25 @@ repositories:
       - "node_modules"
 
 audio_cache_max_mb: 200          # TTS 音频缓存容量上限（MB，超出自动 LRU 清理）
+
+# 可选：跨环境 TTS 后端（auto | openai | edge-cli | disabled）
+tts:
+  provider: "auto"
+  api_base: ""                   # 兼容 OpenAI / Azure / Kokoro / FishSpeech / SiliconFlow
+  api_key: ""
+  model: "tts-1"
+
+# 可选：结构化日志与监控指标
+log_format: "text"               # text | json
+log_level: "info"                # debug | info | warn | error
+metrics_public: false            # 内网部署可设为 true 供 Prometheus 免鉴权抓取 /api/metrics
 ```
+
+### 可观测性与会话安全端点
+- `GET /healthz`：存活探针（容器 `HEALTHCHECK` 通过内置零依赖 `doc-lens healthcheck` 子命令探测）。
+- `GET /readyz`：就绪探针（校验挂载知识库可读性与状态目录状态，不泄露宿主机路径）。
+- `GET /api/metrics`：标准 Prometheus 文本指标端点（默认需登录鉴权）。
+- `POST /api/auth/revoke-all`（或 `POST /api/auth/logout?all=true`）：零外部数据库秒级吊销全端历史 180 天会话；修改密码也会自动作废全部旧会话。
 
 ---
 

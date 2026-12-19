@@ -540,18 +540,8 @@ func (a *App) handleShareAudio(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, "shared article not found")
 		return
 	}
-	voice := r.URL.Query().Get("voice")
-	if voice == "" {
-		voice = defaultListenVoice
-	}
-	validVoice := false
-	for _, option := range AvailableVoices {
-		if option.ID == voice {
-			validVoice = true
-			break
-		}
-	}
-	if !validVoice {
+	voice, err := NormalizeVoice(r.URL.Query().Get("voice"))
+	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid voice")
 		return
 	}
@@ -567,6 +557,10 @@ func (a *App) handleShareAudio(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		cacheFile, err = a.tts.Synthesize(ctx, item.RepoID, relPath, voice, doc.ModTime, doc.Resp.Content)
 		if err != nil {
+			if errors.Is(err, ErrTTSUnavailable) {
+				writeJSONError(w, http.StatusServiceUnavailable, "audio unavailable")
+				return
+			}
 			writeJSONError(w, http.StatusInternalServerError, "audio unavailable")
 			return
 		}

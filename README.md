@@ -87,14 +87,15 @@ docker run -d \
 ```
 > **Note**: DocLens automatically generates `config.yaml`, `docs/`, and `state/` inside `./data`. Backups and migrations require only copying this single folder!
 
-#### Mode B: Mount Your Existing Markdown Folder Directly
+#### Mode B: Mount Your Existing Markdown Folder Directly (Read-Only Safe)
 ```bash
 docker run -d \
   --name doc-lens \
   -p 18086:18086 \
-  -v /path/to/your/markdown/notes:/docs \
+  -v /path/to/your/markdown/notes:/docs:ro \
   ghcr.io/zongqir-apps/doc-lens:latest
 ```
+> **Image Variants**: `:latest` ships with an isolated lean `edge-tts` runtime (non-root UID `1000`, built-in `HEALTHCHECK`) for out-of-the-box TTS; `:slim` omits Python entirely and works with any OpenAI-compatible HTTP TTS endpoint via `DOCLENS_TTS_API_BASE`.
 
 #### With Docker Compose:
 ```yaml
@@ -123,9 +124,9 @@ Run `docker compose up -d` and visit `http://localhost:18086`.
 ### Option 2: Pre-compiled Binary
 
 1. Download the latest binary for your OS and architecture from [GitHub Releases](https://github.com/zongqir-apps/doc-lens/releases).
-2. Run the executable:
+2. Run the executable directly or quick-mount any local directory without editing `config.yaml`:
 ```bash
-./doc-lens
+./doc-lens --dir ~/my-notes --port 18086
 ```
 
 ---
@@ -168,7 +169,25 @@ repositories:
       - "node_modules"
 
 audio_cache_max_mb: 200          # LRU cap for generated TTS audio cache
+
+# Optional: Cross-environment TTS provider (auto | openai | edge-cli | disabled)
+tts:
+  provider: "auto"
+  api_base: ""                   # OpenAI / Azure / Kokoro / FishSpeech / SiliconFlow /v1 endpoint
+  api_key: ""
+  model: "tts-1"
+
+# Optional: Structured logging & Prometheus metrics
+log_format: "text"               # text | json
+log_level: "info"                # debug | info | warn | error
+metrics_public: false            # Set true to expose /api/metrics without auth inside private networks
 ```
+
+### Observability & Session Security Endpoints
+- `GET /healthz`: Liveness probe (used by built-in `doc-lens healthcheck` container `HEALTHCHECK`).
+- `GET /readyz`: Readiness probe verifying mounted repositories & state directory.
+- `GET /api/metrics`: Prometheus text exposition metrics (authenticated by default).
+- `POST /api/auth/revoke-all` (or `POST /api/auth/logout?all=true`): Instantly invalidates all issued 180-day sessions across devices with zero external DB. Password rotation also auto-invalidates old sessions.
 
 ---
 

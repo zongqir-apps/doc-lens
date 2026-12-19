@@ -5,11 +5,17 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/golang-lru/v2/simplelru"
@@ -27,73 +33,37 @@ const (
 	maxAPILimiterEntries  = 20000
 )
 
+// RateLimiter 基于有界 LRU 的登录/提取码防爆破滑动窗限流器（零后台协程）
 type RateLimiter struct {
 	mu       sync.Mutex
-	failures map[string][]time.Time
-	attempts map[string][]time.Time
-	stopCh   chan struct{}
-	stopOnce sync.Once
+	failures *simplelru.LRU[string, []time.Time]
+	attempts *simplelru.LRU[string, []time.Time]
 }
 
 func NewRateLimiter() *RateLimiter {
-	rl := &RateLimiter{
-		failures: make(map[string][]time.Time),
-		attempts: make(map[string][]time.Time),
-		stopCh:   make(chan struct{}),
+	fCache, _ := simplelru.NewLRU[string, []time.Time](maxRateLimiterEntries, nil)
+	aCache, _ := simplelru.NewLRU[string, []time.Time](maxRateLimiterEntries, nil)
+	return &RateLimiter{
+		failures: fCache,
+		attempts: aCache,
 	}
-	go func() {
-		ticker := time.NewTicker(5 * time.Minute)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				rl.cleanup()
-			case <-rl.stopCh:
-				return
-			}
-		}
-	}()
-	return rl
 }
 
 func (r *RateLimiter) Stop() {
-	r.stopOnce.Do(func() {
-		close(r.stopCh)
-	})
+	r.mu.Lock()
+	r.failures.Purge()
+	r.attempts.Purge()
+	r.mu.Unlock()
 }
 
-func (r *RateLimiter) cleanup() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	now := time.Now()
-	failCutoff := now.Add(-15 * time.Minute)
-	for key, times := range r.failures {
-		var valid []time.Time
-		for _, t := range times {
-			if t.After(failCutoff) {
-				valid = append(valid, t)
-			}
-		}
-		if len(valid) == 0 {
-			delete(r.failures, key)
-		} else {
-			r.failures[key] = valid
+func pruneTimestamps(times []time.Time, cutoff time.Time) []time.Time {
+	var valid []time.Time
+	for _, t := range times {
+		if t.After(cutoff) {
+			valid = append(valid, t)
 		}
 	}
-	attemptCutoff := now.Add(-1 * time.Minute)
-	for key, times := range r.attempts {
-		var valid []time.Time
-		for _, t := range times {
-			if t.After(attemptCutoff) {
-				valid = append(valid, t)
-			}
-		}
-		if len(valid) == 0 {
-			delete(r.attempts, key)
-		} else {
-			r.attempts[key] = valid
-		}
-	}
+	return valid
 }
 
 var (
@@ -106,77 +76,50 @@ func (r *RateLimiter) Allow(key string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	now := time.Now()
-	cutoff := now.Add(-15 * time.Minute)
-
-	var valid []time.Time
-	for _, t := range r.failures[key] {
-		if t.After(cutoff) {
-			valid = append(valid, t)
-		}
+	times, ok := r.failures.Get(key)
+	if !ok {
+		return true
 	}
+	valid := pruneTimestamps(times, time.Now().Add(-15*time.Minute))
 	if len(valid) == 0 {
-		delete(r.failures, key)
-	} else {
-		r.failures[key] = valid
+		r.failures.Remove(key)
+		return true
 	}
-
+	r.failures.Add(key, valid)
 	return len(valid) < 5
 }
 
-// AllowAttempt 限制单个 IP 的登录请求频次（在进入 bcrypt 前记录并拦截突发爆破）
+// AllowAttempt 限制单个 IP 的登录请求频次（30 秒内最多 10 次，在进入 bcrypt 前拦截突发爆破）
 func (r *RateLimiter) AllowAttempt(ip string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	now := time.Now()
-	cutoff := now.Add(-30 * time.Second)
-
-	var valid []time.Time
-	for _, t := range r.attempts[ip] {
-		if t.After(cutoff) {
-			valid = append(valid, t)
-		}
-	}
+	times, _ := r.attempts.Get(ip)
+	valid := pruneTimestamps(times, now.Add(-30*time.Second))
 	if len(valid) >= 10 {
-		r.attempts[ip] = valid
+		r.attempts.Add(ip, valid)
 		return false
 	}
-	if _, exists := r.attempts[ip]; !exists && len(r.attempts) >= maxRateLimiterEntries {
-		// 防御性驱逐已过期键，避免伪造 IP 撑爆内存
-		for k, ts := range r.attempts {
-			if len(ts) == 0 || !ts[len(ts)-1].After(cutoff) {
-				delete(r.attempts, k)
-			}
-		}
-		if len(r.attempts) >= maxRateLimiterEntries {
-			return false
-		}
-	}
-	r.attempts[ip] = append(valid, now)
+	r.attempts.Add(ip, append(valid, now))
 	return true
 }
 
 func (r *RateLimiter) RecordFail(key string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
 	now := time.Now()
-	cutoff := now.Add(-15 * time.Minute)
-	if _, exists := r.failures[key]; !exists && len(r.failures) >= maxRateLimiterEntries {
-		for k, ts := range r.failures {
-			if len(ts) == 0 || !ts[len(ts)-1].After(cutoff) {
-				delete(r.failures, k)
-			}
-		}
-	}
-	r.failures[key] = append(r.failures[key], now)
+	times, _ := r.failures.Get(key)
+	valid := pruneTimestamps(times, now.Add(-15*time.Minute))
+	r.failures.Add(key, append(valid, now))
 }
 
 func (r *RateLimiter) Reset(key string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.failures, key)
-	delete(r.attempts, key)
+	r.failures.Remove(key)
+	r.attempts.Remove(key)
 }
 
 // GlobalAPILimiter 基于官方 golang.org/x/time/rate 与有界 LRU 的分 IP 令牌桶限流器（零后台协程）
@@ -351,6 +294,70 @@ func SetShareUnlockCookie(w http.ResponseWriter, r *http.Request, secret, shareI
 	})
 }
 
+// SessionEpochStore 零依赖无状态会话吊销纪元：递增即令所有已签发 180 天 Cookie/Bearer 立即作废
+type SessionEpochStore struct {
+	mu       sync.Mutex
+	filePath string
+	epoch    atomic.Int64
+}
+
+func NewSessionEpochStore(stateDir string) *SessionEpochStore {
+	s := &SessionEpochStore{}
+	if strings.TrimSpace(stateDir) != "" {
+		_ = os.MkdirAll(stateDir, 0755)
+		s.filePath = filepath.Join(stateDir, "session_epoch")
+		if raw, err := os.ReadFile(s.filePath); err == nil {
+			if n, pErr := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64); pErr == nil && n > 0 {
+				s.epoch.Store(n)
+			}
+		}
+	}
+	return s
+}
+
+func (s *SessionEpochStore) Current() int64 {
+	if s == nil {
+		return 0
+	}
+	return s.epoch.Load()
+}
+
+func (s *SessionEpochStore) RevokeAll() (int64, error) {
+	if s == nil {
+		return 0, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.epoch.Add(1)
+	if s.filePath == "" {
+		return next, nil
+	}
+	tmp := s.filePath + ".tmp"
+	if err := os.WriteFile(tmp, []byte(fmt.Sprintf("%d\n", next)), 0600); err != nil {
+		return next, err
+	}
+	if err := os.Rename(tmp, s.filePath); err != nil {
+		_ = os.Remove(tmp)
+		return next, err
+	}
+	return next, nil
+}
+
+// DeriveSessionSigningKey 将 session_secret、当前密码哈希与吊销纪元绑定为最终签名密钥：
+// 1. 修改密码（无论改 config.yaml 还是改 DOCLENS_INITIAL_PASSWORD 重启）自动作废全部历史会话
+// 2. 触发 RevokeAll 递增 epoch 即可无需重启、零外部依赖踢出全部已登录设备
+func DeriveSessionSigningKey(sessionSecret, passwordHash string, epoch int64) string {
+	if sessionSecret == "" {
+		return ""
+	}
+	mac := hmac.New(sha256.New, []byte(sessionSecret))
+	mac.Write([]byte("doclens_session_v2:"))
+	mac.Write([]byte(passwordHash))
+	mac.Write([]byte{0})
+	mac.Write([]byte(strconv.FormatInt(epoch, 10)))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 func CreateSessionToken(secret string, days int) (string, error) {
 	exp := time.Now().Add(time.Duration(days) * 24 * time.Hour).Unix()
 	payload := SessionPayload{
@@ -409,14 +416,19 @@ func isSecureRequest(r *http.Request) bool {
 	if r.TLS != nil {
 		return true
 	}
-	if strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
-		return true
+	// 仅当直连来源属于可信反代/隧道网段时才信任反代转发的协议头，
+	// 避免公网直连请求伪造 X-Forwarded-Proto / Origin / Referer 破坏 Cookie 属性判断。
+	remoteHost := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && host != "" {
+		remoteHost = host
 	}
-	if strings.Contains(r.Header.Get("CF-Visitor"), `"https"`) {
-		return true
-	}
-	if strings.HasPrefix(r.Header.Get("Origin"), "https://") || strings.HasPrefix(r.Header.Get("Referer"), "https://") {
-		return true
+	if isTrustedProxyIP(remoteHost) {
+		if strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+			return true
+		}
+		if strings.Contains(r.Header.Get("CF-Visitor"), `"https"`) {
+			return true
+		}
 	}
 	return false
 }

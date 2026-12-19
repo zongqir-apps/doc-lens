@@ -2,18 +2,32 @@ services:
   doc-lens:
     image: ghcr.io/zongqir-apps/doc-lens:latest
     # Or build locally:
-    # build: .
+    # build:
+    #   context: .
+    #   args:
+    #     WITH_EDGE_TTS: "true" # set "false" for ultra-slim zero-Python image
     container_name: doc-lens
     restart: unless-stopped
+    # If your host ./data directory is owned by a non-1000 UID, uncomment:
+    # user: "${UID:-1000}:${GID:-1000}"
     ports:
       - "18086:18086"
     volumes:
-      # Mode 1 (Recommended): Single unified data volume (contains config.yaml, docs/, state/)
+      # Mode A (Recommended): Single unified data volume (config.yaml, docs/, state/)
       - ./data:/data
-      # Mode 2 (Optional): Directly mount your existing markdown notes folder to /docs
-      # - /path/to/your/markdown/notes:/docs
+      # Mode B (Optional): Mount existing local markdown folder directly (read-only safe!)
+      # - /path/to/your/markdown/notes:/docs:ro
     environment:
       - TZ=Asia/Shanghai
       # Optional: Override initial password or custom port via ENV
       # - DOCLENS_INITIAL_PASSWORD=admin888
       # - DOCLENS_PORT=18086
+      # Optional: Switch TTS to OpenAI / Kokoro / SiliconFlow / FishSpeech HTTP endpoint
+      # - DOCLENS_TTS_PROVIDER=openai
+      # - DOCLENS_TTS_API_BASE=https://api.openai.com/v1
+      # - DOCLENS_TTS_API_KEY=sk-xxx
+      # - DOCLENS_TTS_MODEL=tts-1
+      # Optional: Structured JSON logging & Prometheus metrics
+      # - DOCLENS_LOG_FORMAT=json
+      # - DOCLENS_LOG_LEVEL=info
+      # - DOCLENS_METRICS_PUBLIC=false

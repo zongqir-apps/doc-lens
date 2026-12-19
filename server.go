@@ -8,9 +8,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -27,12 +29,14 @@ import (
 var embeddedWeb embed.FS
 
 type App struct {
-	cfg     *Config
-	rm      *RepoManager
-	tts     *TTSManager
-	lq      *ListenQueueManager
-	sm      *ShareManager
-	cfgPath string
+	cfg      *Config
+	rm       *RepoManager
+	tts      *TTSManager
+	lq       *ListenQueueManager
+	sm       *ShareManager
+	sessions *SessionEpochStore
+	metrics  *MetricsRegistry
+	cfgPath  string
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -45,7 +49,10 @@ func writeJSONError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-const maxAccessLogBytes = 10 * 1024 * 1024 // 10MB 自动轮转
+const (
+	maxAccessLogBytes   = 10 * 1024 * 1024 // 10MB 自动轮转
+	maxAccessLogBackups = 3                // 保留最近 3 份归档日志（.1 ~ .3）
+)
 
 type rotatingLogWriter struct {
 	mu       sync.Mutex
@@ -63,9 +70,18 @@ func newRotatingLogWriter(path string, maxBytes int64) (*rotatingLogWriter, erro
 	return w, nil
 }
 
+func (w *rotatingLogWriter) rotateBackupsLocked() {
+	for i := maxAccessLogBackups; i >= 2; i-- {
+		src := fmt.Sprintf("%s.%d", w.path, i-1)
+		dst := fmt.Sprintf("%s.%d", w.path, i)
+		_ = os.Rename(src, dst)
+	}
+	_ = os.Rename(w.path, w.path+".1")
+}
+
 func (w *rotatingLogWriter) openOrRotateLocked() error {
 	if info, err := os.Stat(w.path); err == nil && info.Size() >= w.maxBytes {
-		_ = os.Rename(w.path, w.path+".1")
+		w.rotateBackupsLocked()
 	}
 	f, err := os.OpenFile(w.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
@@ -88,7 +104,7 @@ func (w *rotatingLogWriter) Write(p []byte) (int, error) {
 	}
 	if w.size+int64(len(p)) > w.maxBytes {
 		_ = w.file.Close()
-		_ = os.Rename(w.path, w.path+".1")
+		w.rotateBackupsLocked()
 		if err := w.openOrRotateLocked(); err != nil {
 			return 0, err
 		}
@@ -227,7 +243,16 @@ func buildWebAssetBundle(webFS fs.FS) (*webAssetBundle, error) {
 		return match
 	})
 
+	lazyAssetHashes := make(map[string]string)
+	for assetPath, hash := range hashes {
+		if isLazyVendorAsset(strings.TrimPrefix(assetPath, "/")) {
+			lazyAssetHashes[assetPath] = hash
+		}
+	}
+	lazyHashesJSON, _ := json.Marshal(lazyAssetHashes)
+
 	htmlStr := strings.ReplaceAll(string(out), "__DOCLENS_VERSION__", appVersion)
+	htmlStr = strings.ReplaceAll(htmlStr, "__DOCLENS_ASSET_HASHES__", html.EscapeString(string(lazyHashesJSON)))
 	htmlStr = strings.ReplaceAll(htmlStr, "<!--__DOCLENS_IMPORTMAP__-->", importMapTag)
 
 	// 构建 Service Worker 预缓存清单：自动涵盖全部模块化 CSS/JS，新增模块永不漏缓存
@@ -283,9 +308,15 @@ func buildVersionedServiceWorker(webFS fs.FS, appVersion string) ([]byte, error)
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 
+	// 0. 存活探针、就绪探针与监控指标端点
+	mux.HandleFunc("/healthz", a.handleHealthz)
+	mux.HandleFunc("/readyz", a.handleReadyz)
+	mux.HandleFunc("/api/metrics", a.handleMetrics)
+
 	// 1. 认证相关 API
 	mux.HandleFunc("/api/auth/login", a.handleLogin)
 	mux.HandleFunc("/api/auth/logout", a.handleLogout)
+	mux.HandleFunc("/api/auth/revoke-all", a.requireAuth(a.handleRevokeAllSessions))
 	mux.HandleFunc("/api/auth/me", a.handleAuthMe)
 
 	// 2. 仓库与文件树 API (需要认证)
@@ -387,13 +418,10 @@ func (a *App) routes() http.Handler {
 			}
 		}
 
-		if strings.HasSuffix(path, ".woff2") || strings.HasSuffix(path, ".woff") ||
-			strings.Contains(path, "mermaid.min.js") || strings.Contains(path, "markdown-it.min.js") ||
-			strings.Contains(path, "prism.min.") || strings.Contains(path, "markmap.min.js") ||
-			strings.Contains(path, "katex.min.") {
+		if strings.HasSuffix(path, ".woff2") || strings.HasSuffix(path, ".woff") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else if hasHash && reqVer != "" && reqVer == hash {
-			// 内容哈希精确匹配：安全下发 1 年不可变缓存，告别每次刷新重复下载核心 JS/CSS
+			// 内容哈希精确匹配：安全下发 1 年不可变缓存，升级任何核心模块或懒加载库即刻自动换新版本
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else if strings.HasSuffix(path, ".webmanifest") {
 			w.Header().Set("Cache-Control", "no-cache, must-revalidate")
@@ -486,10 +514,27 @@ func redactSensitiveURI(u *url.URL) string {
 func (a *App) loggerMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		reqID := resolveRequestID(r)
+		w.Header().Set("X-Request-ID", reqID)
 		sw := &statusLoggingResponseWriter{ResponseWriter: w, statusCode: http.StatusOK}
 		next.ServeHTTP(sw, r)
 		duration := time.Since(start)
-		log.Printf("[REQ] %d %s %s from %s took %v", sw.statusCode, r.Method, redactSensitiveURI(r.URL), GetClientIP(r), duration)
+		if a.metrics != nil {
+			a.metrics.RecordHTTP(r.Method, r.URL.Path, sw.statusCode, duration)
+		}
+		attrs := []any{
+			"status", sw.statusCode,
+			"method", r.Method,
+			"uri", redactSensitiveURI(r.URL),
+			"ip", GetClientIP(r),
+			"duration_ms", float64(duration.Microseconds()) / 1000.0,
+			"request_id", reqID,
+		}
+		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+			slog.Debug("http_probe", attrs...)
+			return
+		}
+		slog.Info("http_request", attrs...)
 	})
 }
 
@@ -601,7 +646,7 @@ func (a *App) gzipMiddleware(next http.Handler) http.Handler {
 
 func (a *App) apiRateLimitMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/metrics" {
 			ip := GetClientIP(r)
 			// 按端点开销分级限流：高开销搜索/写接口严格控制，普通阅读/附件加载放宽防误伤多图与批量离线缓存
 			rate, burst := 6.0, 80.0

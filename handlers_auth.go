@@ -5,9 +5,23 @@ import (
 	"net/http"
 )
 
+func (a *App) sessionSigningKey() string {
+	if a == nil || a.cfg == nil {
+		return ""
+	}
+	return DeriveSessionSigningKey(a.cfg.Auth.SessionSecret, a.cfg.Auth.PasswordHash, a.sessions.Current())
+}
+
+func (a *App) ttsAvailable() bool {
+	if a != nil && a.tts != nil {
+		return a.tts.IsAvailable()
+	}
+	return IsTTSAvailable()
+}
+
 func (a *App) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !IsAuthenticated(r, a.cfg.Auth.SessionSecret) {
+		if !IsAuthenticated(r, a.sessionSigningKey()) {
 			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -59,7 +73,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	limiter.Reset(ip)
-	token, err := CreateSessionToken(a.cfg.Auth.SessionSecret, a.cfg.Auth.SessionDays)
+	token, err := CreateSessionToken(a.sessionSigningKey(), a.cfg.Auth.SessionDays)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "failed to generate session")
 		return
@@ -70,7 +84,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]any{
 		"success":     true,
 		"expires":     a.cfg.Auth.SessionDays,
-		"tts_enabled": IsTTSAvailable(),
+		"tts_enabled": a.ttsAvailable(),
 	}
 	if len(a.cfg.ShareChannels) > 0 {
 		resp["share_channels"] = a.cfg.ShareChannels
@@ -83,15 +97,46 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	revokedAll := false
+	if r.URL.Query().Get("all") == "true" && IsAuthenticated(r, a.sessionSigningKey()) && a.sessions != nil {
+		if _, err := a.sessions.RevokeAll(); err == nil {
+			revokedAll = true
+		}
+	}
 	ClearAuthCookie(w, r)
-	writeJSON(w, http.StatusOK, map[string]bool{"success": true})
+	writeJSON(w, http.StatusOK, map[string]bool{
+		"success":     true,
+		"revoked_all": revokedAll,
+	})
+}
+
+func (a *App) handleRevokeAllSessions(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if a.sessions == nil {
+		writeJSONError(w, http.StatusInternalServerError, "session store unavailable")
+		return
+	}
+	epoch, err := a.sessions.RevokeAll()
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "failed to revoke sessions")
+		return
+	}
+	ClearAuthCookie(w, r)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":     true,
+		"revoked_all": true,
+		"epoch":       epoch,
+	})
 }
 
 func (a *App) handleAuthMe(w http.ResponseWriter, r *http.Request) {
-	authed := IsAuthenticated(r, a.cfg.Auth.SessionSecret)
+	authed := IsAuthenticated(r, a.sessionSigningKey())
 	resp := map[string]any{
 		"authenticated": authed,
-		"tts_enabled":   IsTTSAvailable(),
+		"tts_enabled":   a.ttsAvailable(),
 	}
 	if authed && len(a.cfg.ShareChannels) > 0 {
 		resp["share_channels"] = a.cfg.ShareChannels

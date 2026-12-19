@@ -9,8 +9,14 @@ import {
   normalizePath,
   mergeOverlappingPaths,
   cleanDocTitle,
-  formatTimeAgo
+  formatTimeAgo,
+  versionedAssetUrl
 } from '../../web/js/modules/utils.js';
+
+import {
+  sanitizeMindmapTree,
+  extractNodeTitle
+} from '../../web/js/modules/mindmap.js';
 
 import {
   DOMPURIFY_CONFIG,
@@ -177,4 +183,40 @@ test('extractMathPlaceholders, fixBrokenEmphasis, stripFrontmatterBlock, and par
   const parsed = parseYamlFrontmatter('---\ntitle: Test\ntags: [a, b]\n---\n# Hello');
   assert.equal(parsed.frontmatter.title, 'Test');
   assert.equal(parsed.body.trim(), '# Hello');
+});
+
+test('mindmap sanitizeMindmapTree sanitizes nested nodes and extractNodeTitle strips tags safely', () => {
+  const fakePurify = {
+    addHook() {},
+    sanitize(html) {
+      return String(html).replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '');
+    }
+  };
+
+  const tree = {
+    content: '<strong>Root</strong><script>alert(1)</script>',
+    children: [
+      {
+        content: '<img src="x" onerror="alert(2)"><span>Child</span>',
+        children: []
+      }
+    ]
+  };
+  sanitizeMindmapTree(tree, fakePurify);
+  assert.ok(!tree.content.includes('<script>'), 'root script tag must be removed');
+  assert.ok(!tree.children[0].content.includes('onerror'), 'nested event handler must be stripped');
+  assert.equal(extractNodeTitle({ content: '<b>架构</b> <em>总览</em>' }), '架构 总览');
+
+  // Fail-closed: 未提供 DOMPurify 时必须退化为安全转义文本，绝不放行原始 HTML
+  const failClosedTree = { content: '<script>evil()</script>', children: [] };
+  sanitizeMindmapTree(failClosedTree, null);
+  assert.equal(failClosedTree.content, '&lt;script&gt;evil()&lt;/script&gt;');
+});
+
+test('versionedAssetUrl appends content hash once and preserves existing query strings', () => {
+  const hashes = { '/js/mermaid.min.js': 'a1b2c3d4', '/css/katex.min.css': 'deadbeef' };
+  assert.equal(versionedAssetUrl('/js/mermaid.min.js', hashes), '/js/mermaid.min.js?v=a1b2c3d4');
+  assert.equal(versionedAssetUrl('/css/katex.min.css', hashes), '/css/katex.min.css?v=deadbeef');
+  assert.equal(versionedAssetUrl('/js/mermaid.min.js?v=manual', hashes), '/js/mermaid.min.js?v=manual');
+  assert.equal(versionedAssetUrl('/js/unknown.js', hashes), '/js/unknown.js');
 });

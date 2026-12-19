@@ -10,7 +10,7 @@ import {
 } from './mermaid-engine.js';
 import { openMermaidLightbox } from './mermaid-lightbox.js';
 import { el, mermaidStore, state } from './state.js';
-import { copyTextToClipboard, escapeHtml } from './utils.js';
+import { copyTextToClipboard, escapeHtml, versionedAssetUrl } from './utils.js';
 
 let mermaidObserver = null;
 
@@ -104,7 +104,7 @@ function ensureMermaidLoaded() {
   if (mermaidLoadingPromise) return mermaidLoadingPromise;
   mermaidLoadingPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = '/js/mermaid.min.js';
+    script.src = versionedAssetUrl('/js/mermaid.min.js');
     script.async = true;
     script.onload = () => {
       initMermaid();

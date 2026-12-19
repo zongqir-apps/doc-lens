@@ -11,15 +11,16 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 ### 后端模块 (`*.go`)
 | 文件路径 | 职责范围 |
 | :--- | :--- |
-| **`main.go`** | CLI 参数解析、依赖装配、HTTP Server 启动与全链路优雅停机 |
-| **`server.go`** | 路由注册、嵌入式静态资源版本哈希 + `importmap`/CSP/SW 预缓存自动生成、脱敏日志、Gzip、安全头与分级限流中间件 |
-| **`handlers_auth.go`** | 认证鉴权中间件、登录（仅 HttpOnly Cookie，不暴露明文 token）、`POST`-only 登出与能力探测（`tts_enabled`） |
+| **`main.go`** | CLI 参数解析（含 `--dir`/`--port`/`healthcheck`/`version`）、依赖装配、HTTP Server 启动与全链路优雅停机 |
+| **`server.go`** | 路由注册、嵌入式静态资源版本哈希 + `importmap`/懒加载哈希/CSP/SW 预缓存自动生成、结构化脱敏日志与 `X-Request-ID`、Gzip、安全头与分级限流中间件 |
+| **`observability.go`** | `/healthz`、`/readyz`、Prometheus `/api/metrics`、标准库 `log/slog` 初始化、低基数路由归并与内置 `healthcheck` 探针 |
+| **`handlers_auth.go`** | 认证鉴权中间件、登录（仅 HttpOnly Cookie，不暴露明文 token）、`POST`-only 登出、全端会话吊销（`/api/auth/revoke-all`）与能力探测（`tts_enabled`） |
 | **`handlers_repo.go`** | 仓库列表、目录树、最近更新、文档内容、搜索与 `/raw/` 沙箱直读 |
-| **`handlers_audio.go`** | 语音音色列表、TTS 合成接口、安全 URL 编码与音频流服务 |
+| **`handlers_audio.go`** | 语音音色列表、`voice` 白名单校验、TTS 合成接口、安全 URL 编码与音频流服务 |
 | **`handlers_share.go`** | 分享 CRUD、专栏目录树投影、提取码请求头 + HttpOnly 限域 Cookie 校验、`isWithinSubtree` 隔离与访客音文/附件接口 |
-| **`repo.go` / `frontmatter.go` / `search.go`** | 目录扫描（禁软链）、`SafeResolve`、基于 `golang-lru/v2` 的 64MB 真 LRU 文档缓存、`yaml.v3` Frontmatter 解析、跨库去重 + `sahilm/fuzzy` 模糊标题搜索 |
-| **`auth.go` / `config.go`** | bcrypt 密码验证、HMAC Session 与 Share Unlock Cookie、基于 `golang.org/x/time/rate` + 有界 LRU 的零协程限流器、配置加载与脱敏持久化 |
-| **`share.go` / `tts.go` / `listen.go`** | 分享持久化（`0600`）、Edge-TTS 单飞合成 + `yuin/goldmark` AST 口语文本提取与近似 LRU 清理、稍后听队列持久化 |
+| **`repo.go` / `frontmatter.go` / `search.go`** | 目录扫描（禁软链）、`SafeResolve`、官方 `singleflight` 树刷新并发合并、基于 `golang-lru/v2` 的 64MB 真 LRU 文档缓存、`yaml.v3` Frontmatter 解析、跨库去重 + `sahilm/fuzzy` 模糊标题搜索 |
+| **`auth.go` / `config.go`** | bcrypt 密码验证、绑定密码哈希与 `session_epoch` 的派生 HMAC 会话、可信代理守卫的 `isSecureRequest`、基于 `golang.org/x/time/rate` + 有界 LRU（零后台清理协程）的限流器、配置加载与容器 Mode A/B 探测 |
+| **`share.go` / `tts.go` / `tts_provider.go` / `listen.go`** | 分享持久化（`0600`）、可插拔 `TTSProvider`（OpenAI 兼容 HTTP + `edge-cli` + 禁用降级）、`voice` 白名单防穿越、官方 `singleflight` 停机可取消 TTS 合成 + `yuin/goldmark` AST 口语提取、稍后听队列持久化 |
 
 ### 前端模块 (`web/`)
 所有前端文件在编译时通过 `//go:embed web/*` 嵌入二进制，修改后必须重新编译并重启服务。前端坚持**零构建工具（No Node/Webpack/Vite）**，使用浏览器原生 ES Modules（服务端自动生成带 `?v=` 哈希的 `importmap`、`modulepreload` 与 SW 预缓存清单）。
@@ -35,10 +36,10 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`web/js/modules/tree.js` / `favorites.js` / `search.js`** | 登录与仓库切换、惰性目录树（大树跳过 sessionStorage）、收藏/最近阅读、全局搜索弹窗 |
 | **`web/js/modules/reader.js` / `pagination.js` / `dashboard.js` / `markdown.js`** | 文档读取与 30 篇上限内存缓存、安全沙箱预览、WeakMap 扁平翻页、首页全景仪表盘、Markdown（`markdown-it-github-alerts` + `markdown-it-task-lists`）/KaTeX/Prism 渲染 |
 | **`web/js/modules/mermaid.js` / `mermaid-engine.js` / `mermaid-lightbox.js`** | Mermaid 懒渲染调度、无 DOM 纯算法引擎（语法自愈/拓扑分析/智能选向/软折行）、基于 **@panzoom/panzoom** 的全屏架构图与图片缩放视窗 |
-| **`web/js/modules/mindmap.js` / `toc.js`** | Markmap 思维导图钻取、桌面与移动 TOC 大纲导轨 |
+| **`web/js/modules/mindmap.js` / `toc.js` / `floating-ui.js`** | Markmap 思维导图钻取、基于 **@floating-ui/dom** 的锚点浮层定位、Pointer Events 统一可拖拽左右侧栏与桌面/移动 TOC 大纲导轨 |
 | **`web/js/modules/audio.js` / `listen-queue.js`** | 底层语音播放条/TTS 合成/MediaSession；稍后听队列 CRUD、当前文档听书卡片、全屏播客卡片与睡前定时关闭 |
 | **`web/js/modules/share-admin.js` / `share-hub.js` / `share-reader.js`** | 单篇文档分享弹窗与多通道配置；全局公开分享管理中心 Hub；访客阅读模式（`X-DocLens-Passcode` 头 + Cookie 免 URL 明文密码） |
-| **`web/js/modules/pwa.js` / `pwa-offline.js` / `pwa-mobile.js` / `pwa-selection.js` / `web/sw.js`** | PWA 更新检测与 WCO 标题栏、离线书架与目录/队列离线缓存、移动端底部 Tab Bar 与左右滑切章手势、正文划词动作浮层、Range 206 Service Worker |
+| **`web/js/modules/pwa.js` / `pwa-offline.js` / `pwa-mobile.js` / `pwa-selection.js` / `web/sw.js`** | PWA 更新检测与 WCO 标题栏、离线书架与目录/队列离线缓存、移动端底部 Tab Bar 与左右滑切章手势、基于 **@floating-ui/dom** 的正文划词动作浮层、零拷贝 `Blob.slice` Range 206 Service Worker |
 | **`web/css/01-base-header.css` ~ `10-pwa-mobile-v2.css`** | 按精确层叠顺序拆分的 17 个模块化样式表（均 `<800` 行，覆盖顶栏 / 工作区与目录树 / 正文与首页仪表盘 / Markdown 与媒体 / TOC 弹窗与导图 / 悬浮球与响应式 / 搜索音频 / 分享弹窗与管理中心 / WCO 与 PWA v2） |
 
 ---
