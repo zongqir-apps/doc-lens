@@ -473,7 +473,7 @@ mark.doc-search-hit.is-primary-hit {
 .metric-label-with-dot {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 5px;
 }
 

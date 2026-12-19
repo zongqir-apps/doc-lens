@@ -6,7 +6,7 @@
   <meta name="doclens-version" content="__DOCLENS_VERSION__">
   <meta name="doclens-asset-hashes" content="__DOCLENS_ASSET_HASHES__">
   <meta name="theme-color" content="#ffffff" id="metaThemeColor">
-  <script src="/js/theme-boot.js"></script>
+  <script data-cfasync="false" src="/js/theme-boot.js"></script>
   <!--__DOCLENS_IMPORTMAP__-->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,11 +37,11 @@
   <link rel="stylesheet" href="/css/10-pwa-mobile-v2.css">
   <link rel="stylesheet" href="/css/11-polish-print.css">
   <link rel="stylesheet" href="/css/12-ui-refinement.css">
-  <script defer src="/js/markdown-it.min.js"></script>
-  <script defer src="/js/markdown-it-task-lists.min.js"></script>
-  <script defer src="/js/purify.min.js"></script>
-  <script defer src="/js/panzoom.min.js"></script>
-  <script defer src="/js/prism.min.js"></script>
+  <script data-cfasync="false" defer src="/js/markdown-it.min.js"></script>
+  <script data-cfasync="false" defer src="/js/markdown-it-task-lists.min.js"></script>
+  <script data-cfasync="false" defer src="/js/purify.min.js"></script>
+  <script data-cfasync="false" defer src="/js/panzoom.min.js"></script>
+  <script data-cfasync="false" defer src="/js/prism.min.js"></script>
 </head>
 <body>
 
@@ -705,19 +705,19 @@
       <div class="modal-body shares-hub-modal-body">
         <!-- 统计面板 -->
         <div class="shares-metrics-bar">
-          <div class="share-metric-card" data-filter="all">
+          <div class="share-metric-card" data-filter="all" role="button" tabindex="0">
             <span class="metric-num" id="metricTotalShares">0</span>
             <span class="metric-label" data-i18n="share.metricAll">全部记录</span>
           </div>
-          <div class="share-metric-card active" data-filter="active">
+          <div class="share-metric-card active" data-filter="active" role="button" tabindex="0">
             <span class="metric-num text-success" id="metricActiveShares">0</span>
             <span class="metric-label metric-label-with-dot"><span class="metric-status-dot is-active"></span><span data-i18n="share.metricActive">分享中</span></span>
           </div>
-          <div class="share-metric-card" data-filter="disabled">
+          <div class="share-metric-card" data-filter="disabled" role="button" tabindex="0">
             <span class="metric-num text-muted" id="metricDisabledShares">0</span>
             <span class="metric-label metric-label-with-dot"><span class="metric-status-dot is-disabled"></span><span data-i18n="share.metricDisabled">已关闭</span></span>
           </div>
-          <div class="share-metric-card" data-filter="expired">
+          <div class="share-metric-card" data-filter="expired" role="button" tabindex="0">
             <span class="metric-num text-warning" id="metricExpiredShares">0</span>
             <span class="metric-label metric-label-with-dot"><span class="metric-status-dot is-expired"></span><span data-i18n="share.metricExpired">已过期</span></span>
           </div>
@@ -725,6 +725,18 @@
             <span class="metric-num text-primary" id="metricTotalViews">0</span>
             <span class="metric-label" data-i18n="share.metricTotalViews">累计访客阅读</span>
           </div>
+        </div>
+
+        <!-- 多通道短链切换条（与单篇分享弹窗全局同步，配置多通道时自动展示） -->
+        <div class="hub-channel-bar" id="hubShareChannelBar" style="display:none;">
+          <div class="hub-channel-top">
+            <span class="hub-channel-label">
+              <i data-lucide="globe" width="13" height="13"></i>
+              <span data-i18n="share.hubChannelLabel">分享通道</span>
+            </span>
+            <div class="hub-channel-pills" id="hubShareChannelPills"></div>
+          </div>
+          <span class="hub-channel-tip" id="hubShareChannelTip"></span>
         </div>
 
         <!-- 过滤与搜索条 -->
@@ -1217,8 +1229,8 @@
     </div>
   </div>
 
-  <script defer src="/js/lucide.min.js"></script>
-  <script defer src="/js/i18n.js"></script>
-  <script type="module" src="/js/app.js"></script>
+  <script data-cfasync="false" defer src="/js/lucide.min.js"></script>
+  <script data-cfasync="false" defer src="/js/i18n.js"></script>
+  <script data-cfasync="false" type="module" src="/js/app.js"></script>
 </body>
 </html>

@@ -1,9 +1,17 @@
 import { showConfirmDialog } from './dialog.js';
-import { SVG_ICONS } from './icons.js';
+import { icon, SVG_ICONS } from './icons.js';
 import { closeModal, openModal } from './preferences.js';
 import { showPwaToast } from './pwa.js';
 import { routeTo } from './reader.js';
-import { getShareUrl, openShareModal } from './share-admin.js';
+import {
+  formatShareChannelPillContent,
+  getActiveShareChannelConfig,
+  getShareChannelList,
+  getShareUrl,
+  onShareChannelChange,
+  openShareModal,
+  setShareChannel
+} from './share-admin.js';
 import { el, state } from './state.js';
 import { expandPathToNode, selectRepo } from './tree.js';
 import { copyTextToClipboard, escapeHtml } from './utils.js';
@@ -13,6 +21,33 @@ import { copyTextToClipboard, escapeHtml } from './utils.js';
 // =========================================================================
 
 let hubModalEventsBound = false;
+let channelSyncSubscribed = false;
+
+export function syncHubChannelBar() {
+  const channels = getShareChannelList();
+  const active = getActiveShareChannelConfig();
+  if (el.hubShareChannelBar) {
+    el.hubShareChannelBar.style.display = channels.length > 1 ? '' : 'none';
+  }
+  if (el.hubShareChannelPills) {
+    el.hubShareChannelPills.innerHTML = channels.map((ch) => {
+      const isActive = ch.key === active.key;
+      return `<button type="button" class="hub-channel-pill${isActive ? ' active' : ''}" data-channel="${escapeHtml(ch.key)}" title="${escapeHtml(ch.title || ch.tip || '')}" aria-pressed="${isActive ? 'true' : 'false'}">${formatShareChannelPillContent(ch)}</button>`;
+    }).join('');
+  }
+  if (el.hubShareChannelTip) {
+    el.hubShareChannelTip.textContent = active.tip || '';
+  }
+}
+
+function ensureChannelSyncSubscription() {
+  if (channelSyncSubscribed) return;
+  channelSyncSubscribed = true;
+  onShareChannelChange(() => {
+    syncHubChannelBar();
+    renderModalSharesList();
+  });
+}
 
 function getShareStatus(item, nowSec) {
   const t = window.t || ((k) => k);
@@ -98,9 +133,16 @@ function renderShareItemHtml(item, nowSec) {
   const repo = (state.repos || []).find(r => r.ID === item.repo_id);
   const repoName = repo ? repo.Name : (item.repo_id || t('header.repoBreadcrumb'));
   const fullDocRoute = '/' + (repo ? (repo.RoutePrefix || '').replace(/^\/+|\/+$/g, '') : '') + '/' + item.rel_path.replace(/^\/+/, '');
-  const shareUrl = getShareUrl(item.id, !!item.passcode, item.passcode);
+  const activeCh = getActiveShareChannelConfig();
+  const hasPass = !!item.passcode;
+  const cleanShareUrl = getShareUrl(item.id, false);
+  const directShareUrl = getShareUrl(item.id, hasPass, item.passcode);
 
-  const passHtml = item.passcode
+  const cleanRelPath = (item.rel_path || '').replace(/^\/+|\/+$/g, '');
+  const cleanTitle = (item.doc_title || '').trim();
+  const showPathRow = !!cleanRelPath && cleanRelPath !== cleanTitle && cleanRelPath.replace(/\.md$/i, '') !== cleanTitle;
+
+  const passHtml = hasPass
     ? `<span class="share-pass-pill locked" title="${escapeHtml(t('share.copyPassBtn'))}" data-pass="${escapeHtml(item.passcode)}">${SVG_ICONS.lock}<span>${escapeHtml(t('share.passcodeLabel'))}: <code>${escapeHtml(item.passcode)}</code></span></span>`
     : `<span class="share-pass-pill free">${SVG_ICONS.unlock}<span>${escapeHtml(t('share.publicNoPass'))}</span></span>`;
 
@@ -114,6 +156,14 @@ function renderShareItemHtml(item, nowSec) {
   }
 
   const isFolder = item.type === 'folder';
+  const copyPrimaryLabel = hasPass ? t('share.copyDirectBtn') : t('common.copy');
+  const copyPrimaryTitle = hasPass ? t('share.copyDirectTitle') : t('share.copyShareLinkTitle');
+  const safeCopyBtnHtml = hasPass
+    ? `<button type="button" class="btn btn-xs btn-copy-share-safe-card" data-url="${escapeHtml(cleanShareUrl)}" title="${escapeHtml(t('share.copySafeShortTitle'))}">${SVG_ICONS.lock}<span>${escapeHtml(t('share.copySafeShortBtn'))}</span></button>`
+    : '';
+  const pathRowHtml = showPathRow
+    ? `<div class="share-card-path-row">${SVG_ICONS.folder}<span class="path-text" title="${escapeHtml(item.rel_path)}">${escapeHtml(item.rel_path)}</span></div>`
+    : '';
 
   return `
     <div class="share-card-item ${status.cls}" data-id="${escapeHtml(item.id)}" data-repo="${escapeHtml(item.repo_id)}" data-relpath="${escapeHtml(item.rel_path)}" data-title="${escapeHtml(item.doc_title.toLowerCase())}">
@@ -132,27 +182,28 @@ function renderShareItemHtml(item, nowSec) {
           </a>
         </div>
         <div class="share-card-meta-tags">
-          <span class="share-card-repo-tag">${escapeHtml(repoName)}</span>
+          <span class="share-card-repo-tag" title="${escapeHtml(repoName)}">${escapeHtml(repoName)}</span>
           <span class="share-card-views-tag">${SVG_ICONS.eye}<span>${escapeHtml(t('share.viewCounter', { count: item.view_count || 0 }))}</span></span>
         </div>
       </div>
 
-      <div class="share-card-path-row">
-        ${SVG_ICONS.folder}
-        <span class="path-text" title="${escapeHtml(item.rel_path)}">${escapeHtml(item.rel_path)}</span>
-      </div>
+      ${pathRowHtml}
 
       <div class="share-card-url-bar">
-        <div class="share-card-url-left" data-url="${escapeHtml(shareUrl)}">
-          <span class="url-label">${escapeHtml(t('share.shortLinkLabel'))}:</span>
-          <input type="text" class="url-input-compact" value="${escapeHtml(shareUrl)}" readonly spellcheck="false">
+        <div class="share-card-url-left" data-url="${escapeHtml(directShareUrl)}" title="${escapeHtml(copyPrimaryTitle)}">
+          <span class="share-url-channel-badge is-ch-${escapeHtml(activeCh.key)}" title="${escapeHtml(activeCh.tip || activeCh.label)}">
+            ${icon(activeCh.iconName || 'globe', { size: 11.5 })}
+            <span>${escapeHtml(activeCh.shortLabel)}</span>
+          </span>
+          <input type="text" class="url-input-compact" value="${escapeHtml(cleanShareUrl)}" readonly spellcheck="false" aria-label="${escapeHtml(t('share.shortLinkLabel'))}">
         </div>
         <div class="share-card-url-right">
-          <button type="button" class="btn btn-xs btn-primary btn-copy-share-card" data-url="${escapeHtml(shareUrl)}">
+          <button type="button" class="btn btn-xs btn-primary btn-copy-share-card" data-url="${escapeHtml(directShareUrl)}" title="${escapeHtml(copyPrimaryTitle)}">
             ${SVG_ICONS.copy}
-            <span>${escapeHtml(t('common.copy'))}</span>
+            <span>${escapeHtml(copyPrimaryLabel)}</span>
           </button>
-          <a href="/s/${escapeHtml(item.id)}" target="_blank" rel="noopener" class="btn btn-xs btn-open-share-card">
+          ${safeCopyBtnHtml}
+          <a href="${escapeHtml(directShareUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-open-share-card" title="${escapeHtml(t('share.previewTitle'))}">
             ${SVG_ICONS.externalLink}
             <span>${escapeHtml(t('share.previewBtn'))}</span>
           </a>
@@ -162,12 +213,12 @@ function renderShareItemHtml(item, nowSec) {
       <div class="share-card-footer">
         <div class="share-card-params">
           ${passHtml}
-          <span class="share-card-expire">${expireHtml}</span>
+          <span class="share-card-expire">${SVG_ICONS.clock}${expireHtml}</span>
         </div>
         <div class="share-card-actions">
           ${toggleBtnHtml}
-          <button type="button" class="btn btn-xs btn-share-edit" data-id="${escapeHtml(item.id)}">${escapeHtml(t('share.settingsBtn'))}</button>
-          <button type="button" class="btn btn-xs btn-share-del" data-id="${escapeHtml(item.id)}">${escapeHtml(t('share.deleteBtn'))}</button>
+          <button type="button" class="btn btn-xs btn-share-edit" data-id="${escapeHtml(item.id)}">${icon('sliders-horizontal', { size: 12 })}<span>${escapeHtml(t('share.settingsBtn'))}</span></button>
+          <button type="button" class="btn btn-xs btn-share-del" data-id="${escapeHtml(item.id)}">${icon('trash-2', { size: 12 })}<span>${escapeHtml(t('share.deleteBtn'))}</span></button>
         </div>
       </div>
     </div>
@@ -219,7 +270,7 @@ function bindSharesListEvents(container) {
   if (!container) return;
   const t = window.t || ((k) => k);
 
-  container.querySelectorAll('.btn-copy-share-card').forEach(btn => {
+  container.querySelectorAll('.btn-copy-share-card, .btn-copy-share-safe-card').forEach(btn => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const url = btn.getAttribute('data-url');
@@ -375,6 +426,8 @@ function renderModalSharesList() {
 }
 
 function initSharesHubModal() {
+  ensureChannelSyncSubscription();
+  syncHubChannelBar();
   const t = window.t || ((k) => k);
   if (el.sharesRepoFilter && state.repos) {
     const curVal = el.sharesRepoFilter.value;
@@ -386,6 +439,18 @@ function initSharesHubModal() {
 
   if (hubModalEventsBound) return;
   hubModalEventsBound = true;
+
+  el.hubShareChannelPills?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.hub-channel-pill');
+    if (!btn) return;
+    const ch = btn.getAttribute('data-channel');
+    if (ch) setShareChannel(ch);
+  });
+
+  window.addEventListener('i18n-changed', () => {
+    syncHubChannelBar();
+    renderModalSharesList();
+  });
 
   el.sharesRepoFilter?.addEventListener('change', () => renderModalSharesList());
 
@@ -411,14 +476,22 @@ function initSharesHubModal() {
     }
   });
 
-  document.querySelectorAll('#sharesHubModal .share-metric-card').forEach(card => {
-    card.addEventListener('click', () => {
-      const f = card.getAttribute('data-filter');
-      if (!f) return;
-      document.querySelectorAll('#sharesHubModal .share-metric-card').forEach(c => c.classList.remove('active'));
-      card.classList.add('active');
-      if (el.sharesStatusFilter) el.sharesStatusFilter.value = f;
-      renderModalSharesList();
+  const activateMetricCard = (card) => {
+    const f = card.getAttribute('data-filter');
+    if (!f) return;
+    document.querySelectorAll('#sharesHubModal .share-metric-card').forEach(c => c.classList.remove('active'));
+    card.classList.add('active');
+    if (el.sharesStatusFilter) el.sharesStatusFilter.value = f;
+    renderModalSharesList();
+  };
+
+  document.querySelectorAll('#sharesHubModal .share-metric-card[data-filter]').forEach(card => {
+    card.addEventListener('click', () => activateMetricCard(card));
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        activateMetricCard(card);
+      }
     });
   });
 
@@ -438,6 +511,7 @@ export function openSharesHub(targetFilter = null) {
       card.classList.toggle('active', card.getAttribute('data-filter') === targetFilter);
     });
   }
+  syncHubChannelBar();
   renderModalSharesList();
   openModal(el.sharesHubModal);
 }

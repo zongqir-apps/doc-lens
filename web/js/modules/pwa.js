@@ -157,6 +157,7 @@ function applyPwaUpdateNow() {
 }
 
 async function checkServerVersion(force = false) {
+  if (state.isShareMode) return { updated: false };
   if (!navigator.onLine) return { updated: false, offline: true };
   const now = Date.now();
   if (!force && now - pwaState.lastCheckAt < 20000) {
@@ -507,8 +508,8 @@ export function initPwaExperience() {
     }
   }
 
-  // 注册 Service Worker（安全上下文 / localhost 生效，纯 HTTP 通道静默降级仍保有 /api/version 感知）
-  if ('serviceWorker' in navigator && (window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  // 注册 Service Worker（仅主站登录场景注册；访客分享页跳过，避免请求受 CF Access 保护的 / 与 /sw.js）
+  if (!state.isShareMode && 'serviceWorker' in navigator && (window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then((reg) => {
         pwaState.swError = '';

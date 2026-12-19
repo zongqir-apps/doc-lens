@@ -76,23 +76,87 @@ async function loadCurrentDocShare(repoId, relPath) {
 // =========================================================================
 // 多通道分享核心：由后端 config.yaml 的 share_channels 动态下发，默认使用当前网络
 // =========================================================================
+const channelChangeListeners = new Set();
+
+function stripLeadingSymbol(raw) {
+  return String(raw || '')
+    .replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\s]+/u, '')
+    .trim();
+}
+
+function deriveChannelShortLabel(label, fallback) {
+  const clean = stripLeadingSymbol(label) || String(fallback || '');
+  const idx = clean.indexOf('(');
+  const zhIdx = clean.indexOf('（');
+  const cut = (idx > 0 && zhIdx > 0) ? Math.min(idx, zhIdx) : Math.max(idx, zhIdx);
+  return (cut > 0 ? clean.slice(0, cut) : clean).trim() || clean;
+}
+
+function resolveChannelIconName(key, origin) {
+  const k = String(key || '').toLowerCase();
+  const o = typeof origin === 'string' ? origin.toLowerCase() : '';
+  if (k === 'current') return 'compass';
+  if (k === 'fn' || k.includes('direct') || k.includes('ipv6') || o.includes('fn.') || o.startsWith('http://')) {
+    return 'zap';
+  }
+  return 'globe';
+}
+
+function renderChannelPillInner(cfg) {
+  const iconName = cfg && cfg.iconName ? cfg.iconName : 'globe';
+  const label = cfg && cfg.label ? cfg.label : '';
+  return `${icon(iconName, { size: 12.5 })}<span>${escapeHtml(label)}</span>`;
+}
+
 let SHARE_CHANNEL_ORDER = ['current'];
 
 let SHARE_CHANNEL_CONFIGS = {
   current: {
     key: 'current',
     label: '当前网络',
+    shortLabel: '当前网络',
+    iconName: 'compass',
     origin: () => window.location.origin,
     tip: '当前网络 (以当前浏览器地址栏所在的网址为准)',
     title: '使用当前网页所在的域名地址'
   }
 };
 
+export function onShareChannelChange(listener) {
+  if (typeof listener !== 'function') return () => {};
+  channelChangeListeners.add(listener);
+  return () => channelChangeListeners.delete(listener);
+}
+
+function notifyShareChannelListeners(activeChannel) {
+  channelChangeListeners.forEach((fn) => {
+    try { fn(activeChannel); } catch (_) {}
+  });
+}
+
+export function getShareChannelList() {
+  return SHARE_CHANNEL_ORDER
+    .map((key) => SHARE_CHANNEL_CONFIGS[key])
+    .filter(Boolean);
+}
+
+export function getActiveShareChannelConfig() {
+  const ch = getActiveShareChannel();
+  return SHARE_CHANNEL_CONFIGS[ch] || SHARE_CHANNEL_CONFIGS.current;
+}
+
+export function formatShareChannelPillContent(cfg) {
+  return renderChannelPillInner(cfg);
+}
+
 export function configureShareChannels(channels) {
   const t = window.t || ((k) => k);
+  const currentLabel = t('share.channelCurrent') || '当前网络';
   const currentCfg = {
     key: 'current',
-    label: t('share.channelCurrent') || '当前网络',
+    label: currentLabel,
+    shortLabel: t('share.channelCurrentShort') || currentLabel,
+    iconName: 'compass',
     origin: () => window.location.origin,
     tip: t('share.channelCurrentTip') || '当前网络 (以当前浏览器地址栏所在的网址为准)',
     title: t('share.channelCurrentTitle') || '使用当前网页所在的域名地址'
@@ -103,12 +167,15 @@ export function configureShareChannels(channels) {
     for (const ch of channels) {
       if (!ch || !ch.key || !ch.origin) continue;
       const cleanOrigin = String(ch.origin).replace(/\/+$/, '');
+      const cleanLabel = stripLeadingSymbol(ch.label) || ch.key;
       nextConfigs[ch.key] = {
         key: ch.key,
-        label: ch.label || ch.key,
+        label: cleanLabel,
+        shortLabel: deriveChannelShortLabel(cleanLabel, ch.key),
+        iconName: resolveChannelIconName(ch.key, cleanOrigin),
         origin: cleanOrigin,
-        tip: ch.tip || cleanOrigin,
-        title: ch.title || ch.tip || cleanOrigin
+        tip: stripLeadingSymbol(ch.tip) || cleanOrigin,
+        title: stripLeadingSymbol(ch.title) || stripLeadingSymbol(ch.tip) || cleanOrigin
       };
       nextOrder.push(ch.key);
     }
@@ -125,30 +192,36 @@ export function configureShareChannels(channels) {
   if (el.shareChannelPills) {
     el.shareChannelPills.innerHTML = nextOrder.map(key => {
       const cfg = nextConfigs[key];
-      return `<button type="button" class="share-channel-pill" data-channel="${escapeHtml(key)}" title="${escapeHtml(cfg.title || '')}">${escapeHtml(cfg.label)}</button>`;
+      return `<button type="button" class="share-channel-pill" data-channel="${escapeHtml(key)}" title="${escapeHtml(cfg.title || '')}">${renderChannelPillInner(cfg)}</button>`;
     }).join('');
   }
-  updateShareChannelUI(getActiveShareChannel());
+  const active = getActiveShareChannel();
+  updateShareChannelUI(active);
+  notifyShareChannelListeners(active);
 }
 
 function getDefaultShareChannel() {
   return SHARE_CHANNEL_ORDER.length > 0 ? SHARE_CHANNEL_ORDER[0] : 'current';
 }
 
-function getActiveShareChannel() {
-  const saved = localStorage.getItem('doc_lens_share_channel');
-  if (saved && SHARE_CHANNEL_CONFIGS[saved]) return saved;
+export function getActiveShareChannel() {
+  try {
+    const saved = localStorage.getItem('doc_lens_share_channel');
+    if (saved && SHARE_CHANNEL_CONFIGS[saved]) return saved;
+  } catch (e) {}
   return getDefaultShareChannel();
 }
 
-function getSelectedShareOrigin() {
-  const ch = getActiveShareChannel();
+function getSelectedShareOrigin(channelKeyOverride = '') {
+  const ch = (channelKeyOverride && SHARE_CHANNEL_CONFIGS[channelKeyOverride])
+    ? channelKeyOverride
+    : getActiveShareChannel();
   const cfg = SHARE_CHANNEL_CONFIGS[ch] || SHARE_CHANNEL_CONFIGS.current;
   return typeof cfg.origin === 'function' ? cfg.origin() : cfg.origin;
 }
 
-export function getShareUrl(shareId, withPasscode = false, passcode = '') {
-  const base = getSelectedShareOrigin();
+export function getShareUrl(shareId, withPasscode = false, passcode = '', channelKeyOverride = '') {
+  const base = getSelectedShareOrigin(channelKeyOverride);
   let url = `${base}/s/${shareId}`;
   if (withPasscode && passcode) {
     url += `?pwd=${encodeURIComponent(passcode)}`;
@@ -167,6 +240,7 @@ export function setShareChannel(channelKey) {
   if (currentDocActiveShare && el.shareActiveUrlInput) {
     el.shareActiveUrlInput.value = getShareUrl(currentDocActiveShare.id);
   }
+  notifyShareChannelListeners(channelKey);
 }
 
 function updateShareChannelUI(activeChannel) {

@@ -228,9 +228,9 @@ test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide i
   }
 
   const indexHtml = fs.readFileSync(path.join(repoRoot, 'web/index.html'), 'utf8');
-  const lucidePos = indexHtml.indexOf('<script defer src="/js/lucide.min.js"></script>');
-  const appPos = indexHtml.indexOf('<script type="module" src="/js/app.js"></script>');
-  assert.ok(lucidePos > 0 && lucidePos < appPos, 'index.html must defer-load /js/lucide.min.js before app.js');
+  const lucidePos = indexHtml.indexOf('<script data-cfasync="false" defer src="/js/lucide.min.js"></script>');
+  const appPos = indexHtml.indexOf('<script data-cfasync="false" type="module" src="/js/app.js"></script>');
+  assert.ok(lucidePos > 0 && lucidePos < appPos, 'index.html must defer-load /js/lucide.min.js before app.js with data-cfasync="false"');
 
   const firstPartyTargets = [
     path.join(repoRoot, 'web/index.html'),
@@ -284,7 +284,7 @@ test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide i
     if (src.includes('dl-icon')) strayDlIcons.push(`web/css/${cssFile}`);
   }
 
-  assert.equal(htmlLucideCount, 119, `expected 119 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
+  assert.equal(htmlLucideCount, 120, `expected 120 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
   assert.deepEqual(rawSvgs, [], `found unmigrated raw <svg> tags:\n${rawSvgs.join('\n')}`);
   assert.deepEqual(unknownIcons, [], `found invalid Lucide icon names:\n${unknownIcons.join('\n')}`);
   assert.deepEqual(strayDlIcons, [], `found leftover dl-icon references:\n${strayDlIcons.join('\n')}`);
@@ -340,4 +340,70 @@ test('UI refinement guards: zero native dialogs/glyphs, prism load order, mobile
   assert.ok(refineCss.includes('html.reading-select-lock'), '12-ui-refinement.css must style reading-select-lock');
   const swSrc = fs.readFileSync(path.join(repoRoot, 'web/sw.js'), 'utf8');
   assert.ok(swSrc.includes('!resp.redirected') || swSrc.includes('resp.redirected'), 'sw.js must refuse caching redirected Cloudflare Access responses');
+
+  // Share Hub UI polish & dual-channel regression guards
+  assert.ok(indexHtml.includes('id="hubShareChannelBar"') && indexHtml.includes('id="hubShareChannelPills"'), 'Share Hub must expose synchronized multi-channel switcher bar');
+  const shareHubCss = fs.readFileSync(path.join(repoRoot, 'web/css/08b-share-hub.css'), 'utf8');
+  assert.ok(/\.share-card-views-tag\s*\{[^}]*display:\s*inline-flex;[^}]*white-space:\s*nowrap;/s.test(shareHubCss), '08b-share-hub.css must keep .share-card-views-tag inline-flex and nowrap');
+  assert.ok(/\.shares-hub-modal-body\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*gap:/s.test(shareHubCss), '08b-share-hub.css must space Share Hub sections vertically');
+  assert.ok(/\.shares-repo-filter,\s*\.shares-status-filter\s*\{[^}]*background-image:/s.test(shareHubCss), '08b-share-hub.css must render dropdown chevrons for filter selects');
+  const polishCss = fs.readFileSync(path.join(repoRoot, 'web/css/11-polish-print.css'), 'utf8');
+  assert.ok(/\.metric-label-with-dot\s*\{[^}]*justify-content:\s*flex-start;/s.test(polishCss), '11-polish-print.css must left-align .metric-label-with-dot to match KPI numbers');
+
+  const pwaSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/pwa.js'), 'utf8');
+  assert.ok(pwaSrc.includes('if (state.isShareMode) return { updated: false };') && pwaSrc.includes('!state.isShareMode && \'serviceWorker\' in navigator'), 'pwa.js must skip SW registration and /api/version checks in public share mode');
+});
+
+test('share-admin multi-channel state: strips emoji labels, switches channels, and notifies hub subscribers', async () => {
+  const {
+    configureShareChannels,
+    getActiveShareChannelConfig,
+    getShareChannelList,
+    getShareUrl,
+    onShareChannelChange,
+    setShareChannel
+  } = await import('../../web/js/modules/share-admin.js');
+
+  const origLS = globalThis.localStorage;
+  const origWin = globalThis.window;
+  const store = new Map();
+  try {
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k)
+    };
+    globalThis.window = { location: { origin: 'https://docs.example.com' } };
+
+    const events = [];
+    const unsub = onShareChannelChange((ch) => events.push(ch));
+    configureShareChannels([
+      { key: 'doc', label: '🌐 外网通用 (share.example.com)', origin: 'https://share.example.com/', tip: 'HTTPS' },
+      { key: 'fn', label: '⚡ 飞牛直连 (direct.example.com)', origin: 'http://direct.example.com:18086/', tip: 'IPv6' }
+    ]);
+
+    const list = getShareChannelList();
+    assert.deepEqual(list.map((c) => c.key), ['doc', 'fn', 'current']);
+    assert.equal(list[0].label, '外网通用 (share.example.com)');
+    assert.equal(list[0].shortLabel, '外网通用');
+    assert.equal(list[0].iconName, 'globe');
+    assert.equal(list[1].label, '飞牛直连 (direct.example.com)');
+    assert.equal(list[1].shortLabel, '飞牛直连');
+    assert.equal(list[1].iconName, 'zap');
+
+    assert.equal(getActiveShareChannelConfig().key, 'doc');
+    assert.equal(getShareUrl('abc123', false), 'https://share.example.com/s/abc123');
+    assert.equal(getShareUrl('abc123', true, '8392'), 'https://share.example.com/s/abc123?pwd=8392');
+
+    setShareChannel('fn');
+    assert.equal(getActiveShareChannelConfig().key, 'fn');
+    assert.equal(getShareUrl('abc123', false), 'http://direct.example.com:18086/s/abc123');
+    assert.deepEqual(events, ['doc', 'fn']);
+    unsub();
+  } finally {
+    if (origLS === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = origLS;
+    if (origWin === undefined) delete globalThis.window;
+    else globalThis.window = origWin;
+  }
 });

@@ -13,10 +13,41 @@
   }
 
   .shares-hub-modal-body {
+    gap: 10px !important;
     padding: 12px 10px !important;
     max-height: calc(90vh - 58px) !important;
     overflow-x: hidden !important;
     box-sizing: border-box !important;
+  }
+
+  /* 移动端多通道切换条 */
+  .hub-channel-bar {
+    padding: 8px 10px !important;
+    gap: 6px !important;
+  }
+
+  .hub-channel-top {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 6px !important;
+  }
+
+  .hub-channel-pills {
+    width: 100% !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 5px !important;
+  }
+
+  .hub-channel-pill {
+    flex: 1 1 auto !important;
+    justify-content: center !important;
+    font-size: 11.5px !important;
+    padding: 0 8px !important;
+  }
+
+  .hub-channel-tip {
+    font-size: 11px !important;
   }
 
   /* 统计指标卡片改为顺滑的横向无级滑轨 */
@@ -240,9 +271,10 @@
     box-sizing: border-box !important;
   }
 
-  .share-card-url-left .url-label {
+  .share-card-url-left .url-label,
+  .share-url-channel-badge {
     flex-shrink: 0 !important;
-    font-size: 11px !important;
+    font-size: 10.5px !important;
   }
 
   .url-input-compact {
@@ -317,11 +349,5 @@
     display: flex !important;
     align-items: center !important;
     gap: 6px !important;
-  }
-
-  .btn-toggle-share-state,
-  .btn-revoke-link {
-    font-size: 11.5px !important;
-    padding: 3px 8px !important;
   }
 }

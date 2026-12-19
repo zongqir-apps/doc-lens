@@ -57,6 +57,15 @@ async function initApp() {
   bindGlobalKeybindings();
   initAudioPlayer();
   initFabDragAndPosition();
+
+  // 提前识别访客分享模式，避免 PWA 在访客页注册 SW 或轮询受 CF Access 保护的 / 与 /api/version
+  const initPath = window.location.pathname;
+  const shareMatch = initPath.match(/^\/(s|share)\/([a-zA-Z0-9_-]+)\/?$/);
+  if (shareMatch) {
+    state.isShareMode = true;
+    state.shareId = shareMatch[2];
+    document.body.classList.add('is-share-mode');
+  }
   initPwaExperience();
 
   document.addEventListener('visibilitychange', () => {
@@ -105,8 +114,6 @@ async function initApp() {
   });
 
   // 检查是否为对外公开分享专属链接 (/s/:id 或 /share/:id)
-  const initPath = window.location.pathname;
-  const shareMatch = initPath.match(/^\/(s|share)\/([a-zA-Z0-9_-]+)\/?$/);
   if (shareMatch) {
     state.isShareMode = true;
     state.shareId = shareMatch[2];
@@ -277,6 +284,9 @@ function bindDOMElements() {
   el.sharesHubBtn = document.getElementById('sharesHubBtn');
   el.sharesCountBadge = document.getElementById('sharesCountBadge');
   el.sharesHubModal = document.getElementById('sharesHubModal');
+  el.hubShareChannelBar = document.getElementById('hubShareChannelBar');
+  el.hubShareChannelPills = document.getElementById('hubShareChannelPills');
+  el.hubShareChannelTip = document.getElementById('hubShareChannelTip');
   el.sharesListContainer = document.getElementById('sharesListContainer');
   el.sharesSearchInput = document.getElementById('sharesSearchInput');
   el.sharesClearSearchBtn = document.getElementById('sharesClearSearchBtn');
