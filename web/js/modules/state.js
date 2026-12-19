@@ -74,7 +74,8 @@ export const pwaState = {
   lastCheckAt: 0,
   updateDismissed: false,
   reloading: false,
-  isStandalone: false
+  isStandalone: false,
+  navIndex: 0
 };
 
 // --- 3. 离线书架 + 整专栏/整目录一键离线缓存 ---

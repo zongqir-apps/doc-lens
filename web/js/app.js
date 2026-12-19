@@ -8,7 +8,7 @@ import { initMermaid } from './modules/mermaid.js';
 import { initMermaidLightboxEvents } from './modules/mermaid-lightbox.js';
 import { initMindmapEvents, openDocMindmap } from './modules/mindmap.js';
 import { applyTheme, applyTtsCapability, bindGlobalKeybindings, closeAllModals, closeMobileSidebar, closeModal, initFabDragAndPosition, initFontPreferences, initI18nListener, initSessionSecurityActions, initSidebarTabs, toggleMobileSidebar } from './modules/preferences.js';
-import { handlePwaShortcutAction, initPwaExperience } from './modules/pwa.js';
+import { handlePwaShortcutAction, initPwaExperience, replaceAppHistory, syncPwaNavIndexFromHistory } from './modules/pwa.js';
 import { initReadingProgressTracker, routeTo } from './modules/reader.js';
 import { clearModalSearch, onModalSearchInput, onModalSearchKeydown, openQuickSearchModal, switchSearchMode, triggerModalSearch } from './modules/search.js';
 import { copyActiveSharePasscode, copyMainShareUrl, copySafeShareUrl, generateRandomPasscode, handleActiveExpireChange, handleActiveRemovePasscode, handleActiveSavePasscode, handleCancelShare, handleStartShare, setShareChannel } from './modules/share-admin.js';
@@ -77,8 +77,9 @@ async function initApp() {
   renderRecentReads();
   renderFavorites();
 
-  window.addEventListener('popstate', () => {
+  window.addEventListener('popstate', (event) => {
     if (state.isInternalHashChange) return;
+    syncPwaNavIndexFromHistory(event.state);
     const sm = window.location.pathname.match(/^\/(s|share)\/([a-zA-Z0-9_-]+)\/?$/);
     if (sm) {
       const targetShareId = sm[2];
@@ -142,7 +143,7 @@ async function initApp() {
       urlParams.delete('passcode');
       const remaining = urlParams.toString();
       const scrubbedUrl = window.location.pathname + (remaining ? '?' + remaining : '') + window.location.hash;
-      try { window.history.replaceState(null, '', scrubbedUrl); } catch (_) {}
+      replaceAppHistory(scrubbedUrl);
     }
     await loadSharedDoc(state.shareId, effectivePass, initSubpath);
     return;
@@ -162,7 +163,7 @@ async function initApp() {
     } else if (state.repos.length > 0) {
       const savedRepoId = localStorage.getItem('doc_lens_last_repo');
       const defaultRepo = state.repos.find(r => r.ID === savedRepoId) || state.repos.find(r => r.ID === 'world_lens') || state.repos[0];
-      await selectRepo(defaultRepo.ID, true);
+      await selectRepo(defaultRepo.ID, true, { replaceHistory: true });
       if (window.location.pathname === '/' || window.location.pathname === defaultRepo.RoutePrefix) {
         const lastDoc = localStorage.getItem('doc_lens_last_active_' + defaultRepo.ID);
         if (!lastDoc) {

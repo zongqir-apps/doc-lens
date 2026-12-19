@@ -71,8 +71,10 @@ export async function handleLoginSubmit(e) {
     if (curPath && curPath !== '/') {
       await routeTo(curPath, false);
     } else if (state.repos.length > 0) {
-      await selectRepo(state.repos[0].ID);
-      renderWelcomeDashboard();
+      await selectRepo(state.repos[0].ID, true, { replaceHistory: true });
+      if (window.location.pathname === '/' || window.location.pathname === state.repos[0].RoutePrefix) {
+        renderWelcomeDashboard();
+      }
     }
   } catch (err) {
     if (el.loginError) el.loginError.textContent = '网络通信失败，请检查服务状态';
@@ -207,7 +209,7 @@ export function restoreSidebarScroll(repoID) {
   } catch (e) {}
 }
 
-export async function selectRepo(repoID, restoreLastActive = true) {
+export async function selectRepo(repoID, restoreLastActive = true, options = {}) {
   const repo = state.repos.find(r => r.ID === repoID);
   if (!repo) return;
   state.currentRepo = repo;
@@ -231,7 +233,8 @@ export async function selectRepo(repoID, restoreLastActive = true) {
     const lastDoc = localStorage.getItem('doc_lens_last_active_' + repoID);
     const cleanPrefix = '/' + (repo.RoutePrefix || '').replace(/^\/+|\/+$/g, '');
     if (lastDoc && lastDoc !== '/' && lastDoc !== cleanPrefix) {
-      await routeTo(lastDoc, true);
+      const replaceHistory = Boolean(options && options.replaceHistory);
+      await routeTo(lastDoc, !replaceHistory, { replaceState: replaceHistory });
       restoreSidebarScroll(repoID);
       return;
     }

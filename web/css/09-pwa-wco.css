@@ -289,12 +289,18 @@ textarea {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Standalone 独立模式后退按钮 */
+/* Standalone 独立模式后退按钮（仅桌面端 PWA 显示，移动端由系统返回手势接管） */
 .pwa-back-btn {
   width: 32px;
   height: 32px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
+}
+
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  .pwa-back-btn {
+    display: none !important;
+  }
 }
 
 /* 离线状态角标 */

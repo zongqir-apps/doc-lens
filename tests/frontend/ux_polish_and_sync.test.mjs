@@ -412,3 +412,135 @@ test('share-admin multi-channel state: strips emoji labels, switches channels, a
     else globalThis.window = origWin;
   }
 });
+
+test('pwa back button hides on mobile/touch, shows on desktop PWA only with true in-app back history', async () => {
+  const {
+    PWA_NAV_INDEX_KEY,
+    initPwaHistoryTracker,
+    isMobilePwaDevice,
+    pushAppHistory,
+    replaceAppHistory,
+    shouldShowPwaBackBtn,
+    syncPwaNavIndexFromHistory
+  } = await import('../../web/js/modules/pwa.js');
+  const { pwaState } = await import('../../web/js/modules/state.js');
+
+  const fineMatch = () => ({ matches: false });
+  const coarseMatch = (q) => ({ matches: q.includes('pointer: coarse') });
+
+  // Device classification matrix
+  assert.equal(isMobilePwaDevice({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Xiaomi)', innerWidth: 393, matchMedia: coarseMatch }), true);
+  assert.equal(isMobilePwaDevice({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Xiaomi)', innerWidth: 860, matchMedia: coarseMatch }), true);
+  assert.equal(isMobilePwaDevice({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', innerWidth: 852, matchMedia: coarseMatch }), true);
+  assert.equal(isMobilePwaDevice({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', innerWidth: 1024, matchMedia: coarseMatch }), true);
+  assert.equal(isMobilePwaDevice({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', innerWidth: 1280, matchMedia: fineMatch }), false);
+  assert.equal(isMobilePwaDevice({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)', innerWidth: 960, matchMedia: fineMatch }), false);
+  assert.equal(isMobilePwaDevice({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', innerWidth: 720, matchMedia: fineMatch }), true);
+
+  // Pure visibility matrix
+  assert.equal(shouldShowPwaBackBtn({ isStandalone: true, isMobile: true, navIndex: 3, historyLength: 5 }), false);
+  assert.equal(shouldShowPwaBackBtn({ isStandalone: false, isMobile: false, navIndex: 3, historyLength: 5 }), false);
+  assert.equal(shouldShowPwaBackBtn({ isStandalone: true, isMobile: false, navIndex: 0, historyLength: 5 }), false);
+  assert.equal(shouldShowPwaBackBtn({ isStandalone: true, isMobile: false, navIndex: 2, historyLength: 1 }), false);
+  assert.equal(shouldShowPwaBackBtn({ isStandalone: true, isMobile: false, navIndex: 1, historyLength: 2 }), true);
+
+  // Full history lifecycle simulation
+  const origWin = globalThis.window;
+  const origDoc = globalThis.document;
+  const origStandalone = pwaState.isStandalone;
+  const origNavIndex = pwaState.navIndex;
+  const backBtnEl = { style: { display: 'none' } };
+  const stack = [{ state: null, url: 'https://docs.example.com/' }];
+  let cursor = 0;
+
+  try {
+    globalThis.document = {
+      getElementById: (id) => (id === 'pwaBackBtn' ? backBtnEl : null)
+    };
+    globalThis.window = {
+      innerWidth: 1280,
+      matchMedia: fineMatch,
+      location: { href: 'https://docs.example.com/' },
+      history: {
+        get length() { return stack.length; },
+        get state() { return stack[cursor].state; },
+        pushState(st, _title, url) {
+          stack.splice(cursor + 1);
+          stack.push({ state: st, url });
+          cursor = stack.length - 1;
+        },
+        replaceState(st, _title, url) {
+          stack[cursor] = { state: st, url };
+        }
+      }
+    };
+    pwaState.isStandalone = true;
+
+    // 1. Cold start on / -> navIndex 0, button hidden
+    assert.equal(initPwaHistoryTracker(), 0);
+    assert.equal(stack[0].state[PWA_NAV_INDEX_KEY], 0);
+    assert.equal(backBtnEl.style.display, 'none');
+
+    // 2. Cold start auto-restores last doc via replaceState -> still navIndex 0, button stays hidden
+    assert.equal(replaceAppHistory('/os/last-doc.md'), 0);
+    assert.equal(stack.length, 1);
+    assert.equal(stack[0].state[PWA_NAV_INDEX_KEY], 0);
+    assert.equal(backBtnEl.style.display, 'none');
+
+    // 3. User navigates to another doc -> navIndex 1, button appears on desktop PWA
+    assert.equal(pushAppHistory('/os/next-doc.md'), 1);
+    assert.equal(stack.length, 2);
+    assert.equal(stack[1].state[PWA_NAV_INDEX_KEY], 1);
+    assert.equal(backBtnEl.style.display, 'inline-flex');
+
+    // 4. TOC anchor replaceState preserves navIndex 1
+    assert.equal(replaceAppHistory('/os/next-doc.md#section-1'), 1);
+    assert.equal(stack[1].state[PWA_NAV_INDEX_KEY], 1);
+    assert.equal(backBtnEl.style.display, 'inline-flex');
+
+    // 5. User navigates back to initial entry -> popstate syncs navIndex 0, button hides even though history.length is still 2
+    cursor = 0;
+    assert.equal(syncPwaNavIndexFromHistory(stack[cursor].state), 0);
+    assert.equal(globalThis.window.history.length, 2);
+    assert.equal(backBtnEl.style.display, 'none');
+
+    // 6. User navigates forward -> popstate restores navIndex 1, button reappears
+    cursor = 1;
+    assert.equal(syncPwaNavIndexFromHistory(stack[cursor].state), 1);
+    assert.equal(backBtnEl.style.display, 'inline-flex');
+
+    // 7. Reloading on entry 1 preserves navIndex 1
+    assert.equal(initPwaHistoryTracker(), 1);
+    assert.equal(backBtnEl.style.display, 'inline-flex');
+
+    // 8. Resizing down to mobile viewport hides button immediately
+    globalThis.window.innerWidth = 390;
+    assert.equal(syncPwaNavIndexFromHistory(stack[cursor].state), 1);
+    assert.equal(backBtnEl.style.display, 'none');
+  } finally {
+    pwaState.isStandalone = origStandalone;
+    pwaState.navIndex = origNavIndex;
+    if (origWin === undefined) delete globalThis.window;
+    else globalThis.window = origWin;
+    if (origDoc === undefined) delete globalThis.document;
+    else globalThis.document = origDoc;
+  }
+
+  // CSS & router wiring static regression guards
+  const pwaCss = fs.readFileSync(path.join(repoRoot, 'web/css/09-pwa-wco.css'), 'utf8');
+  assert.ok(
+    /@media\s*\(max-width:\s*768px\),\s*\(hover:\s*none\)\s*and\s*\(pointer:\s*coarse\)\s*\{\s*\.pwa-back-btn\s*\{\s*display:\s*none\s*!important;\s*\}\s*\}/s.test(pwaCss),
+    '09-pwa-wco.css must force-hide .pwa-back-btn on mobile viewports and coarse touch devices'
+  );
+  const appSrc = fs.readFileSync(path.join(repoRoot, 'web/js/app.js'), 'utf8');
+  const treeSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/tree.js'), 'utf8');
+  const readerSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/reader.js'), 'utf8');
+  const tocSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/toc.js'), 'utf8');
+  const dashSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/dashboard.js'), 'utf8');
+  assert.ok(appSrc.includes('selectRepo(defaultRepo.ID, true, { replaceHistory: true })'), 'app.js cold start must replace history when restoring last doc');
+  assert.ok(appSrc.includes('syncPwaNavIndexFromHistory(event.state)'), 'app.js popstate must sync PWA nav index');
+  assert.ok(treeSrc.includes('routeTo(lastDoc, !replaceHistory, { replaceState: replaceHistory })'), 'tree.js selectRepo must support replaceState on cold restore');
+  assert.equal(readerSrc.includes('history.pushState('), false, 'reader.js must route pushState through pushAppHistory');
+  assert.equal(dashSrc.includes('history.pushState('), false, 'dashboard.js must route pushState through pushAppHistory');
+  assert.equal(tocSrc.includes('history.replaceState('), false, 'toc.js must route replaceState through replaceAppHistory');
+});

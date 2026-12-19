@@ -1,7 +1,7 @@
 import { icon } from './icons.js';
 import { scrollToAnchor } from './markdown.js';
 import { closeModal } from './preferences.js';
-import { showPwaToast } from './pwa.js';
+import { replaceAppHistory, showPwaToast } from './pwa.js';
 import { el } from './state.js';
 import { copyTextToClipboard, escapeHtml } from './utils.js';
 
@@ -359,7 +359,7 @@ export function generateTOC() {
       e.preventDefault();
       e.stopPropagation();
       const targetUrl = window.location.origin + window.location.pathname + window.location.search + '#' + encodeURIComponent(id);
-      try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + encodeURIComponent(id)); } catch (_) {}
+      replaceAppHistory(window.location.pathname + window.location.search + '#' + encodeURIComponent(id));
       h.scrollIntoView({ behavior: 'smooth', block: 'start' });
       const ok = await copyTextToClipboard(targetUrl);
       if (ok) showPwaToast(t('article.headingLinkCopied'), 2000);
@@ -381,7 +381,7 @@ export function generateTOC() {
     a.title = text;
     a.addEventListener('click', (e) => {
       e.preventDefault();
-      try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + encodeURIComponent(id)); } catch (_) {}
+      replaceAppHistory(window.location.pathname + window.location.search + '#' + encodeURIComponent(id));
       h.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     li.appendChild(a);
@@ -398,7 +398,7 @@ export function generateTOC() {
     mA.addEventListener('click', (e) => {
       e.preventDefault();
       closeModal(el.mobileTocModal);
-      try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + encodeURIComponent(id)); } catch (_) {}
+      replaceAppHistory(window.location.pathname + window.location.search + '#' + encodeURIComponent(id));
       h.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     mLi.appendChild(mA);

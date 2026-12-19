@@ -106,11 +106,95 @@ function initWindowControlsOverlay() {
   window.addEventListener('resize', scheduleSync, { passive: true });
 }
 
+export const PWA_NAV_INDEX_KEY = 'docLensNavIdx';
+
+function buildNavHistoryState(index) {
+  const prev = (typeof window !== 'undefined' && window.history && window.history.state && typeof window.history.state === 'object')
+    ? window.history.state
+    : {};
+  return { ...prev, [PWA_NAV_INDEX_KEY]: index };
+}
+
+export function isMobilePwaDevice(env = {}) {
+  const ua = typeof env.userAgent === 'string'
+    ? env.userAgent
+    : (typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '');
+  const matchMediaFn = env.matchMedia || (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia.bind(window) : null);
+  const width = typeof env.innerWidth === 'number'
+    ? env.innerWidth
+    : (typeof window !== 'undefined' ? window.innerWidth : 1280);
+
+  if (width > 0 && width <= 768) return true;
+  if (matchMediaFn && matchMediaFn('(hover: none) and (pointer: coarse)').matches) return true;
+  if (/Android|iPhone|iPod|Windows Phone|Mobile/i.test(ua)) return true;
+  return false;
+}
+
+export function shouldShowPwaBackBtn({
+  isStandalone = pwaState.isStandalone,
+  navIndex = pwaState.navIndex,
+  historyLength = (typeof window !== 'undefined' && window.history ? window.history.length : 1),
+  isMobile = isMobilePwaDevice()
+} = {}) {
+  return Boolean(isStandalone && !isMobile && navIndex > 0 && historyLength > 1);
+}
+
+export function initPwaHistoryTracker() {
+  if (typeof window === 'undefined' || !window.history) return 0;
+  const existing = window.history.state;
+  const existingIdx = (existing && typeof existing === 'object' && Number.isInteger(existing[PWA_NAV_INDEX_KEY]) && existing[PWA_NAV_INDEX_KEY] >= 0)
+    ? existing[PWA_NAV_INDEX_KEY]
+    : 0;
+  pwaState.navIndex = existingIdx;
+  try {
+    if (!existing || typeof existing !== 'object' || existing[PWA_NAV_INDEX_KEY] !== existingIdx) {
+      window.history.replaceState(buildNavHistoryState(existingIdx), '', window.location.href);
+    }
+  } catch (_) {}
+  updatePwaBackBtnVisibility();
+  return pwaState.navIndex;
+}
+
+export function pushAppHistory(url) {
+  const nextIdx = (Number.isInteger(pwaState.navIndex) && pwaState.navIndex >= 0 ? pwaState.navIndex : 0) + 1;
+  pwaState.navIndex = nextIdx;
+  if (typeof window !== 'undefined' && window.history) {
+    try {
+      window.history.pushState(buildNavHistoryState(nextIdx), '', url);
+    } catch (_) {}
+  }
+  updatePwaBackBtnVisibility();
+  return nextIdx;
+}
+
+export function replaceAppHistory(url) {
+  const curIdx = (Number.isInteger(pwaState.navIndex) && pwaState.navIndex >= 0) ? pwaState.navIndex : 0;
+  if (typeof window !== 'undefined' && window.history) {
+    try {
+      window.history.replaceState(buildNavHistoryState(curIdx), '', url);
+    } catch (_) {}
+  }
+  updatePwaBackBtnVisibility();
+  return curIdx;
+}
+
+export function syncPwaNavIndexFromHistory(histState) {
+  const st = (histState !== undefined && histState !== null)
+    ? histState
+    : (typeof window !== 'undefined' && window.history ? window.history.state : null);
+  if (st && typeof st === 'object' && Number.isInteger(st[PWA_NAV_INDEX_KEY]) && st[PWA_NAV_INDEX_KEY] >= 0) {
+    pwaState.navIndex = st[PWA_NAV_INDEX_KEY];
+  } else {
+    pwaState.navIndex = 0;
+  }
+  updatePwaBackBtnVisibility();
+  return pwaState.navIndex;
+}
+
 export function updatePwaBackBtnVisibility() {
-  const backBtn = document.getElementById('pwaBackBtn');
+  const backBtn = typeof document !== 'undefined' ? document.getElementById('pwaBackBtn') : null;
   if (!backBtn) return;
-  const isRoot = !state.currentPath || state.currentPath === '/';
-  const show = pwaState.isStandalone && !isRoot && window.history.length > 1;
+  const show = shouldShowPwaBackBtn();
   backBtn.style.display = show ? 'inline-flex' : 'none';
 }
 
@@ -327,7 +411,7 @@ export function handlePwaShortcutAction() {
     ['action', 'title', 'text', 'url'].forEach((k) => params.delete(k));
     const cleanSearch = params.toString();
     const nextUrl = window.location.pathname + (cleanSearch ? '?' + cleanSearch : '') + window.location.hash;
-    window.history.replaceState(null, '', nextUrl);
+    replaceAppHistory(nextUrl);
     if (action === 'search') {
       setTimeout(() => openQuickSearchModal(), 120);
     } else if (action === 'listen') {
@@ -402,6 +486,7 @@ export function initPwaExperience() {
     versionHint.textContent = window.t ? window.t('pwa.versionLabel', { ver }) : `当前版本: ${ver}`;
   }
 
+  initPwaHistoryTracker();
   detectStandaloneMode();
   initWindowControlsOverlay();
   updateOnlineBadge();
@@ -421,12 +506,15 @@ export function initPwaExperience() {
   if (window.matchMedia) {
     const mq = window.matchMedia('(display-mode: standalone)');
     if (mq.addEventListener) mq.addEventListener('change', detectStandaloneMode);
+    const coarseMq = window.matchMedia('(hover: none) and (pointer: coarse)');
+    if (coarseMq.addEventListener) coarseMq.addEventListener('change', updatePwaBackBtnVisibility);
   }
+  window.addEventListener('resize', updatePwaBackBtnVisibility, { passive: true });
 
   const backBtn = document.getElementById('pwaBackBtn');
   if (backBtn) {
     backBtn.addEventListener('click', () => {
-      if (window.history.length > 1) {
+      if (pwaState.navIndex > 0 && window.history.length > 1) {
         window.history.back();
       }
     });

@@ -9,7 +9,7 @@ import { renderDocPagination } from './pagination.js';
 import { cancelBackgroundPrefetch, scheduleSiblingDirectoryPrefetch } from './prefetch.js';
 import { openMobileSidebar } from './preferences.js';
 import { cacheCurrentDocOffline } from './pwa-offline.js';
-import { showPwaToast, updatePwaBackBtnVisibility } from './pwa.js';
+import { pushAppHistory, replaceAppHistory, showPwaToast, updatePwaBackBtnVisibility } from './pwa.js';
 import { highlightAndScrollToSearchMatch } from './search.js';
 import { openShareModal } from './share-admin.js';
 import { el, state } from './state.js';
@@ -357,8 +357,15 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
   captureCurrentDocScroll(true);
   const routeOpts = (options && typeof options === 'object') ? options : {};
   const decodedPath = safeDecodeURIComponent(urlPath).replace(/\/+$/, '') || '/';
-  if (pushState) {
-    history.pushState(null, '', decodedPath);
+  const currentUrlPath = safeDecodeURIComponent(window.location.pathname).replace(/\/+$/, '') || '/';
+  if (routeOpts.replaceState) {
+    replaceAppHistory(decodedPath);
+  } else if (pushState) {
+    if (decodedPath !== currentUrlPath) {
+      pushAppHistory(decodedPath);
+    } else if (window.location.hash) {
+      replaceAppHistory(decodedPath);
+    }
   }
   state.currentPath = decodedPath;
   updatePwaBackBtnVisibility();

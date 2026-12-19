@@ -1,6 +1,7 @@
 import { icon, SVG_ICONS } from './icons.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { openMobileSidebar } from './preferences.js';
+import { pushAppHistory } from './pwa.js';
 import { routeTo } from './reader.js';
 import { openQuickSearchModal } from './search.js';
 import { el, state } from './state.js';
@@ -396,7 +397,7 @@ export function renderWelcomeDashboard() {
       await selectRepo(repoId, false);
       state.currentDoc = null;
       state.currentPath = targetRepo.RoutePrefix || '/';
-      try { window.history.pushState(null, '', targetRepo.RoutePrefix || '/'); } catch (_) {}
+      pushAppHistory(targetRepo.RoutePrefix || '/');
       renderWelcomeDashboard();
       if (el.contentArea) el.contentArea.scrollTo({ top: 0, behavior: 'smooth' });
     });
