@@ -161,96 +161,6 @@ func TestSecurity_RateLimiters(t *testing.T) {
 	}
 }
 
-func TestSecurity_TaskPromptTruncationAndLimits(t *testing.T) {
-	tempDir, err := os.MkdirTemp("", "doclens_task_test_*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(tempDir)
-
-	repo := &RepoConfig{
-		ID:          "test_repo",
-		Name:        "Test Repo",
-		Path:        tempDir,
-		RoutePrefix: "/test",
-	}
-	rm := NewRepoManager([]RepoConfig{*repo})
-	cfg := &Config{
-		StateDir: tempDir,
-		AI: AIConfig{
-			RunnerCmd: "echo",
-		},
-	}
-	tm := NewTaskManager(cfg, rm, nil)
-
-	// 1. 空 Prompt 拒绝
-	if _, err := tm.SubmitTask("draft", "test_repo", "", "   "); err == nil {
-		t.Fatalf("expected empty prompt to be rejected")
-	}
-
-	// 2. 超长 Prompt (>5000 字符) 拒绝
-	hugePrompt := strings.Repeat("A", 5001)
-	if _, err := tm.SubmitTask("draft", "test_repo", "", hugePrompt); err == nil {
-		t.Fatalf("expected prompt > 5000 to be rejected")
-	}
-
-	// 3. 正常 2000 字符 Prompt，内存保留 2000 字符，Task.Prompt (持久化) 截断为 500 字符
-	longPrompt := strings.Repeat("中", 2000)
-	task, err := tm.SubmitTask("draft", "test_repo", "", longPrompt)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if len([]rune(task.Prompt)) > 510 { // 500 runes + "..."
-		t.Fatalf("expected Task.Prompt to be truncated to <= 510 runes, got %d", len([]rune(task.Prompt)))
-	}
-	if len([]rune(task.rawPrompt)) != 2000 {
-		t.Fatalf("expected task.rawPrompt to retain full 2000 characters in memory, got %d", len([]rune(task.rawPrompt)))
-	}
-}
-
-func TestSecurity_ReadTaskLogTailLimit(t *testing.T) {
-	tempDir, err := os.MkdirTemp("", "doclens_log_test_*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(tempDir)
-
-	repo := &RepoConfig{
-		ID:          "test_repo",
-		Name:        "Test Repo",
-		Path:        tempDir,
-		RoutePrefix: "/test",
-	}
-	rm := NewRepoManager([]RepoConfig{*repo})
-	cfg := &Config{
-		StateDir: tempDir,
-	}
-	tm := NewTaskManager(cfg, rm, nil)
-
-	// 创建一个测试日志文件 (1MB)
-	logDir := filepath.Join(tempDir, "logs")
-	_ = os.MkdirAll(logDir, 0755)
-	logPath := filepath.Join(logDir, "test.log")
-	bigData := strings.Repeat("0123456789abcdef", 64*1024) // 1MB
-	_ = os.WriteFile(logPath, []byte(bigData), 0644)
-
-	task := &Task{
-		ID:      "test_task",
-		LogFile: logPath,
-	}
-	tm.tasks = []*Task{task}
-
-	// 即使传入 100MB tailBytes，也必须被硬限制为最多 512KB
-	content, err := tm.ReadTaskLog("test_task", 100*1024*1024)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(content) > 512*1024 {
-		t.Fatalf("expected log read to be capped at 512KB, got %d bytes", len(content))
-	}
-}
-
 func TestSecurity_HttpMaxBytesReader(t *testing.T) {
 	tempDir, err := os.MkdirTemp("", "doclens_http_test_*")
 	if err != nil {
@@ -265,6 +175,8 @@ func TestSecurity_HttpMaxBytesReader(t *testing.T) {
 		RoutePrefix: "/test",
 	}
 	rm := NewRepoManager([]RepoConfig{*repo})
+	sm := NewShareManager(tempDir)
+	defer sm.Close()
 	cfg := &Config{
 		StateDir: tempDir,
 		Auth: AuthConfig{
@@ -273,11 +185,10 @@ func TestSecurity_HttpMaxBytesReader(t *testing.T) {
 			SessionDays:   1,
 		},
 	}
-	tm := NewTaskManager(cfg, rm, nil)
 	app := &App{
 		cfg: cfg,
 		rm:  rm,
-		tm:  tm,
+		sm:  sm,
 	}
 
 	handler := app.routes()
@@ -293,17 +204,16 @@ func TestSecurity_HttpMaxBytesReader(t *testing.T) {
 		t.Fatalf("expected 400 for oversized login body, got %d", wLogin.Code)
 	}
 
-	// 2. 发送 100KB 庞大 Body 给 /api/tasks（限制 32KB），预期报错并被拦截
-	hugeTaskJSON := `{"prompt":"` + strings.Repeat("x", 100*1024) + `"}`
-	reqTask := httptest.NewRequest("POST", "/api/tasks", strings.NewReader(hugeTaskJSON))
-	reqTask.Header.Set("Content-Type", "application/json")
-	// 注入有效 Session Cookie
+	// 2. 发送 64KB 庞大 Body 给 /api/shares（限制 16KB），预期报错并被拦截
+	hugeShareJSON := `{"repo_id":"test_repo","rel_path":"` + strings.Repeat("x", 64*1024) + `"}`
+	reqShare := httptest.NewRequest("POST", "/api/shares", strings.NewReader(hugeShareJSON))
+	reqShare.Header.Set("Content-Type", "application/json")
 	token, _ := CreateSessionToken(cfg.Auth.SessionSecret, 1)
-	reqTask.AddCookie(&http.Cookie{Name: "doc_lens_session", Value: token})
-	wTask := httptest.NewRecorder()
-	handler.ServeHTTP(wTask, reqTask)
+	reqShare.AddCookie(&http.Cookie{Name: "doc_lens_session", Value: token})
+	wShare := httptest.NewRecorder()
+	handler.ServeHTTP(wShare, reqShare)
 
-	if wTask.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for oversized task body, got %d", wTask.Code)
+	if wShare.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for oversized share body, got %d", wShare.Code)
 	}
 }

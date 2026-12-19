@@ -343,7 +343,7 @@
             <div class="welcome-badge">DocLens Central</div>
             <h1 class="welcome-title" data-i18n="article.welcomeTitle">现代化知识库与代码投影</h1>
             <p class="welcome-desc" data-i18n="article.welcomeDesc">
-              从左侧目录树选择技术文档、研报或源码文件开启阅读。支持 Mermaid 矢量架构图无缝缩放、GitHub 级排版格式与离线后台 AI 创作。
+              从左侧目录树选择技术文档、研报或源码文件开启阅读。支持 Mermaid/D2 矢量架构图无缝缩放、GitHub 级排版格式、PWA 离线书架与语音播客听书。
             </p>
             <div class="welcome-repo-grid" id="welcomeRepoGrid"></div>
           </div>
@@ -394,14 +394,8 @@
     </button>
   </main>
 
-  <!-- 手机端双悬浮球智能组合 (FAB Stack: 可拖动 + 左右贴边吸附 + 位置记忆) -->
+  <!-- 手机端大纲悬浮球 (可拖动 + 左右贴边吸附 + 位置记忆) -->
   <div class="fab-container" id="fabContainer">
-    <button class="fab-btn fab-ai-btn" id="fabAiBtn" style="display:none;" aria-label="AI 创作协作" title="针对当前章节派发 AI 任务" data-i18n-aria="article.aiCollabTitle" data-i18n-title="article.aiCollabTitle">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 20h9"></path>
-        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-      </svg>
-    </button>
     <button class="fab-btn fab-toc-btn" id="fabTocBtn" aria-label="查看大纲" title="文章大纲导轨" data-i18n-aria="toc.pageNav" data-i18n-title="toc.pageNav">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <line x1="4" y1="6" x2="20" y2="6"></line>
@@ -718,140 +712,6 @@
         </div>
         <div class="modal-footer">
           <button type="submit" class="btn btn-primary" style="width:100%;height:40px;font-size:14px;font-weight:600;" data-i18n="share.guestUnlockBtn">解锁并阅读文档</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- AI 任务控制中心模态框 (Terminal Grade - Mobile Tab Responsive) -->
-  <div class="modal-overlay" id="taskCenterModal">
-    <div class="modal-card modal-terminal-card">
-      <div class="modal-header">
-        <div class="terminal-header-left">
-          <div class="terminal-traffic-dots">
-            <span class="dot dot-red"></span>
-            <span class="dot dot-yellow"></span>
-            <span class="dot dot-green"></span>
-          </div>
-          <span class="terminal-title" data-i18n="ai.taskCenterTitle">AI 任务控制台</span>
-        </div>
-        <button class="btn btn-icon-only close-modal-btn">✕</button>
-      </div>
-
-      <!-- 手机端专用 Tab 切换条 -->
-      <div class="terminal-mobile-tabs" id="terminalTabs">
-        <button class="terminal-tab active" data-tab="list" data-i18n="ai.tabList">任务历史</button>
-        <button class="terminal-tab" data-tab="log" data-i18n="ai.tabLog">执行终端</button>
-      </div>
-
-      <div class="terminal-layout-body">
-        <div class="terminal-sidebar" id="terminalSidebar">
-          <div class="terminal-list-header">
-            <span data-i18n="ai.taskListHeader">任务历史列表</span>
-            <button class="btn-refresh-task" id="refreshTasksBtn" title="刷新任务列表" data-i18n-title="ai.refreshTasksTitle">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-            </button>
-          </div>
-          <div class="terminal-task-list" id="taskList"></div>
-        </div>
-        <div class="terminal-main-view" id="terminalMainView">
-          <div class="terminal-toolbar">
-            <div class="terminal-meta-info" id="activeTaskMeta">
-              <span class="terminal-meta-label" data-i18n="ai.noTaskSelected">未选择任务</span>
-            </div>
-            <div class="terminal-actions" id="activeTaskActions"></div>
-          </div>
-          <pre class="terminal-console-output" id="taskLogArea"></pre>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- AI 知识库任务派发模态框 -->
-  <div class="modal-overlay" id="aiDraftModal">
-    <div class="modal-card modal-draft-card">
-      <div class="modal-header">
-        <span class="modal-title-with-icon">
-          <div class="sparkle-icon-box">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-          </div>
-          <span id="draftModalTitle" data-i18n="ai.draftModalTitle">AI 任务派发</span>
-        </span>
-        <button class="btn btn-icon-only close-modal-btn">✕</button>
-      </div>
-      <form id="aiDraftForm">
-        <input type="hidden" id="draftTargetFile" value="">
-        <input type="hidden" id="draftTaskType" value="new">
-        <div class="modal-body draft-form-body">
-          <!-- 第一步：目标领域 / 知识库 (自定义高质感浮层选择器) -->
-          <div class="form-group">
-            <label class="form-label" data-i18n="ai.targetRepoLabel">目标领域 / 知识库</label>
-            <div class="draft-repo-picker" id="draftRepoPicker">
-              <!-- 保持原生字段兼容与静默回显 -->
-              <select id="draftRepo" class="custom-select" style="display:none;"></select>
-
-              <!-- 高质感自定义选择按钮 -->
-              <button type="button" class="draft-repo-trigger-btn" id="draftRepoTriggerBtn" aria-haspopup="true" aria-expanded="false">
-                <div class="draft-repo-trigger-main">
-                  <span class="draft-repo-trigger-icon">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-                  </span>
-                  <div class="draft-repo-trigger-text">
-                    <div class="draft-repo-trigger-title-row">
-                      <span class="draft-repo-trigger-name" id="draftRepoSelectedName" data-i18n="ai.selectRepoPlaceholder">选择目标知识库</span>
-                      <span class="draft-repo-trigger-prefix" id="draftRepoSelectedPrefix" style="display:none;"></span>
-                    </div>
-                    <div class="draft-repo-trigger-desc" id="draftRepoSelectedDesc" data-i18n="ai.selectRepoDesc">点击选择此任务所属的领域知识库</div>
-                  </div>
-                </div>
-                <svg class="draft-repo-trigger-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-              </button>
-
-              <!-- 悬浮卡片下拉菜单 -->
-              <div class="draft-repo-menu" id="draftRepoMenu" style="display:none;">
-                <div class="draft-repo-menu-header">
-                  <span data-i18n="ai.selectRepoMenuHeader">选择目标领域知识库</span>
-                  <span class="draft-repo-count" id="draftRepoCount"></span>
-                </div>
-                <div class="draft-repo-menu-list" id="draftRepoMenuList"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 第三步：当前关联参考文章（如果在读某篇文章） -->
-          <div class="form-group" id="draftDocContextGroup" style="display:none;">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-              <label class="form-label" style="margin-bottom:0;" data-i18n="ai.relatedDocLabel">关联当前文档</label>
-              <button type="button" class="btn-clear-context" id="clearDraftContextBtn" title="解除关联，作为全局任务" data-i18n="ai.clearContextBtn">✕ 解除关联</button>
-            </div>
-            <div class="draft-doc-context-pill">
-              <span class="draft-doc-icon">📄</span>
-              <span class="draft-doc-path" id="draftDocContextPath"></span>
-            </div>
-          </div>
-
-          <!-- 第四步：操作类型 (新建 / 补充 / 修改 / 解剖) -->
-          <div class="form-group">
-            <label class="form-label" data-i18n="ai.actionTypeLabel">操作类型</label>
-            <div class="task-action-tabs" id="taskActionTabs">
-              <button type="button" class="task-action-tab active" data-action="new" data-i18n="ai.actionNew">📄 新增文档</button>
-              <button type="button" class="task-action-tab" data-action="append" data-i18n="ai.actionAppend">📝 补充完善</button>
-              <button type="button" class="task-action-tab" data-action="modify" data-i18n="ai.actionModify">✏️ 修改重构</button>
-              <button type="button" class="task-action-tab" data-action="explain" data-i18n="ai.actionExplain">🔍 深度解剖</button>
-            </div>
-          </div>
-
-          <!-- 第五步：具体要求与补充说明 -->
-          <div class="form-group" style="margin-bottom:14px;">
-            <label class="form-label" id="draftPromptLabel" data-i18n="ai.promptLabel">需求与具体要求</label>
-            <textarea class="text-input textarea-input" id="draftPrompt" rows="4" placeholder="请输入具体要求或问题（例如：结合朝韩历史与粮食账本，深入剖析平壤政权韧性的核心支柱与生存实相...）" required data-i18n-placeholder="ai.promptPlaceholder"></textarea>
-          </div>
-
-          <!-- 紧随输入框的确定与取消操作 -->
-          <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;padding-top:4px;">
-            <button type="button" class="btn close-modal-btn" style="padding:7px 18px;" data-i18n="common.cancel">取消</button>
-            <button type="submit" class="btn btn-primary" id="submitDraftBtn" style="font-weight:600;padding:7px 24px;font-size:13.5px;" data-i18n="ai.submitDraftBtn">确定</button>
-          </div>
         </div>
       </form>
     </div>

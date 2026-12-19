@@ -22,7 +22,6 @@ const PRECACHE_SHELL = [
 const NEVER_CACHE_PREFIXES = [
   '/api/version',
   '/api/auth/',
-  '/api/tasks',
   '/api/shares',
   '/api/share/',
   '/api/diagram/',

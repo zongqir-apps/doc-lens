@@ -51,9 +51,6 @@
     treeData: null,
     repoTreeCache: new Map(),
     theme: getStoredTheme(),
-    tasks: [],
-    activeTaskId: null,
-    taskLogTimer: null,
     filterFavoritesOnly: false,
     activeSidebarTab: 'tree',
     searchModalMode: 'title',
@@ -67,8 +64,7 @@
     isInternalHashChange: false,
     currentShareDoc: null,
     allShares: [],
-    sharesFilter: { status: 'all', repo: '', search: '' },
-    aiEnabled: false
+    sharesFilter: { status: 'all', repo: '', search: '' }
   };
 
   const mermaidStore = new Map();
@@ -326,7 +322,6 @@
     el.desktopTocFloatBtn = document.getElementById('desktopTocFloatBtn');
     el.tocResizer = document.getElementById('tocResizer');
     el.fabTocBtn = document.getElementById('fabTocBtn');
-    el.fabAiBtn = document.getElementById('fabAiBtn');
     el.fabContainer = document.getElementById('fabContainer');
     el.mobileMindmapBtn = document.getElementById('mobileMindmapBtn');
     el.mobileTocModal = document.getElementById('mobileTocModal');
@@ -337,34 +332,6 @@
     el.loginForm = document.getElementById('loginForm');
     el.loginPass = document.getElementById('loginPass');
     el.loginError = document.getElementById('loginError');
-
-    el.aiTaskBtn = document.getElementById('aiTaskBtn');
-    el.taskCenterModal = document.getElementById('taskCenterModal');
-    el.taskList = document.getElementById('taskList');
-    el.taskLogArea = document.getElementById('taskLogArea');
-    el.activeTaskMeta = document.getElementById('activeTaskMeta');
-    el.activeTaskActions = document.getElementById('activeTaskActions');
-    el.refreshTasksBtn = document.getElementById('refreshTasksBtn');
-    el.taskRunningDot = document.getElementById('taskRunningDot');
-
-    el.aiDraftBtn = document.getElementById('aiDraftBtn');
-    el.aiDraftModal = document.getElementById('aiDraftModal');
-    el.aiDraftForm = document.getElementById('aiDraftForm');
-    el.draftRepo = document.getElementById('draftRepo');
-    el.draftRepoPicker = document.getElementById('draftRepoPicker');
-    el.draftRepoTriggerBtn = document.getElementById('draftRepoTriggerBtn');
-    el.draftRepoMenu = document.getElementById('draftRepoMenu');
-    el.draftRepoMenuList = document.getElementById('draftRepoMenuList');
-    el.draftRepoSelectedName = document.getElementById('draftRepoSelectedName');
-    el.draftRepoSelectedPrefix = document.getElementById('draftRepoSelectedPrefix');
-    el.draftRepoSelectedDesc = document.getElementById('draftRepoSelectedDesc');
-    el.draftRepoCount = document.getElementById('draftRepoCount');
-    el.draftPrompt = document.getElementById('draftPrompt');
-    el.draftTargetFile = document.getElementById('draftTargetFile');
-    el.draftTaskType = document.getElementById('draftTaskType');
-    el.draftDocContextGroup = document.getElementById('draftDocContextGroup');
-    el.draftDocContextPath = document.getElementById('draftDocContextPath');
-    el.clearDraftContextBtn = document.getElementById('clearDraftContextBtn');
 
     // 分享功能相关 DOM 元素 (单卡片一体化无缝修改模型)
     el.shareDocModal = document.getElementById('shareDocModal');
@@ -561,17 +528,6 @@
       el.fabTocBtn.addEventListener('click', () => {
         if (fabJustDragged) return;
         openModal(el.mobileTocModal);
-      });
-    }
-    if (el.fabAiBtn) {
-      el.fabAiBtn.addEventListener('click', (e) => {
-        if (fabJustDragged || state.isShareMode) return;
-        e.preventDefault();
-        e.stopPropagation();
-        openAiTaskModal({
-          doc: state.currentDoc || null,
-          defaultAction: state.currentDoc ? 'append' : 'new'
-        });
       });
     }
     if (el.mobileMindmapBtn) {
@@ -782,74 +738,7 @@
       }, { passive: true });
     }
 
-    if (el.aiTaskBtn) el.aiTaskBtn.addEventListener('click', openTaskCenter);
-    if (el.aiDraftBtn) {
-      el.aiDraftBtn.addEventListener('click', () => {
-        openAiTaskModal({ doc: state.currentDoc, defaultAction: 'new' });
-      });
-    }
-    if (el.aiDraftForm) el.aiDraftForm.addEventListener('submit', handleDraftSubmit);
-    if (el.refreshTasksBtn) el.refreshTasksBtn.addEventListener('click', loadTasks);
-
-    // AI 任务操作类型切换
-    document.querySelectorAll('.task-action-tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        setTaskActionType(tab.getAttribute('data-action'));
-      });
-    });
-
-    if (el.clearDraftContextBtn) {
-      el.clearDraftContextBtn.addEventListener('click', clearContextDoc);
-    }
-
-    if (el.draftRepoTriggerBtn) {
-      el.draftRepoTriggerBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        toggleDraftRepoMenu();
-      });
-    }
-
-    if (el.draftRepo) {
-      el.draftRepo.addEventListener('change', () => {
-        syncDraftRepoUI(el.draftRepo.value);
-        if (state.draftContextDoc && state.draftContextDoc.repo_id !== el.draftRepo.value) {
-          clearContextDoc();
-        }
-      });
-    }
-
-    document.addEventListener('click', (e) => {
-      if (el.draftRepoPicker && !el.draftRepoPicker.contains(e.target)) {
-        closeDraftRepoMenu();
-      }
-    });
-
-    if (el.draftPrompt) {
-      el.draftPrompt.addEventListener('keydown', (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-          e.preventDefault();
-          if (el.aiDraftForm) {
-            el.aiDraftForm.requestSubmit();
-          }
-        }
-      });
-    }
-
-    // 手机端任务终端 Tab 切换
-    document.querySelectorAll('.terminal-tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        document.querySelectorAll('.terminal-tab').forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-        const tabType = tab.getAttribute('data-tab');
-        const layoutBody = document.querySelector('.terminal-layout-body');
-        if (layoutBody) {
-          layoutBody.classList.toggle('show-log', tabType === 'log');
-        }
-      });
-    });
-
-    // 手机端双悬浮球微交互 (向下翻阅时半透明微缩小避让正文，静止或向上回滚时恢复)
+    // 手机端悬浮球微交互 (向下翻阅时半透明微缩小避让正文，静止或向上回滚时恢复)
     let lastScrollY = 0;
     el.contentArea.addEventListener('scroll', () => {
       const curY = el.contentArea.scrollTop;
@@ -1425,9 +1314,7 @@
   }
 
   function closeModal(modalEl) {
-    if (modalEl === el.aiDraftModal && typeof closeDraftRepoMenu === 'function') {
-      closeDraftRepoMenu();
-    }
+    if (!modalEl) return;
     modalEl.classList.remove('open');
     if (typeof hideFocusPill === 'function') {
       hideFocusPill();
@@ -1438,24 +1325,8 @@
   }
 
   function closeAllModals() {
-    if (typeof closeDraftRepoMenu === 'function') {
-      closeDraftRepoMenu();
-    }
     document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('open'));
     document.body.classList.remove('modal-open');
-    if (state.taskLogTimer) {
-      clearInterval(state.taskLogTimer);
-      state.taskLogTimer = null;
-    }
-  }
-
-  function updateAiFeatureVisibility() {
-    const show = !!state.aiEnabled && !state.isShareMode;
-    if (el.fabAiBtn) el.fabAiBtn.style.display = show ? 'inline-flex' : 'none';
-    if (el.aiDraftBtn) el.aiDraftBtn.style.display = show ? 'inline-flex' : 'none';
-    if (el.aiTaskBtn) el.aiTaskBtn.style.display = show ? 'inline-flex' : 'none';
-    const aiDocBtn = document.getElementById('aiDocTaskBtn');
-    if (aiDocBtn) aiDocBtn.style.display = show ? 'inline-flex' : 'none';
   }
 
   async function checkAuth() {
@@ -1463,9 +1334,7 @@
       const res = await fetch('/api/auth/me');
       const data = await res.json();
       state.authenticated = !!data.authenticated;
-      state.aiEnabled = !!data.ai_enabled;
       configureShareChannels(data.share_channels);
-      updateAiFeatureVisibility();
       if (!state.authenticated) {
         clearPwaPrivateCache();
         openModal(el.loginModal);
@@ -1540,9 +1409,7 @@
 
   function populateRepoSelect() {
     if (!state.repos) return;
-    const curDraftVal = el.draftRepo ? el.draftRepo.value : '';
     if (el.repoSelect) el.repoSelect.innerHTML = '';
-    if (el.draftRepo) el.draftRepo.innerHTML = '';
 
     state.repos.forEach(r => {
       if (el.repoSelect) {
@@ -1551,23 +1418,7 @@
         opt.textContent = `${r.Name} (${r.RoutePrefix})`;
         el.repoSelect.appendChild(opt);
       }
-
-      if (el.draftRepo) {
-        const dOpt = document.createElement('option');
-        dOpt.value = r.ID;
-        dOpt.textContent = r.Name;
-        el.draftRepo.appendChild(dOpt);
-      }
     });
-
-    if (el.draftRepo) {
-      if (curDraftVal && state.repos.some(r => r.ID === curDraftVal)) {
-        el.draftRepo.value = curDraftVal;
-      } else if (state.currentRepo) {
-        el.draftRepo.value = state.currentRepo.ID;
-      }
-      syncDraftRepoUI(el.draftRepo.value);
-    }
 
     renderRepoDropdownMenu();
   }
@@ -3375,11 +3226,11 @@
         <span class="btn-text-full">${t('article.share')}</span>
         <span class="btn-text-short">${t('article.shareShort')}</span>
       </button>
-      ${state.aiEnabled ? `
-      <button class="btn" id="aiDocTaskBtn" title="${t('article.aiCollabTitle')}">
+      ${!state.isShareMode ? `
+      <button class="btn" id="copyForAiBtn" title="${t('article.copyForAiTitle')}">
         ${SVG_ICONS.sparkles}
-        <span class="btn-text-full">${t('article.aiCollab')}</span>
-        <span class="btn-text-short">${t('article.aiCollabShort')}</span>
+        <span class="btn-text-full">${t('article.copyForAi')}</span>
+        <span class="btn-text-short">${t('article.copyForAiShort')}</span>
       </button>` : ''}
     `;
 
@@ -3433,10 +3284,10 @@
       });
     }
 
-    const aiDocTaskBtn = document.getElementById('aiDocTaskBtn');
-    if (aiDocTaskBtn) {
-      aiDocTaskBtn.addEventListener('click', () => {
-        openAiTaskModal({ doc: doc, defaultAction: 'append' });
+    const copyForAiBtn = document.getElementById('copyForAiBtn');
+    if (copyForAiBtn) {
+      copyForAiBtn.addEventListener('click', () => {
+        copyContextForAgent(doc, '', copyForAiBtn);
       });
     }
 
@@ -8392,528 +8243,45 @@
     enhanceCodeBlocksAsync(false);
   }
 
-  function openAiTaskModal(options = {}) {
-    if (state.isShareMode) return;
-    const doc = options.doc || null;
-    state.draftContextDoc = doc;
+  async function copyContextForAgent(doc, selectedQuote = '', triggerBtn = null) {
+    const repoName = (doc && doc.repo_name) || (state.currentRepo && state.currentRepo.Name) || '';
+    const relPath = (doc && (doc.rel_path || doc.path)) || state.currentPath || '';
+    const docUrl = window.location.href;
+    const lines = [];
 
-    // 容错兜底：确保 draftRepo 选项已填充
-    if (el.draftRepo && (!el.draftRepo.options || el.draftRepo.options.length === 0)) {
-      if (state.repos && state.repos.length > 0) {
-        populateRepoSelect();
-      } else if (typeof loadRepos === 'function') {
-        loadRepos();
-      }
-    }
-
-    const targetRepoId = doc ? doc.repo_id : (options.repoId || (state.currentRepo ? state.currentRepo.ID : (state.repos && state.repos[0] ? state.repos[0].ID : '')));
-    if (targetRepoId && el.draftRepo) {
-      el.draftRepo.value = targetRepoId;
-    }
-    if (el.draftRepo && !el.draftRepo.value && el.draftRepo.options && el.draftRepo.options.length > 0) {
-      el.draftRepo.selectedIndex = 0;
-    }
-    syncDraftRepoUI(el.draftRepo ? el.draftRepo.value : targetRepoId);
-    closeDraftRepoMenu();
-
-    if (doc && (doc.rel_path || doc.path)) {
-      const rel = doc.rel_path || doc.path;
-      if (el.draftTargetFile) el.draftTargetFile.value = rel;
-      if (el.draftDocContextPath) el.draftDocContextPath.textContent = rel;
-      if (el.draftDocContextGroup) el.draftDocContextGroup.style.display = 'block';
-    } else if (options.targetFile) {
-      if (el.draftTargetFile) el.draftTargetFile.value = options.targetFile;
-      if (el.draftDocContextPath) el.draftDocContextPath.textContent = options.targetFile;
-      if (el.draftDocContextGroup) el.draftDocContextGroup.style.display = 'block';
+    if (selectedQuote && selectedQuote.trim()) {
+      lines.push('关于这篇文档的以下片段，请帮我分析或修订：');
+      if (repoName) lines.push(`- 知识库：${repoName}`);
+      if (relPath) lines.push(`- 路径：${relPath}`);
+      lines.push(`- 链接：${docUrl}`);
+      lines.push('');
+      lines.push(`> ${selectedQuote.trim().replace(/\n/g, '\n> ')}`);
     } else {
-      if (el.draftTargetFile) el.draftTargetFile.value = '';
-      if (el.draftDocContextGroup) el.draftDocContextGroup.style.display = 'none';
+      lines.push('请读取并分析这篇文档：');
+      if (repoName) lines.push(`- 知识库：${repoName}`);
+      if (relPath) lines.push(`- 路径：${relPath}`);
+      lines.push(`- 链接：${docUrl}`);
     }
 
-    const defaultAction = options.defaultAction || (doc || options.targetFile ? 'append' : 'new');
-    setTaskActionType(defaultAction);
-
-    if (options.prompt && el.draftPrompt) {
-      el.draftPrompt.value = options.prompt;
-    } else if (el.draftPrompt) {
-      el.draftPrompt.value = '';
-    }
-
-    openModal(el.aiDraftModal);
-    setTimeout(() => {
-      if (el.draftPrompt) el.draftPrompt.focus();
-    }, 150);
-  }
-
-  function setTaskActionType(action) {
-    if (!action) action = 'new';
-    if (el.draftTaskType) el.draftTaskType.value = action;
-
-    document.querySelectorAll('.task-action-tab').forEach(tab => {
-      tab.classList.toggle('active', tab.getAttribute('data-action') === action);
-    });
-
-    const titleEl = document.getElementById('draftModalTitle');
-    const titleMap = {
-      new: '派发 AI 新增文档任务',
-      append: '派发 AI 补充深化文章',
-      modify: '派发 AI 修改重构文章',
-      explain: '派发 AI 深度解剖文章'
-    };
-    if (titleEl) titleEl.textContent = titleMap[action] || 'AI 任务派发';
-
-    const placeholders = {
-      new: '请输入你想研究或沉淀的课题要求（例如：结合朝韩历史与粮食账本，深入剖析平壤政权韧性的核心支柱与生存实相...）',
-      append: '请输入你想在当前文章中补充的论点、问答、图表、客观账本或案例...',
-      modify: '请输入你想针对当前文章修改的段落、错误纠错、术语替换或重构要求...',
-      explain: '针对当前文章，指出核心矛盾、客观利益账本、潜在盲点与要点总结...'
-    };
-    if (el.draftPrompt) {
-      el.draftPrompt.placeholder = placeholders[action] || placeholders.new;
-    }
-  }
-
-  function clearContextDoc() {
-    state.draftContextDoc = null;
-    if (el.draftTargetFile) el.draftTargetFile.value = '';
-    if (el.draftDocContextGroup) el.draftDocContextGroup.style.display = 'none';
-    setTaskActionType('new');
-  }
-
-  function toggleDraftRepoMenu() {
-    if (!el.draftRepoMenu || !el.draftRepoTriggerBtn) return;
-    const isVisible = el.draftRepoMenu.style.display !== 'none';
-    if (isVisible) {
-      closeDraftRepoMenu();
-    } else {
-      openDraftRepoMenu();
-    }
-  }
-
-  function openDraftRepoMenu() {
-    if (!el.draftRepoMenu || !el.draftRepoTriggerBtn) return;
-    renderDraftRepoMenuList();
-    el.draftRepoMenu.style.display = 'flex';
-    el.draftRepoTriggerBtn.classList.add('active');
-    el.draftRepoTriggerBtn.setAttribute('aria-expanded', 'true');
-  }
-
-  function closeDraftRepoMenu() {
-    if (!el.draftRepoMenu || !el.draftRepoTriggerBtn) return;
-    el.draftRepoMenu.style.display = 'none';
-    el.draftRepoTriggerBtn.classList.remove('active');
-    el.draftRepoTriggerBtn.setAttribute('aria-expanded', 'false');
-  }
-
-  function selectDraftRepo(repoId) {
-    if (!repoId) return;
-    if (el.draftRepo) {
-      const prevVal = el.draftRepo.value;
-      el.draftRepo.value = repoId;
-      if (prevVal !== repoId) {
-        el.draftRepo.dispatchEvent(new Event('change'));
+    const ok = await copyTextToClipboard(lines.join('\n'));
+    if (ok) {
+      if (triggerBtn) {
+        const t = window.t || ((k) => k);
+        const copiedText = t('article.codeCopied');
+        triggerBtn.classList.add('copy-success');
+        triggerBtn.innerHTML = `${SVG_ICONS.check} <span class="btn-text-full" style="color:#10b981;">${copiedText}</span><span class="btn-text-short" style="color:#10b981;">${copiedText}</span>`;
+        setTimeout(() => {
+          triggerBtn.classList.remove('copy-success');
+          triggerBtn.innerHTML = `${SVG_ICONS.sparkles} <span class="btn-text-full">${t('article.copyForAi')}</span><span class="btn-text-short">${t('article.copyForAiShort')}</span>`;
+        }, 2000);
       }
-    }
-    syncDraftRepoUI(repoId);
-    closeDraftRepoMenu();
-  }
-
-  function syncDraftRepoUI(selectedRepoId) {
-    if (!state.repos || state.repos.length === 0) return;
-    const repo = state.repos.find(r => r.ID === selectedRepoId) || state.repos[0];
-    if (!repo) return;
-
-    if (el.draftRepoSelectedName) {
-      el.draftRepoSelectedName.textContent = repo.Name;
-    }
-    if (el.draftRepoSelectedPrefix) {
-      el.draftRepoSelectedPrefix.textContent = repo.RoutePrefix || '';
-      el.draftRepoSelectedPrefix.style.display = repo.RoutePrefix ? 'inline-block' : 'none';
-    }
-    if (el.draftRepoSelectedDesc) {
-      el.draftRepoSelectedDesc.textContent = repo.Description || '目标工作知识库';
-    }
-  }
-
-  function renderDraftRepoMenuList() {
-    if (!el.draftRepoMenuList || !state.repos) return;
-    el.draftRepoMenuList.innerHTML = '';
-    const currentVal = (el.draftRepo && el.draftRepo.value) || (state.currentRepo ? state.currentRepo.ID : (state.repos[0] ? state.repos[0].ID : ''));
-
-    if (el.draftRepoCount) {
-      el.draftRepoCount.textContent = `共 ${state.repos.length} 个空间`;
-    }
-
-    state.repos.forEach(r => {
-      const isCur = r.ID === currentVal;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `draft-repo-item ${isCur ? 'active' : ''}`;
-      btn.innerHTML = `
-        <div class="draft-repo-item-main">
-          <span class="draft-repo-item-icon">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-          </span>
-          <div class="draft-repo-item-info">
-            <div class="draft-repo-item-title-row">
-              <span class="draft-repo-item-name">${escapeHtml(r.Name)}</span>
-              ${r.RoutePrefix ? `<span class="draft-repo-item-prefix">${escapeHtml(r.RoutePrefix)}</span>` : ''}
-            </div>
-            ${r.Description ? `<span class="draft-repo-item-desc">${escapeHtml(r.Description)}</span>` : ''}
-          </div>
-        </div>
-        ${isCur ? '<span class="draft-repo-item-check">✓</span>' : ''}
-      `;
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectDraftRepo(r.ID);
-      });
-      el.draftRepoMenuList.appendChild(btn);
-    });
-  }
-
-  async function handleDraftSubmit(e) {
-    e.preventDefault();
-    const prompt = el.draftPrompt.value.trim();
-    const repoID = el.draftRepo.value;
-    const taskType = (el.draftTaskType && el.draftTaskType.value) || 'new';
-    const targetFile = (el.draftTargetFile && el.draftTargetFile.value.trim()) || '';
-
-    if (!prompt) return;
-
-    try {
-      const res = await fetch('/api/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: taskType,
-          repo_id: repoID,
-          target_file: targetFile,
-          prompt: prompt
-        })
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        alert('提交任务失败: ' + (err.error || '未知错误'));
-        return;
+      if (typeof showPwaToast === 'function') {
+        showPwaToast(selectedQuote ? '✨ 已复制片段上下文，直接粘贴到 Paseo 即可继续讨论' : '✨ 已复制文档上下文，直接粘贴到 Paseo 即可讨论或改稿', 2800);
       }
-      const task = await res.json();
-      closeModal(el.aiDraftModal);
-      el.draftPrompt.value = '';
-      openTaskCenter(task.id || task.ID);
-      inspectTask(task.id || task.ID);
-    } catch (err) {
-      alert('网络请求失败，请检查服务状态');
+    } else if (typeof showPwaToast === 'function') {
+      showPwaToast('复制失败，请检查浏览器剪贴板权限');
     }
-  }
-
-  function openTaskCenter(targetTaskId) {
-    openModal(el.taskCenterModal);
-    const layoutBody = document.querySelector('.terminal-layout-body');
-    if (window.innerWidth <= 768) {
-      if (targetTaskId) {
-        if (layoutBody) layoutBody.classList.add('show-log');
-        document.querySelectorAll('.terminal-tab').forEach(t => {
-          t.classList.toggle('active', t.getAttribute('data-tab') === 'log');
-        });
-      } else {
-        if (layoutBody) layoutBody.classList.remove('show-log');
-        document.querySelectorAll('.terminal-tab').forEach(t => {
-          t.classList.toggle('active', t.getAttribute('data-tab') === 'list');
-        });
-      }
-    } else {
-      // 电脑端：始终保证双栏就绪，彻底清理移动端残留的 show-log
-      if (layoutBody) layoutBody.classList.remove('show-log');
-    }
-    loadTasks();
-  }
-
-  async function loadTasks() {
-    try {
-      const res = await fetch('/api/tasks?limit=100');
-      if (!res.ok) return;
-      state.tasks = await res.json();
-      renderTaskList();
-
-      const hasRunning = state.tasks.some(t => t.status === 'running' || t.status === 'queued');
-      if (el.aiTaskBtn) {
-        el.aiTaskBtn.classList.toggle('running', hasRunning);
-      }
-    } catch (e) {}
-  }
-
-  function renderTaskList() {
-    el.taskList.innerHTML = '';
-    if (state.tasks.length === 0) {
-      el.taskList.innerHTML = '<div style="padding:18px;color:var(--text-muted);font-size:12.5px;text-align:center;">暂无运行中的任务</div>';
-      return;
-    }
-
-    state.tasks.forEach(t => {
-      const item = document.createElement('div');
-      item.className = 'terminal-task-item';
-      const taskId = t.id || t.ID;
-      if (taskId === state.activeTaskId) {
-        item.classList.add('active');
-      }
-
-      const statusMap = {
-        queued: '<span style="color:#f59e0b;">⏳ 排队中</span>',
-        running: '<span style="color:#3b82f6;">⚡ 正在执行</span>',
-        completed: '<span style="color:#10b981;">✅ 已完成</span>',
-        failed: '<span style="color:#ef4444;">❌ 失败</span>'
-      };
-
-      const hasOutputFile = t.output_file && t.status === 'completed';
-
-      item.innerHTML = `
-        <div class="terminal-task-status-row">
-          <span class="task-status-badge">${statusMap[t.status] || t.status}</span>
-          <span class="task-time-str">${new Date(t.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-        </div>
-        <div class="terminal-task-prompt" title="${escapeHtml(t.full_prompt || t.prompt)}">${escapeHtml(t.prompt)}</div>
-        ${hasOutputFile ? `
-          <div class="terminal-task-jump-row">
-            <button type="button" class="btn btn-primary btn-task-jump-doc" data-jump-file="${escapeHtml(t.output_file)}">
-              📖 立即打开文档 ➔
-            </button>
-          </div>
-        ` : ''}
-        ${t.status === 'failed' ? `
-          <div class="terminal-task-fail-row">
-            <button type="button" class="btn btn-task-retry-doc btn-card-retry" data-retry-id="${taskId}">
-              🔄 重试
-            </button>
-            <button type="button" class="btn btn-task-retry-doc btn-card-edit" data-edit-id="${taskId}">
-              ✏️ 编辑
-            </button>
-          </div>
-        ` : ''}
-      `;
-
-      item.addEventListener('click', (e) => {
-        if (e.target.closest('.btn-task-jump-doc')) return;
-        if (e.target.closest('.btn-card-retry')) return;
-        if (e.target.closest('.btn-card-edit')) return;
-        document.querySelectorAll('.terminal-task-item').forEach(i => i.classList.remove('active'));
-        item.classList.add('active');
-        inspectTask(taskId);
-      });
-
-      const jumpBtn = item.querySelector('.btn-task-jump-doc');
-      if (jumpBtn) {
-        jumpBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const targetUrl = jumpBtn.getAttribute('data-jump-file');
-          if (targetUrl) {
-            closeAllModals();
-            invalidateDocCache(targetUrl);
-            routeTo(targetUrl, true);
-          }
-        });
-      }
-
-      const cardRetryBtn = item.querySelector('.btn-card-retry');
-      if (cardRetryBtn) {
-        cardRetryBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          retryTask(taskId);
-        });
-      }
-
-      const cardEditBtn = item.querySelector('.btn-card-edit');
-      if (cardEditBtn) {
-        cardEditBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          editAndRetryTask(taskId);
-        });
-      }
-
-      el.taskList.appendChild(item);
-    });
-
-    if (!state.activeTaskId && state.tasks.length > 0) {
-      inspectTask(state.tasks[0].id || state.tasks[0].ID, true);
-    }
-  }
-
-  function inspectTask(taskId, isInitialAutoSelect = false) {
-    state.activeTaskId = taskId;
-    if (state.taskLogTimer) clearInterval(state.taskLogTimer);
-
-    const layoutBody = document.querySelector('.terminal-layout-body');
-    if (window.innerWidth <= 768) {
-      // 移动端：仅在用户主动点击具体任务（而非初始静默选中）时切入日志执行屏
-      if (!isInitialAutoSelect) {
-        if (layoutBody) layoutBody.classList.add('show-log');
-        const tabs = document.querySelectorAll('.terminal-tab');
-        tabs.forEach(t => {
-          t.classList.toggle('active', t.getAttribute('data-tab') === 'log');
-        });
-      }
-    } else {
-      // 电脑端：双栏常驻并排，彻底清除 show-log
-      if (layoutBody) layoutBody.classList.remove('show-log');
-    }
-
-    const task = state.tasks.find(t => (t.id || t.ID) === taskId);
-    if (task) {
-      el.activeTaskMeta.innerHTML = `
-        <span style="font-weight:600;color:var(--text-primary);">[${(task.type || 'TASK').toUpperCase()}]</span>
-        <span>ID: ${taskId.substring(0, 8)}</span>
-        <span>仓库: ${escapeHtml(task.repo_id)}</span>
-      `;
-      renderActiveTaskActions(task);
-    }
-
-    fetchTaskLogs(taskId);
-    state.taskLogTimer = setInterval(() => {
-      fetchTaskLogs(taskId);
-    }, 2000);
-  }
-
-  function renderActiveTaskActions(task) {
-    if (!el.activeTaskActions || !task) return;
-    const taskId = task.id || task.ID;
-
-    if (task.output_file && task.status === 'completed') {
-      el.activeTaskActions.innerHTML = `
-        <button class="btn btn-primary" id="openGeneratedFileBtn" style="padding:4px 12px;font-size:12px;display:flex;align-items:center;gap:6px;">
-          <span>📖 立即打开文档 ➔</span>
-        </button>
-      `;
-      const openBtn = document.getElementById('openGeneratedFileBtn');
-      if (openBtn) {
-        openBtn.addEventListener('click', () => {
-          closeAllModals();
-          invalidateDocCache(task.output_file);
-          routeTo(task.output_file, true);
-        });
-      }
-    } else if (task.status === 'failed') {
-      el.activeTaskActions.innerHTML = `
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-primary" id="retryTaskBtn" style="padding:4px 12px;font-size:12px;display:flex;align-items:center;gap:6px;">
-            <span>🔄 一键重试</span>
-          </button>
-          <button class="btn" id="editRetryTaskBtn" style="padding:4px 12px;font-size:12px;display:flex;align-items:center;gap:6px;">
-            <span>✏️ 载入并重新编辑</span>
-          </button>
-        </div>
-      `;
-      const retryBtn = document.getElementById('retryTaskBtn');
-      if (retryBtn) {
-        retryBtn.addEventListener('click', () => retryTask(taskId));
-      }
-      const editBtn = document.getElementById('editRetryTaskBtn');
-      if (editBtn) {
-        editBtn.addEventListener('click', () => editAndRetryTask(taskId));
-      }
-    } else {
-      el.activeTaskActions.innerHTML = '';
-    }
-  }
-
-  async function retryTask(taskId) {
-    const retryBtn = document.getElementById('retryTaskBtn');
-    if (retryBtn) {
-      retryBtn.disabled = true;
-      retryBtn.innerHTML = '<span>⏳ 正在重试...</span>';
-    }
-    document.querySelectorAll(`.btn-card-retry[data-retry-id="${taskId}"]`).forEach(btn => {
-      btn.disabled = true;
-      btn.textContent = '⏳ 重试中...';
-    });
-
-    try {
-      const res = await fetch(`/api/tasks/${taskId}/retry`, {
-        method: 'POST'
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        alert('重试任务失败: ' + (err.error || '未知错误'));
-        if (retryBtn) {
-          retryBtn.disabled = false;
-          retryBtn.innerHTML = '<span>🔄 一键重试</span>';
-        }
-        await loadTasks();
-        return;
-      }
-      const newTask = await res.json();
-      await loadTasks();
-      inspectTask(newTask.id || newTask.ID);
-    } catch (e) {
-      alert('重试网络请求失败，请检查服务状态');
-      if (retryBtn) {
-        retryBtn.disabled = false;
-        retryBtn.innerHTML = '<span>🔄 一键重试</span>';
-      }
-      await loadTasks();
-    }
-  }
-
-  async function editAndRetryTask(taskId) {
-    let task = state.tasks.find(t => (t.id || t.ID) === taskId);
-    if (!task) return;
-
-    if (!task.full_prompt) {
-      try {
-        const res = await fetch(`/api/tasks/${taskId}`);
-        if (res.ok) {
-          const detail = await res.json();
-          task = { ...task, ...detail };
-        }
-      } catch (e) {}
-    }
-
-    closeAllModals();
-
-    const prompt = task.full_prompt || task.Prompt || task.prompt || '';
-    const repoId = task.repo_id || task.RepoID || '';
-    const targetFile = task.target_file || task.TargetFile || '';
-    const type = task.type || task.Type || 'new';
-
-    openAiTaskModal({
-      repoId: repoId,
-      targetFile: targetFile,
-      defaultAction: type,
-      prompt: prompt
-    });
-  }
-
-  async function fetchTaskLogs(taskId) {
-    try {
-      const res = await fetch(`/api/tasks/${taskId}/logs?tail=40000`);
-      if (res.ok && el.taskLogArea) {
-        const text = await res.text();
-        el.taskLogArea.textContent = text || '等待子进程实时输出流...';
-        el.taskLogArea.scrollTop = el.taskLogArea.scrollHeight;
-      }
-      const taskRes = await fetch(`/api/tasks/${taskId}`);
-      if (taskRes.ok) {
-        const task = await taskRes.json();
-        if (task.status === 'completed' || task.status === 'failed') {
-          if (state.taskLogTimer) {
-            clearInterval(state.taskLogTimer);
-            state.taskLogTimer = null;
-          }
-          loadTasks();
-
-          if ((task.id || task.ID) === state.activeTaskId) {
-            renderActiveTaskActions(task);
-          }
-
-          if (task.status === 'completed') {
-            const rId = task.repo_id || task.RepoID;
-            if (rId && state.currentRepo && state.currentRepo.ID === rId) {
-              loadTree(rId, true);
-              loadRecentCreated(rId);
-            }
-          }
-        }
-      }
-    } catch (e) {}
+    return ok;
   }
 
   /* ==========================================================================
@@ -11577,7 +10945,10 @@
       const params = new URLSearchParams(window.location.search);
       const action = params.get('action');
       if (!action) return;
-      params.delete('action');
+      const sharedTitle = params.get('title') || '';
+      const sharedText = params.get('text') || '';
+      const sharedUrl = params.get('url') || '';
+      ['action', 'title', 'text', 'url'].forEach((k) => params.delete(k));
       const cleanSearch = params.toString();
       const nextUrl = window.location.pathname + (cleanSearch ? '?' + cleanSearch : '') + window.location.hash;
       window.history.replaceState(null, '', nextUrl);
@@ -11585,8 +10956,6 @@
         setTimeout(() => openQuickSearchModal(), 120);
       } else if (action === 'listen') {
         setTimeout(() => toggleListenQueue(), 120);
-      } else if (action === 'tasks' && state.aiEnabled) {
-        setTimeout(() => openTaskCenter(), 120);
       }
     } catch (_) {}
   }

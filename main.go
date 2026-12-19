@@ -32,7 +32,6 @@ var embeddedWeb embed.FS
 type App struct {
 	cfg     *Config
 	rm      *RepoManager
-	tm      *TaskManager
 	tts     *TTSManager
 	lq      *ListenQueueManager
 	sm      *ShareManager
@@ -215,7 +214,6 @@ func main() {
 	rm := NewRepoManager(cfg.Repositories)
 	tts := NewTTSManagerWithLimit(cfg.StateDir, cfg.AudioCacheMaxMB)
 	lq := NewListenQueueManager(cfg.StateDir, rm, tts)
-	tm := NewTaskManager(cfg, rm, tts)
 	sm := NewShareManager(cfg.StateDir)
 
 	_ = os.MkdirAll(cfg.StateDir, 0755)
@@ -228,7 +226,6 @@ func main() {
 	app := &App{
 		cfg:     cfg,
 		rm:      rm,
-		tm:      tm,
 		tts:     tts,
 		lq:      lq,
 		sm:      sm,
@@ -295,11 +292,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/doc/history", a.requireAuth(a.handleDocHistory))
 	mux.HandleFunc("/api/doc/diff", a.requireAuth(a.handleDocIncrementalDiff))
 
-	// 3. AI 异步任务 API (需要认证)
-	mux.HandleFunc("/api/tasks", a.requireAuth(a.handleTasks))
-	mux.HandleFunc("/api/tasks/", a.requireAuth(a.handleTaskDetail))
-
-	// 3.5 语音朗读 TTS API (需要认证)
+	// 3. 语音朗读 TTS API (需要认证)
 	mux.HandleFunc("/api/audio/voices", a.requireAuth(a.handleAudioVoices))
 	mux.HandleFunc("/api/audio/generate", a.requireAuth(a.handleAudioGenerate))
 	mux.HandleFunc("/api/audio", a.requireAuth(a.handleAudio))
@@ -345,6 +338,11 @@ func (a *App) routes() http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{
 			"version": appVersion,
 		})
+	})
+
+	// 5.1.1 未匹配 API 统一返回 JSON 404（防止回退到 SPA index.html）
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeJSONError(w, http.StatusNotFound, "api endpoint not found")
 	})
 
 	// 5.2 Service Worker 根路径分发（动态注入版本指纹 + 强制禁止浏览器与 CDN 缓存）
@@ -653,13 +651,8 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	authed := IsAuthenticated(r, a.cfg.Auth.SessionSecret)
-	aiEnabled := false
-	if a.cfg.AI.Enabled != nil {
-		aiEnabled = *a.cfg.AI.Enabled
-	}
 	resp := map[string]any{
 		"authenticated": authed,
-		"ai_enabled":    aiEnabled,
 	}
 	if authed && len(a.cfg.ShareChannels) > 0 {
 		resp["share_channels"] = a.cfg.ShareChannels
@@ -861,128 +854,6 @@ func (a *App) handleRaw(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.ServeFile(w, r, absPath)
-}
-
-func (a *App) handleTasks(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
-		limit := 20
-		if lStr := r.URL.Query().Get("limit"); lStr != "" {
-			if l, err := strconv.Atoi(lStr); err == nil && l > 0 {
-				limit = l
-			}
-		}
-		tasks := a.tm.ListTasks(limit)
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(tasks)
-		return
-	}
-
-	if r.Method == http.MethodPost {
-		if a.cfg.AI.Enabled != nil && !*a.cfg.AI.Enabled {
-			http.Error(w, `{"error":"AI 协作功能在当前服务中未开启 (ai.enabled: false)。如需开启，请在 config.yaml 中配置 ai.enabled: true 及 runner_cmd，或启动时添加环境变量 DOCLENS_AI_ENABLED=true。详细规范请参阅 docs/AI_RUNNER_SPEC.md"}`, http.StatusForbidden)
-			return
-		}
-
-		// 安全加固：限制请求体最大 32KB，防止巨型 Prompt OOM 同时支持 5000 汉字 UTF-8
-		r.Body = http.MaxBytesReader(w, r.Body, 32*1024)
-
-		var req struct {
-			Type       string `json:"type"` // "draft" | "explain"
-			RepoID     string `json:"repo_id"`
-			TargetFile string `json:"target_file"` // 相对路径，如 "2026-10-25-新研究.md"
-			Prompt     string `json:"prompt"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, `{"error":"invalid json request"}`, http.StatusBadRequest)
-			return
-		}
-		if strings.TrimSpace(req.Prompt) == "" {
-			http.Error(w, `{"error":"prompt cannot be empty"}`, http.StatusBadRequest)
-			return
-		}
-		if len([]rune(req.Prompt)) > 5000 {
-			http.Error(w, `{"error":"prompt too long (max 5000 chars)"}`, http.StatusBadRequest)
-			return
-		}
-		if req.Type == "" {
-			req.Type = "draft"
-		}
-		if req.RepoID == "" && len(a.cfg.Repositories) > 0 {
-			req.RepoID = a.cfg.Repositories[0].ID
-		}
-
-		task, err := a.tm.SubmitTask(req.Type, req.RepoID, req.TargetFile, req.Prompt)
-		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-
-		writeJSON(w, http.StatusOK, task)
-		return
-	}
-
-	writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
-}
-
-func (a *App) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/tasks/")
-	parts := strings.Split(path, "/")
-	taskID := parts[0]
-
-	if len(parts) > 1 && parts[1] == "logs" {
-		tailBytes := int64(50000) // 默认读取最后 50KB 日志
-		if tStr := r.URL.Query().Get("tail"); tStr != "" {
-			if t, err := strconv.ParseInt(tStr, 10, 64); err == nil && t > 0 {
-				tailBytes = t
-			}
-		}
-		if tailBytes > 512*1024 {
-			tailBytes = 512 * 1024 // 安全硬上限 512KB
-		}
-		logContent, err := a.tm.ReadTaskLog(taskID, tailBytes)
-		if err != nil {
-			writeJSONError(w, http.StatusNotFound, "task log not found")
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte(logContent))
-		return
-	}
-
-	if len(parts) > 1 && parts[1] == "retry" {
-		if r.Method != http.MethodPost {
-			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		newTask, err := a.tm.RetryTask(taskID)
-		if err != nil {
-			writeJSONError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		writeJSON(w, http.StatusOK, newTask)
-		return
-	}
-
-	if len(parts) > 1 && parts[1] == "cancel" {
-		if r.Method != http.MethodPost {
-			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		if err := a.tm.CancelTask(taskID); err != nil {
-			writeJSONError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"success": true})
-		return
-	}
-
-	task := a.tm.GetTask(taskID)
-	if task == nil {
-		writeJSONError(w, http.StatusNotFound, "task not found")
-		return
-	}
-
-	writeJSON(w, http.StatusOK, task)
 }
 
 func (a *App) handleAudioVoices(w http.ResponseWriter, r *http.Request) {

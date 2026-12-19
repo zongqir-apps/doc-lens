@@ -17,7 +17,6 @@ type Config struct {
 	Host            string               `yaml:"host"`
 	Auth            AuthConfig           `yaml:"auth"`
 	Repositories    []RepoConfig         `yaml:"repositories"`
-	AI              AIConfig             `yaml:"ai"`
 	StateDir        string               `yaml:"state_dir"`
 	TrustedProxies  []string             `yaml:"trusted_proxies,omitempty"`
 	ShareChannels   []ShareChannelConfig `yaml:"share_channels,omitempty"`
@@ -45,23 +44,8 @@ type RepoConfig struct {
 	Path        string   `yaml:"path"`
 	RoutePrefix string   `yaml:"route_prefix"`
 	Description string   `yaml:"description"`
-	Writable    bool     `yaml:"writable"`
+	Writable    bool     `yaml:"writable,omitempty"`
 	IgnoreDirs  []string `yaml:"ignore_dirs,omitempty"`
-}
-
-type AIConfig struct {
-	Enabled        *bool         `yaml:"enabled"`
-	RunnerCmd      string        `yaml:"runner_cmd"`
-	MaxQueue       int           `yaml:"max_queue"`
-	TimeoutMinutes int           `yaml:"timeout_minutes,omitempty"`
-	Proxy          AIProxyConfig `yaml:"proxy"`
-}
-
-type AIProxyConfig struct {
-	Enabled *bool  `yaml:"enabled"`
-	HTTP    string `yaml:"http"`
-	HTTPS   string `yaml:"https"`
-	All     string `yaml:"all"`
 }
 
 func LoadConfig(configPath string) (*Config, error) {
@@ -137,13 +121,6 @@ func LoadConfig(configPath string) (*Config, error) {
 			cfg.StateDir = filepath.Join(home, ".local", "state", "doc-lens")
 		}
 	}
-	applyAIProxyDefaults(&cfg.AI.Proxy)
-	if cfg.AI.MaxQueue <= 0 {
-		cfg.AI.MaxQueue = 10
-	}
-	if cfg.AI.TimeoutMinutes <= 0 {
-		cfg.AI.TimeoutMinutes = 30
-	}
 	if cfg.AudioCacheMaxMB <= 0 {
 		cfg.AudioCacheMaxMB = 200
 	}
@@ -185,41 +162,9 @@ func LoadConfig(configPath string) (*Config, error) {
 		}
 	}
 
-	if envAI := os.Getenv("DOCLENS_AI_ENABLED"); envAI != "" {
-		enabled := (envAI == "true" || envAI == "1")
-		cfg.AI.Enabled = &enabled
-	} else if cfg.AI.Enabled == nil {
-		if cfg.AI.RunnerCmd != "" && cfg.AI.RunnerCmd != "python3 scripts/ai_runner_example.py" {
-			cfg.AI.Enabled = boolPtr(true)
-		} else {
-			cfg.AI.Enabled = boolPtr(false)
-		}
-	}
-
 	initDefaultDocs(&cfg)
 
 	return &cfg, nil
-}
-
-func boolPtr(v bool) *bool {
-	return &v
-}
-
-// applyAIProxyDefaults preserves the historical proxy behavior for configs
-// that do not yet contain an ai.proxy block.
-func applyAIProxyDefaults(proxy *AIProxyConfig) {
-	if proxy.Enabled == nil {
-		proxy.Enabled = boolPtr(true)
-	}
-	if proxy.HTTP == "" {
-		proxy.HTTP = "http://127.0.0.1:7890"
-	}
-	if proxy.HTTPS == "" {
-		proxy.HTTPS = "http://127.0.0.1:7890"
-	}
-	if proxy.All == "" {
-		proxy.All = "socks5://127.0.0.1:7891"
-	}
 }
 
 func SaveConfig(configPath string, cfg *Config) error {
@@ -280,16 +225,6 @@ func createDefaultConfig() *Config {
 		host = envHost
 	}
 
-	aiRunner := "python3 scripts/ai_runner_example.py"
-	if envRunner := os.Getenv("DOCLENS_AI_RUNNER"); envRunner != "" {
-		aiRunner = envRunner
-	}
-
-	aiEnabled := false
-	if envEnabled := os.Getenv("DOCLENS_AI_ENABLED"); envEnabled != "" {
-		aiEnabled = (envEnabled == "true" || envEnabled == "1")
-	}
-
 	return &Config{
 		Port: port,
 		Host: host,
@@ -306,21 +241,10 @@ func createDefaultConfig() *Config {
 				Path:        docsPath,
 				RoutePrefix: "/docs",
 				Description: "默认技术文档与 Markdown 知识库",
-				Writable:    true,
 			},
 		},
-		AI: AIConfig{
-			Enabled:   &aiEnabled,
-			RunnerCmd: aiRunner,
-			MaxQueue:  10,
-			Proxy: AIProxyConfig{
-				Enabled: boolPtr(false),
-				HTTP:    "http://127.0.0.1:7890",
-				HTTPS:   "http://127.0.0.1:7890",
-				All:     "socks5://127.0.0.1:7891",
-			},
-		},
-		StateDir: stateDir,
+		AudioCacheMaxMB: 200,
+		StateDir:        stateDir,
 	}
 }
 
@@ -337,9 +261,9 @@ func initDefaultDocs(cfg *Config) {
 
 ### 🚀 快速开始
 1. **添加文章**：直接将 Markdown 文件（.md）、架构图（.d2）或代码文件放入本目录。
-2. **多端阅读**：支持手机端自适应抽屉、全要素 Mermaid 渲染与四大文人字体风格。
-3. **AI 写作与解剖**：点击右下角紫色创作笔，可派发课题扩写、修改与深度提炼任务。
-4. **听文章**：支持智库旁白语音播报，随时加入稍后听队列连续播放。
+2. **多端阅读**：支持 PWA 离线阅读、手机端原生底部导航、全要素 Mermaid/D2 渲染与四大文人字体风格。
+3. **听文章**：支持智库旁白语音播报，随时加入稍后听队列离线连续播放与睡前定时关闭。
+4. **安全分享**：支持单篇文档与专栏目录只读分享、提取码与有效期控制。
 
 *祝您阅读与思考愉快！*
 `

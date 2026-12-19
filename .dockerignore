@@ -5,7 +5,6 @@ config.yaml
 package/
 .docker-data/
 docs/*
-!docs/AI_RUNNER_SPEC.md
 !docs/README.md
 *.log
 *.tmp

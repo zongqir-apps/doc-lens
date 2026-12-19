@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -210,54 +209,6 @@ func TestSecurity_RepoSymlinkFallbackEscape(t *testing.T) {
 	}
 }
 
-func TestTaskManager_HistoryTruncationAndRace(t *testing.T) {
-	tmpDir := t.TempDir()
-	repoDir := filepath.Join(tmpDir, "repo")
-	_ = os.MkdirAll(repoDir, 0755)
-	repo := RepoConfig{ID: "r1", Name: "Repo", Path: repoDir, RoutePrefix: "/r1"}
-	rm := NewRepoManager([]RepoConfig{repo})
-	cfg := &Config{
-		StateDir: tmpDir,
-		AI: AIConfig{
-			RunnerCmd:      "true",
-			MaxQueue:       100,
-			TimeoutMinutes: 1,
-		},
-	}
-	tm := NewTaskManager(cfg, rm, nil)
-
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for i := 0; i < 60; i++ {
-			tasks := tm.ListTasks(20)
-			if len(tasks) > 0 {
-				_ = tm.GetTask(tasks[0].ID)
-			}
-			time.Sleep(time.Millisecond)
-		}
-	}()
-
-	var lastID string
-	for i := 0; i < 105; i++ {
-		task, err := tm.SubmitTask("draft", "r1", "", fmt.Sprintf("task prompt %d", i))
-		if err != nil {
-			t.Fatalf("SubmitTask %d failed: %v", i, err)
-		}
-		lastID = task.ID
-	}
-	wg.Wait()
-
-	all := tm.ListTasks(200)
-	if len(all) != maxTaskHistory {
-		t.Fatalf("expected %d tasks retained, got %d", maxTaskHistory, len(all))
-	}
-	if all[0].ID != lastID {
-		t.Fatalf("expected newest task %s at index 0, got %s (truncation inverted!)", lastID, all[0].ID)
-	}
-}
-
 func TestSearch_UnicodeSnippetNoPanicAndMultiRepo(t *testing.T) {
 	// 1. Unicode 大小写字节长度不一致（土耳其语 İ = 2 bytes -> i+combining = 3 bytes）不应 Panic
 	line := strings.Repeat("İ", 50) + " TARGET_KEYWORD " + strings.Repeat("K", 30)
@@ -438,5 +389,17 @@ func TestPWA_ManifestServiceWorkerAndVersionAPI(t *testing.T) {
 	iconBytes := wIcon.Body.Bytes()
 	if len(iconBytes) < 8 || string(iconBytes[:4]) != "\x89PNG" {
 		t.Fatalf("apple-touch-icon.png is not a valid PNG")
+	}
+
+	// 5. 已下线的 /api/tasks 必须返回 JSON 404（且 /api/auth/me 不再暴露 ai_enabled）
+	wRetired := httptest.NewRecorder()
+	h.ServeHTTP(wRetired, httptest.NewRequest("POST", "/api/tasks", strings.NewReader(`{"prompt":"test"}`)))
+	if wRetired.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for retired /api/tasks, got %d", wRetired.Code)
+	}
+	wAuthMe := httptest.NewRecorder()
+	h.ServeHTTP(wAuthMe, httptest.NewRequest("GET", "/api/auth/me", nil))
+	if strings.Contains(wAuthMe.Body.String(), "ai_enabled") {
+		t.Fatalf("/api/auth/me should no longer expose ai_enabled: %s", wAuthMe.Body.String())
 	}
 }

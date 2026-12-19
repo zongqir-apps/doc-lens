@@ -6412,13 +6412,7 @@ body.is-resizing-toc .toc-sidebar {
     display: none !important;
   }
 
-  /* 手机端隐藏顶栏 AI 创作按钮（移动端右下角已有常驻紫色悬浮“笔”小球，顶栏无需重复且腾出宝贵空间） */
-  #aiDraftBtn,
-  .btn-ai-write {
-    display: none !important;
-  }
-
-  .btn-task-center, .btn-shares-hub {
+  .btn-shares-hub {
     padding: 0 !important;
     width: 34px !important;
     height: 34px !important;
@@ -6534,10 +6528,9 @@ body.is-resizing-toc .toc-sidebar {
     margin: 0 !important;
   }
 
-  /* 手机端精简收纳：思维导图融入目录抽屉，复制链接融入分享面板，AI创作换为正文悬浮笔小圈圈 */
+  /* 手机端精简收纳：思维导图融入目录抽屉，复制链接融入分享面板 */
   .article-actions > #docMindmapBtn,
-  .article-actions > #copyLinkBtn,
-  .article-actions > #aiDocTaskBtn {
+  .article-actions > #copyLinkBtn {
     display: none !important;
   }
 
@@ -8396,13 +8389,10 @@ body.is-share-mode:not(.is-share-folder) #sidebar,
 body.is-share-mode:not(.is-share-folder) #sidebarOverlay,
 body.is-share-mode:not(.is-share-folder) #menuBtn,
 body.is-share-mode #quickSearchBtn,
-body.is-share-mode #aiDraftBtn,
-body.is-share-mode #aiTaskBtn,
-body.is-share-mode #aiDocTaskBtn,
+body.is-share-mode #copyForAiBtn,
 body.is-share-mode #docHistoryDiffBtn,
 body.is-share-mode #favoriteBtn,
 body.is-share-mode:not(.is-share-folder) #docPagination,
-body.is-share-mode #fabAiBtn,
 body.is-share-mode #sharesHubBtn {
   display: none !important;
 }
