@@ -862,46 +862,6 @@
     </div>
   </div>
 
-  <!-- 章节与大结构增量透视模态框 (纯机械确定性算法，无AI噪音) -->
-  <div class="modal-overlay" id="incrementalDiffModal">
-    <div class="modal-card modal-diff-card">
-      <!-- 顶部直达操作栏 (无冗余标题与标签，全宽适配手机端) -->
-      <div class="diff-modal-header">
-        <div class="diff-select-container">
-          <svg class="diff-history-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polyline points="12 6 12 12 14 14"></polyline>
-          </svg>
-          <select id="diffCommitSelect" class="diff-commit-select" title="选择历史版本" data-i18n-title="diff.selectCommitTitle">
-            <!-- 动态填充 commits -->
-          </select>
-        </div>
-        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">✕</button>
-      </div>
-
-      <!-- 提交时间提示条 -->
-      <div class="diff-time-bar">
-        <span class="diff-toolbar-meta" id="diffCommitMeta"></span>
-      </div>
-
-      <!-- 宏观增量摘要与定性看板 (无套话，纯数据) -->
-      <div class="diff-summary-banner" id="diffSummaryBanner">
-        <div class="diff-summary-loading" data-i18n="diff.summaryLoading">正在提取结构性大块增量...</div>
-      </div>
-
-      <!-- 结构性大块变动清单 (卡片式) -->
-      <div class="diff-modal-body" id="diffSectionsList">
-        <!-- 动态渲染新增章节、新增流程图、新增对比表等 -->
-      </div>
-
-      <div class="diff-modal-footer">
-        <div class="diff-footer-tip" data-i18n="diff.footerTip">💡 提示：点击任意增量卡片即可秒级关闭弹窗并平滑定位至正文该章节</div>
-        <button type="button" class="btn btn-sm close-modal-btn" data-i18n="common.close">关闭</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 底部高质感悬浮音频播客播放器 (Audio Overview / TTS) -->
   <!-- 底部高质感悬浮音频播客播放器 (Audio Overview / TTS) -->
   <div class="doc-audio-bar" id="docAudioBar" style="display:none;" role="region" aria-label="文档音频朗读" data-i18n-aria="audio.regionLabel">
     <div class="audio-bar-inner">

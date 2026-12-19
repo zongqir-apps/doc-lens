@@ -156,17 +156,6 @@ func TestSecurity_SharePasscodeBruteForceAndCacheHeaders(t *testing.T) {
 	}
 }
 
-func TestSecurity_DiffCommitFlagInjection(t *testing.T) {
-	rm := NewRepoManager([]RepoConfig{{ID: "r1", Name: "Repo", Path: t.TempDir(), RoutePrefix: "/r1"}})
-	repo, _ := rm.GetRepoByID("r1")
-
-	for _, bad := range []string{"--output=/tmp/pwn", "-p", "HEAD;rm -rf /", "../../evil"} {
-		if _, err := rm.GetIncrementalDiff(repo, "doc.md", bad); err == nil {
-			t.Fatalf("expected git flag/ref %q to be rejected", bad)
-		}
-	}
-}
-
 func TestSecurity_RepoSymlinkFallbackEscape(t *testing.T) {
 	tmpDir := t.TempDir()
 	repoDir := filepath.Join(tmpDir, "repo")
@@ -375,8 +364,8 @@ func TestPWA_ManifestServiceWorkerAndVersionAPI(t *testing.T) {
 		t.Fatalf("apple-touch-icon.png is not a valid PNG")
 	}
 
-	// 5. 已下线的 /api/tasks 与 /api/diagram/d2 必须返回 JSON 404（且 /api/auth/me 不再暴露 ai_enabled）
-	for _, retired := range []string{"/api/tasks", "/api/diagram/d2"} {
+	// 5. 已下线的 /api/tasks、/api/diagram/d2 与 /api/doc/* 必须返回 JSON 404（且 /api/auth/me 不再暴露 ai_enabled）
+	for _, retired := range []string{"/api/tasks", "/api/diagram/d2", "/api/doc/history", "/api/doc/diff"} {
 		wRetired := httptest.NewRecorder()
 		h.ServeHTTP(wRetired, httptest.NewRequest("POST", retired, strings.NewReader(`{}`)))
 		if wRetired.Code != http.StatusNotFound {

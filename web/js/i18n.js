@@ -102,9 +102,6 @@
         mindmap: '思维导图',
         mindmapShort: '导图',
         mindmapTitle: '查看文章思维导图（层级大纲脑图）',
-        sectionDiff: '章节增量',
-        sectionDiffShort: '增量',
-        sectionDiffTitle: '查看文档版本章节增量',
         favorite: '收藏',
         favorited: '已收藏',
         starDocTitle: '收藏此文档',
@@ -190,11 +187,6 @@
         countFound: '共找到 {count} 条结果',
         noResults: '未找到匹配结果',
         searching: '正在检索知识库...'
-      },
-      diff: {
-        selectCommitTitle: '选择历史版本',
-        summaryLoading: '正在提取结构性大块增量...',
-        footerTip: '💡 提示：点击任意增量卡片即可秒级关闭弹窗并平滑定位至正文该章节'
       },
       audio: {
         regionLabel: '文档音频朗读',
@@ -401,9 +393,6 @@
         mindmap: 'Mindmap',
         mindmapShort: 'Map',
         mindmapTitle: 'View article hierarchy mindmap',
-        sectionDiff: 'Section Diff',
-        sectionDiffShort: 'Diff',
-        sectionDiffTitle: 'View section incremental diff',
         favorite: 'Star',
         favorited: 'Starred',
         starDocTitle: 'Star this document',
@@ -489,11 +478,6 @@
         countFound: 'Found {count} results',
         noResults: 'No matching results found',
         searching: 'Searching repositories...'
-      },
-      diff: {
-        selectCommitTitle: 'Select historical revision',
-        summaryLoading: 'Extracting structural incremental diff...',
-        footerTip: '💡 Tip: Click any diff card to jump to that section in the article'
       },
       audio: {
         regionLabel: 'Document Audio Narration',
