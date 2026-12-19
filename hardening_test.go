@@ -6,11 +6,15 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestSecurity_AllowAttemptBlocksBurst(t *testing.T) {
@@ -273,13 +277,22 @@ func TestVersionedIndexHTML(t *testing.T) {
 		t.Fatalf("expected non-empty appVersion hash, got %q", appVersion)
 	}
 	html := string(out)
-	for _, prefix := range []string{`/css/style.css?v=`, `/js/i18n.js?v=`, `/js/app.js?v=`, `/manifest.webmanifest?v=`} {
+	for _, prefix := range []string{
+		`/css/01-base-header.css?v=`,
+		`/css/09-pwa-wco.css?v=`,
+		`/js/theme-boot.js?v=`,
+		`/js/i18n.js?v=`,
+		`/js/app.js?v=`,
+		`/manifest.webmanifest?v=`,
+		`<script type="importmap">`,
+		`<link rel="modulepreload" href="/js/modules/sanitize.js?v=`,
+	} {
 		if !strings.Contains(html, prefix) {
-			t.Fatalf("expected versioned asset link containing %s", prefix)
+			t.Fatalf("expected versioned asset/importmap entry containing %s", prefix)
 		}
 	}
-	if strings.Contains(html, "__DOCLENS_VERSION__") {
-		t.Fatalf("expected __DOCLENS_VERSION__ placeholder to be replaced in index.html")
+	if strings.Contains(html, "__DOCLENS_VERSION__") || strings.Contains(html, "__DOCLENS_IMPORTMAP__") {
+		t.Fatalf("expected placeholders to be replaced in index.html")
 	}
 	if !strings.Contains(html, `content="`+appVersion+`"`) {
 		t.Fatalf("expected index.html meta doclens-version to match %s", appVersion)
@@ -406,5 +419,224 @@ func TestRepoManager_DocCacheByteBudget(t *testing.T) {
 	rm.cacheMu.RUnlock()
 	if after != 0 {
 		t.Fatalf("expected docCacheBytes=0 after InvalidateCache, got %d", after)
+	}
+}
+
+func TestSecurity_SearchBlocksSymlinkEscapeAndDedupesRepos(t *testing.T) {
+	tmpDir := t.TempDir()
+	parentDir := filepath.Join(tmpDir, "workspace")
+	subRepoDir := filepath.Join(parentDir, "sub")
+	outsideFile := filepath.Join(tmpDir, "secret_outside.md")
+	_ = os.MkdirAll(subRepoDir, 0755)
+	_ = os.WriteFile(outsideFile, []byte("# Top Secret\nUNIQUE_OUTSIDE_SYMLINK_MARKER\n"), 0644)
+	_ = os.WriteFile(filepath.Join(subRepoDir, "shared.md"), []byte("# Shared\nUNIQUE_DEDUP_MARKER\n"), 0644)
+
+	if err := os.Symlink(outsideFile, filepath.Join(subRepoDir, "leak.md")); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+
+	rm := NewRepoManager([]RepoConfig{
+		{ID: "sub", Name: "Sub Repo", Path: subRepoDir, RoutePrefix: "/sub"},
+		{ID: "all", Name: "All Workspace", Path: parentDir, RoutePrefix: "/all"},
+	})
+
+	// 1. 全文检索绝不可跟随软链泄露仓库外内容
+	leakResults, err := rm.Search("all", "UNIQUE_OUTSIDE_SYMLINK_MARKER", "content", 20)
+	if err != nil {
+		t.Fatalf("Search failed: %v", err)
+	}
+	if len(leakResults) != 0 {
+		t.Fatalf("SECURITY BREACH: search leaked symlinked outside file: %+v", leakResults)
+	}
+
+	// 2. 重叠仓库全库搜索必须按物理路径去重，且优先保留专属业务仓库
+	dedupResults, err := rm.Search("all", "UNIQUE_DEDUP_MARKER", "content", 20)
+	if err != nil {
+		t.Fatalf("Search dedup failed: %v", err)
+	}
+	if len(dedupResults) != 1 || dedupResults[0].RepoID != "sub" {
+		t.Fatalf("expected single deduplicated hit from 'sub', got %+v", dedupResults)
+	}
+}
+
+func TestSecurity_ShareUnlockCookieAndLogRedaction(t *testing.T) {
+	tmpDir := t.TempDir()
+	repoDir := filepath.Join(tmpDir, "repo")
+	stateDir := filepath.Join(tmpDir, "state")
+	_ = os.MkdirAll(filepath.Join(repoDir, "pub"), 0755)
+	_ = os.WriteFile(filepath.Join(repoDir, "pub", "doc.md"), []byte("# Protected"), 0644)
+	_ = os.WriteFile(filepath.Join(repoDir, "pub", "img.png"), []byte("PNG_OK"), 0644)
+
+	sm := NewShareManager(stateDir)
+	defer sm.Close()
+	rm := NewRepoManager([]RepoConfig{{ID: "r1", Name: "Repo", Path: repoDir, RoutePrefix: "/r1"}})
+	cfg := &Config{
+		StateDir: stateDir,
+		Auth:     AuthConfig{SessionSecret: "share_cookie_secret_32_bytes_123456"},
+	}
+	app := &App{cfg: cfg, sm: sm, rm: rm}
+
+	item, err := sm.CreateShare("r1", "pub/doc.md", "Protected", 7, "7391")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. 通过 X-DocLens-Passcode 解锁，签发限域 HttpOnly Cookie
+	reqUnlock := httptest.NewRequest("GET", "/api/share/content?id="+item.ID, nil)
+	reqUnlock.RemoteAddr = "198.51.100.88:1234"
+	reqUnlock.Header.Set("X-DocLens-Passcode", "7391")
+	wUnlock := httptest.NewRecorder()
+	app.handleShareContent(wUnlock, reqUnlock)
+	if wUnlock.Code != http.StatusOK {
+		t.Fatalf("expected 200 on unlock, got %d", wUnlock.Code)
+	}
+	var unlockCookie *http.Cookie
+	for _, c := range wUnlock.Result().Cookies() {
+		if c.Name == shareCookieName(item.ID) {
+			unlockCookie = c
+		}
+	}
+	if unlockCookie == nil || !unlockCookie.HttpOnly || unlockCookie.Path != "/api/share/" {
+		t.Fatalf("expected scoped HttpOnly share unlock cookie, got %+v", unlockCookie)
+	}
+
+	// 2. 后续图片直读仅凭 Cookie 即可放行，URL 不含明文 passcode
+	reqImg := httptest.NewRequest("GET", "/api/share/raw?id="+item.ID+"&file=img.png", nil)
+	reqImg.RemoteAddr = "198.51.100.88:1234"
+	reqImg.AddCookie(unlockCookie)
+	wImg := httptest.NewRecorder()
+	app.handleShareRaw(wImg, reqImg)
+	if wImg.Code != http.StatusOK {
+		t.Fatalf("expected 200 for image with share unlock cookie, got %d: %s", wImg.Code, wImg.Body.String())
+	}
+
+	// 3. 更改提取码后，旧 Cookie 自动失效
+	newPass := "8888"
+	if _, err := sm.UpdateShare(item.ID, nil, &newPass, nil); err != nil {
+		t.Fatal(err)
+	}
+	reqStale := httptest.NewRequest("GET", "/api/share/raw?id="+item.ID+"&file=img.png", nil)
+	reqStale.RemoteAddr = "198.51.100.89:1234"
+	reqStale.AddCookie(unlockCookie)
+	wStale := httptest.NewRecorder()
+	app.handleShareRaw(wStale, reqStale)
+	if wStale.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 after share passcode rotation, got %d", wStale.Code)
+	}
+
+	// 4. 日志脱敏校验：绝不落盘明文 passcode / pwd
+	u, _ := url.Parse("/api/share/content?id=abc123&passcode=7391&pwd=secret&subpath=a.md")
+	redacted := redactSensitiveURI(u)
+	if strings.Contains(redacted, "7391") || strings.Contains(redacted, "secret") {
+		t.Fatalf("redactSensitiveURI leaked secret: %s", redacted)
+	}
+}
+
+func TestSecurity_LoginNoPlaintextTokenAndPostOnlyLogout(t *testing.T) {
+	tmpDir := t.TempDir()
+	hash, _ := bcrypt.GenerateFromPassword([]byte("s3cr3tPass!"), bcrypt.MinCost)
+	cfg := &Config{
+		StateDir: tmpDir,
+		Auth: AuthConfig{
+			PasswordHash:  string(hash),
+			SessionSecret: "login_test_secret_32_bytes_abcdef12",
+			SessionDays:   30,
+		},
+	}
+	app := &App{cfg: cfg}
+	h := app.routes()
+
+	// 1. 登录响应体不可包含明文 token
+	reqLogin := httptest.NewRequest("POST", "/api/auth/login", strings.NewReader(`{"password":"s3cr3tPass!"}`))
+	reqLogin.RemoteAddr = "198.51.100.77:9999"
+	wLogin := httptest.NewRecorder()
+	h.ServeHTTP(wLogin, reqLogin)
+	if wLogin.Code != http.StatusOK {
+		t.Fatalf("expected 200 on valid login, got %d: %s", wLogin.Code, wLogin.Body.String())
+	}
+	var loginBody map[string]any
+	if err := json.Unmarshal(wLogin.Body.Bytes(), &loginBody); err != nil {
+		t.Fatal(err)
+	}
+	if _, leaked := loginBody["token"]; leaked {
+		t.Fatalf("SECURITY BREACH: login JSON response must not expose plaintext token")
+	}
+
+	// 2. 登出接口必须拒绝 GET（防 CSRF），允许 POST
+	wGetLogout := httptest.NewRecorder()
+	h.ServeHTTP(wGetLogout, httptest.NewRequest("GET", "/api/auth/logout", nil))
+	if wGetLogout.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for GET /api/auth/logout, got %d", wGetLogout.Code)
+	}
+	wPostLogout := httptest.NewRecorder()
+	h.ServeHTTP(wPostLogout, httptest.NewRequest("POST", "/api/auth/logout", nil))
+	if wPostLogout.Code != http.StatusOK {
+		t.Fatalf("expected 200 for POST /api/auth/logout, got %d", wPostLogout.Code)
+	}
+}
+
+func TestSecurity_SPACSPAndImmutableVersionedAssets(t *testing.T) {
+	tmpDir := t.TempDir()
+	cfg := &Config{
+		StateDir: tmpDir,
+		Auth:     AuthConfig{SessionSecret: "csp_test_secret_32_bytes_123456789"},
+	}
+	app := &App{cfg: cfg}
+	h := app.routes()
+
+	// 1. 首页必须带严格 CSP（script-src 不含 unsafe-inline）与 ETag 304 协商
+	wIdx := httptest.NewRecorder()
+	h.ServeHTTP(wIdx, httptest.NewRequest("GET", "/", nil))
+	if wIdx.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /, got %d", wIdx.Code)
+	}
+	csp := wIdx.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "script-src 'self'") || strings.Contains(strings.Split(csp, ";")[1], "unsafe-inline") {
+		t.Fatalf("unexpected SPA CSP script-src: %q", csp)
+	}
+	etag := wIdx.Header().Get("ETag")
+	if etag == "" {
+		t.Fatalf("expected ETag on index.html")
+	}
+	req304 := httptest.NewRequest("GET", "/", nil)
+	req304.Header.Set("If-None-Match", etag)
+	w304 := httptest.NewRecorder()
+	h.ServeHTTP(w304, req304)
+	if w304.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 for matching index ETag, got %d", w304.Code)
+	}
+
+	// 2. 匹配哈希的 ?v= 模块资源返回 immutable，错误哈希不返回 immutable
+	reApp := regexp.MustCompile(`/js/app\.js\?v=([0-9a-f]+)`)
+	m := reApp.FindStringSubmatch(wIdx.Body.String())
+	if len(m) != 2 {
+		t.Fatalf("expected versioned /js/app.js?v=... in index.html")
+	}
+	wImm := httptest.NewRecorder()
+	h.ServeHTTP(wImm, httptest.NewRequest("GET", "/js/app.js?v="+m[1], nil))
+	if !strings.Contains(wImm.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("expected immutable Cache-Control for exact hash asset, got %q", wImm.Header().Get("Cache-Control"))
+	}
+	wBadVer := httptest.NewRecorder()
+	h.ServeHTTP(wBadVer, httptest.NewRequest("GET", "/js/app.js?v=00000000", nil))
+	if strings.Contains(wBadVer.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("mismatched ?v= hash must not get immutable Cache-Control, got %q", wBadVer.Header().Get("Cache-Control"))
+	}
+
+	// 3. 音频 URL 特殊字符编码与 SaveConfig 不持久化明文初始密码
+	audioURL := buildAudioStreamURL("r1", "C++/Q&A #1 100%.md", "zh-CN-YunyangNeural")
+	if strings.Contains(audioURL, "#1") || strings.Contains(audioURL, "Q&A") {
+		t.Fatalf("buildAudioStreamURL failed to escape special chars: %s", audioURL)
+	}
+	cfgPath := filepath.Join(tmpDir, "saved_config.yaml")
+	if err := SaveConfig(cfgPath, &Config{
+		Port: 18086,
+		Auth: AuthConfig{PasswordHash: "$2a$10$hash", InitialPass: "plaintext_should_not_persist", SessionSecret: "sec"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rawCfg, _ := os.ReadFile(cfgPath)
+	if strings.Contains(string(rawCfg), "plaintext_should_not_persist") {
+		t.Fatalf("SaveConfig persisted plaintext initial_password to disk")
 	}
 }

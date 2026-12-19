@@ -267,6 +267,34 @@ func (tm *TTSManager) getAudioCachePath(repoID, relPath, voice string, modTime i
 	return filepath.Join(tm.cacheDir, fmt.Sprintf("%s_%s.mp3", hashStr, voice))
 }
 
+var (
+	ttsAvailOnce sync.Once
+	ttsAvailable bool
+)
+
+// IsTTSAvailable 探测当前运行环境是否具备 edge-tts 合成能力（结果缓存，零运行时开销）
+func IsTTSAvailable() bool {
+	ttsAvailOnce.Do(func() {
+		if _, err := exec.LookPath("edge-tts"); err == nil {
+			ttsAvailable = true
+			return
+		}
+		home, _ := os.UserHomeDir()
+		if _, err := os.Stat(filepath.Join(home, ".local", "bin", "edge-tts")); err == nil {
+			ttsAvailable = true
+			return
+		}
+		if p, err := exec.LookPath("python3"); err == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			if err := exec.CommandContext(ctx, p, "-c", "import edge_tts").Run(); err == nil {
+				ttsAvailable = true
+			}
+		}
+	})
+	return ttsAvailable
+}
+
 func findEdgeTTSCommand() (string, []string) {
 	// 1. 优先检查 PATH 中的 edge-tts
 	if p, err := exec.LookPath("edge-tts"); err == nil {
@@ -293,13 +321,15 @@ func (tm *TTSManager) Synthesize(ctx context.Context, repoID, relPath, voice str
 
 	cacheFile := tm.getAudioCachePath(repoID, relPath, voice, modTime)
 
-	// 1. 检查是否存在有效缓存
+	// 1. 检查是否存在有效缓存（命中时刷新 mtime 以近似 LRU，避免高频重听音频被误淘汰）
 	if fi, err := os.Stat(cacheFile); err == nil && fi.Size() > 1024 {
+		now := time.Now()
+		_ = os.Chtimes(cacheFile, now, now)
 		return cacheFile, nil
 	}
 
-	// 2. 单飞互斥：同一篇文档同一音色同时只能有一个进程在生成
-	cacheKey := fmt.Sprintf("%s:%s:%s", repoID, relPath, voice)
+	// 2. 单飞互斥：同一篇文档同一版本同一音色同时只能有一个进程在生成
+	cacheKey := fmt.Sprintf("%s:%s:%s:%d", repoID, relPath, voice, modTime)
 	tm.mu.Lock()
 	waitCh, inProgress := tm.active[cacheKey]
 	if inProgress {

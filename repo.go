@@ -210,6 +210,7 @@ type CachedDoc struct {
 	Resp      *FileContentResponse
 	JSONBytes []byte
 	ModTime   int64
+	ModNano   int64
 	Size      int64
 	MemBytes  int64
 	ETag      string
@@ -539,7 +540,11 @@ func (rm *RepoManager) scanDirectory(realRoot, relPath string, currentDepth, max
 			continue
 		}
 
-		if !entry.IsDir() {
+	if !entry.IsDir() {
+			// 安全边界：跳过所有符号链接，杜绝目录树与全文检索跟随软链越权读取仓库外文件
+			if entry.Type()&os.ModeSymlink != 0 {
+				continue
+			}
 			ext := strings.ToLower(filepath.Ext(name))
 			if !isAllowedDocFile(name, ext) {
 				continue
@@ -556,6 +561,11 @@ func (rm *RepoManager) scanDirectory(realRoot, relPath string, currentDepth, max
 				Size:    fInfo.Size(),
 				Ext:     ext,
 			})
+			continue
+		}
+
+		// 安全边界：同样跳过符号链接目录，防止软链逃逸或循环引用
+		if entry.Type()&os.ModeSymlink != 0 {
 			continue
 		}
 
@@ -740,13 +750,14 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 
 	cacheKey := repo.ID + ":" + filepath.ToSlash(relPath)
 	modTime := info.ModTime().Unix()
+	modNano := info.ModTime().UnixNano()
 	size := info.Size()
 
 	rm.cacheMu.RLock()
 	cached, ok := rm.docCache[cacheKey]
 	rm.cacheMu.RUnlock()
 
-	if ok && cached.ModTime == modTime && cached.Size == size {
+	if ok && cached.ModNano == modNano && cached.Size == size {
 		return cached, nil
 	}
 
@@ -781,12 +792,13 @@ func (rm *RepoManager) GetCachedFile(repo *RepoConfig, relPath string) (*CachedD
 		return nil, err
 	}
 
-	etag := fmt.Sprintf(`"doc_%x_%x"`, modTime, size)
+	etag := fmt.Sprintf(`"doc_%x_%x"`, modNano, size)
 	memBytes := int64(len(jsonBytes) + len(resp.Content))
 	newCached := &CachedDoc{
 		Resp:      resp,
 		JSONBytes: jsonBytes,
 		ModTime:   modTime,
+		ModNano:   modNano,
 		Size:      size,
 		MemBytes:  memBytes,
 		ETag:      etag,

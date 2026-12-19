@@ -1,0 +1,419 @@
+import { SVG_ICONS } from './icons.js';
+import { closeMobileSidebar } from './preferences.js';
+import { routeTo } from './reader.js';
+import { el, state } from './state.js';
+import { expandPathToNode, filterFileTree, findRepoForRoute, selectRepo, setDirExpanded } from './tree.js';
+import { escapeHtml, formatTimeAgo } from './utils.js';
+
+// =========================================================================
+// 收藏与书签系统 (Favorites & Directory Bookmarks)
+// =========================================================================
+export function getFavorites() {
+  try {
+    return JSON.parse(localStorage.getItem('doc_lens_favorites') || '[]');
+  } catch (e) {
+    return [];
+  }
+}
+
+export function isFavorite(path) {
+  if (!path) return false;
+  const favs = getFavorites();
+  return favs.some(f => (f.type !== 'dir') && f.path === path);
+}
+
+export function isDirectoryFavorite(path, fullRoute, repoId) {
+  if (!path) return false;
+  const favs = getFavorites();
+  return favs.some(f => f.type === 'dir' && (f.path === path || (fullRoute && f.fullRoute === fullRoute)) && (!repoId || !f.repoId || f.repoId === repoId));
+}
+
+export function toggleFavorite(doc) {
+  if (!doc || !doc.path) return;
+  try {
+    let favs = getFavorites();
+    const existingIdx = favs.findIndex(f => (f.type !== 'dir') && f.path === doc.path);
+    if (existingIdx >= 0) {
+      favs.splice(existingIdx, 1);
+    } else {
+      const fileName = doc.path.split('/').pop() || doc.path;
+      favs.unshift({
+        type: 'file',
+        path: doc.path,
+        name: fileName,
+        repoId: state.currentRepo ? state.currentRepo.ID : (doc.repo_id || ''),
+        repoName: doc.repo_name || (state.currentRepo ? state.currentRepo.Name : '知识库'),
+        timestamp: Date.now()
+      });
+    }
+    localStorage.setItem('doc_lens_favorites', JSON.stringify(favs));
+    renderFavorites();
+    updateFavoriteButton(doc.path);
+    if (state.filterFavoritesOnly) filterFileTree();
+  } catch (e) {
+    console.error('Failed to toggle favorite', e);
+  }
+}
+
+export function toggleDirFavorite(node, routePrefix) {
+  if (!node || !node.is_dir) return;
+  try {
+    let favs = getFavorites();
+    const repoId = state.currentRepo ? state.currentRepo.ID : '';
+    const repoName = state.currentRepo ? state.currentRepo.Name : '知识库';
+    const cleanPrefix = (routePrefix || (state.currentRepo?.RoutePrefix || '')).replace(/\/+$/, '');
+    const cleanPath = (node.path || '').replace(/^\/+/, '');
+    const fullRoute = `${cleanPrefix}/${cleanPath}`;
+
+    const existingIdx = favs.findIndex(f => f.type === 'dir' && (f.path === node.path || f.fullRoute === fullRoute) && (!repoId || !f.repoId || f.repoId === repoId));
+    if (existingIdx >= 0) {
+      favs.splice(existingIdx, 1);
+    } else {
+      favs.unshift({
+        type: 'dir',
+        path: node.path,
+        fullRoute: fullRoute,
+        name: node.name,
+        repoId: repoId,
+        repoName: repoName,
+        timestamp: Date.now()
+      });
+    }
+    localStorage.setItem('doc_lens_favorites', JSON.stringify(favs));
+    renderFavorites();
+
+    // 同步更新树节点上的五角星图标状态
+    if (el.fileTree) {
+      const row = el.fileTree.querySelector(`.tree-dir-row[data-path="${CSS.escape(node.path)}"]`);
+      if (row) {
+        const starBtn = row.querySelector('.tree-dir-star-btn');
+        if (starBtn) {
+          const isNowFav = existingIdx < 0;
+          starBtn.classList.toggle('active', isNowFav);
+          starBtn.title = isNowFav ? '取消目录书签' : '设为目录书签';
+          starBtn.innerHTML = isNowFav ? SVG_ICONS.starFilled : SVG_ICONS.star;
+        }
+      }
+    }
+    if (state.filterFavoritesOnly) filterFileTree();
+  } catch (e) {
+    console.error('Failed to toggle dir favorite', e);
+  }
+}
+
+function removeFavorite(path) {
+  if (!path) return;
+  try {
+    let favs = getFavorites();
+    favs = favs.filter(f => !((f.type !== 'dir') && f.path === path));
+    localStorage.setItem('doc_lens_favorites', JSON.stringify(favs));
+    renderFavorites();
+    if (state.currentDoc && state.currentDoc.path === path) {
+      updateFavoriteButton(path);
+    }
+    if (state.filterFavoritesOnly) filterFileTree();
+  } catch (e) {
+    console.error('Failed to remove favorite', e);
+  }
+}
+
+function removeDirFavorite(item) {
+  try {
+    let favs = getFavorites();
+    favs = favs.filter(f => !(f.type === 'dir' && (f.path === item.path || f.fullRoute === item.fullRoute) && (!item.repoId || !f.repoId || f.repoId === item.repoId)));
+    localStorage.setItem('doc_lens_favorites', JSON.stringify(favs));
+    renderFavorites();
+
+    // 同步更新树节点图标
+    if (el.fileTree && item.path) {
+      const row = el.fileTree.querySelector(`.tree-dir-row[data-path="${CSS.escape(item.path)}"]`);
+      if (row) {
+        const starBtn = row.querySelector('.tree-dir-star-btn');
+        if (starBtn) {
+          starBtn.classList.remove('active');
+          starBtn.title = '设为目录书签';
+          starBtn.innerHTML = SVG_ICONS.star;
+        }
+      }
+    }
+    if (state.filterFavoritesOnly) filterFileTree();
+  } catch (e) {
+    console.error('Failed to remove dir favorite', e);
+  }
+}
+
+async function openBookmarkedDir(item) {
+  if (item.repoId && (!state.currentRepo || state.currentRepo.ID !== item.repoId)) {
+    await selectRepo(item.repoId, false);
+  }
+  const targetPath = item.fullRoute || item.path;
+  expandPathToNode(targetPath);
+  if (state.currentRepo && item.path) {
+    setDirExpanded(state.currentRepo.ID, item.path, true);
+    try {
+      localStorage.setItem('doc_lens_last_dir_' + state.currentRepo.ID, item.path);
+    } catch (e) {}
+  }
+}
+
+function updateFavoriteButton(path) {
+  const btn = document.getElementById('favoriteBtn');
+  if (!btn) return;
+  const fav = isFavorite(path);
+  const t = window.t || ((k) => k);
+  if (fav) {
+    btn.className = 'btn btn-favorite-active';
+    btn.title = t('article.unstarDocTitle');
+    const text = t('article.favorited');
+    btn.innerHTML = `${SVG_ICONS.starFilled} <span class="btn-text-full">${text}</span><span class="btn-text-short">${text}</span>`;
+  } else {
+    btn.className = 'btn';
+    btn.title = t('article.starDocTitle');
+    const text = t('article.favorite');
+    btn.innerHTML = `${SVG_ICONS.star} <span class="btn-text-full">${text}</span><span class="btn-text-short">${text}</span>`;
+  }
+}
+
+export function renderFavorites() {
+  const listEl = document.getElementById('favoritesList');
+  const badgeEl = document.getElementById('favoritesCountBadge');
+  const tabFavBadge = document.getElementById('tabFavBadge');
+  const secEl = document.getElementById('sectionFavorites');
+  const favs = getFavorites();
+
+  if (badgeEl) {
+    badgeEl.textContent = window.t ? window.t('common.itemsCount', { count: favs.length }) : `${favs.length} 项`;
+  }
+  if (tabFavBadge) {
+    tabFavBadge.textContent = favs.length;
+    tabFavBadge.style.display = favs.length > 0 ? 'inline-flex' : 'none';
+  }
+
+  if (!listEl) return;
+
+  if (favs.length === 0) {
+    if (secEl && !secEl.dataset.userToggled) {
+      secEl.classList.add('collapsed');
+    }
+    listEl.innerHTML = `<div class="section-empty-hint">${window.t ? window.t('sidebar.emptyFavorites') : '暂无收藏与书签，可收藏单篇文档或给目录打书签'}</div>`;
+    return;
+  }
+
+  if (secEl && !secEl.dataset.userToggled) {
+    secEl.classList.remove('collapsed');
+  }
+
+  listEl.innerHTML = '';
+  favs.forEach(item => {
+    const isDir = item.type === 'dir';
+    const card = document.createElement('a');
+    card.className = 'recent-item-card' + (isDir ? ' favorite-dir-card' : '');
+    if (!isDir && state.currentPath === item.path) card.classList.add('active');
+    card.href = item.fullRoute || item.path;
+
+    const timeAgo = formatTimeAgo(item.timestamp);
+    const displaySubtitle = isDir 
+      ? `${escapeHtml(item.repoName || '知识库')} · ${escapeHtml(item.path || '')}` 
+      : escapeHtml(item.path.split('/').slice(0, -1).join('/') || '/');
+
+    const iconHtml = isDir 
+      ? `<div class="recent-item-icon" style="color:#f59e0b;">${SVG_ICONS.folderOpen}</div>`
+      : `<div class="recent-item-icon" style="color:#f59e0b;">${SVG_ICONS.starFilled}</div>`;
+
+    const typeBadge = isDir ? `<span class="bookmark-type-pill">目录书签</span>` : '';
+
+    card.innerHTML = `
+      ${iconHtml}
+      <div class="recent-item-content">
+        <div class="recent-item-top">
+          <span class="recent-item-title" title="${escapeHtml(item.name)}">
+            ${escapeHtml(item.name)}
+            ${typeBadge}
+          </span>
+          <span class="recent-item-time has-unfav">${timeAgo}</span>
+          <button class="unfav-btn" title="取消${isDir ? '书签' : '收藏'}" data-path="${escapeHtml(item.path)}">✕</button>
+        </div>
+        <div class="recent-item-path" title="${displaySubtitle}">${displaySubtitle}</div>
+      </div>
+    `;
+
+    card.addEventListener('click', async (e) => {
+      if (e.target.closest('.unfav-btn')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isDir) {
+          removeDirFavorite(item);
+        } else {
+          removeFavorite(item.path);
+        }
+        return;
+      }
+      e.preventDefault();
+      if (isDir) {
+        await openBookmarkedDir(item);
+      } else {
+        routeTo(item.path, true);
+      }
+      closeMobileSidebar();
+    });
+
+    listEl.appendChild(card);
+  });
+}
+
+// =========================================================================
+// 最近浏览 (Recent Reads) 与最新生成 (Recently Created) 专区逻辑
+// =========================================================================
+export function recordRecentRead(doc) {
+  if (!doc || !doc.path) return;
+  try {
+    let recent = JSON.parse(localStorage.getItem('doc_lens_recent_reads') || '[]');
+    recent = recent.filter(r => r.path !== doc.path);
+    const fileName = doc.path.split('/').pop() || doc.path;
+    const repoId = state.currentRepo ? state.currentRepo.ID : (doc.repo_id || '');
+    const repoName = doc.repo_name || (state.currentRepo ? state.currentRepo.Name : '知识库');
+    recent.unshift({
+      path: doc.path,
+      name: fileName,
+      repoId: repoId,
+      repoName: repoName,
+      timestamp: Date.now()
+    });
+    if (recent.length > 50) recent = recent.slice(0, 50);
+    localStorage.setItem('doc_lens_recent_reads', JSON.stringify(recent));
+    renderRecentReads();
+  } catch (e) {}
+}
+
+export function renderRecentReads() {
+  const listEl = document.getElementById('recentReadsList');
+  const secEl = document.getElementById('sectionRecentReads');
+  if (!listEl) return;
+  let allRecent = [];
+  try {
+    allRecent = JSON.parse(localStorage.getItem('doc_lens_recent_reads') || '[]');
+  } catch (e) {}
+
+  // 按当前选中仓库进行物理隔离过滤
+  const currentRepo = state.currentRepo;
+  let recent = allRecent;
+  if (currentRepo) {
+    recent = allRecent.filter(r => {
+      if (r.repoId) return r.repoId === currentRepo.ID;
+      // 兼容历史老数据：按路由前缀反查归属仓库
+      const matchedRepo = findRepoForRoute(r.path);
+      return matchedRepo && matchedRepo.ID === currentRepo.ID;
+    });
+  }
+
+  if (recent.length === 0) {
+    if (secEl && !secEl.dataset.userToggled) {
+      secEl.classList.add('collapsed');
+    }
+    const emptyRecentTxt = window.t ? window.t('sidebar.emptyRecentReads') : '暂无最近阅读记录';
+    listEl.innerHTML = `<div class="section-empty-hint">${currentRepo ? `「${escapeHtml(currentRepo.Name)}」` : ''}${emptyRecentTxt}</div>`;
+    return;
+  }
+
+  if (secEl && !secEl.dataset.userToggled) {
+    secEl.classList.remove('collapsed');
+  }
+
+  listEl.innerHTML = '';
+  recent.slice(0, 40).forEach(item => {
+    const card = document.createElement('a');
+    card.className = 'recent-item-card';
+    if (state.currentPath === item.path) card.classList.add('active');
+    card.href = item.path;
+
+    const timeAgo = formatTimeAgo(item.timestamp);
+    const dirPath = item.path.split('/').slice(0, -1).join('/') || '/';
+
+    card.innerHTML = `
+      <div class="recent-item-icon">${SVG_ICONS.markdown}</div>
+      <div class="recent-item-content">
+        <div class="recent-item-top">
+          <span class="recent-item-title" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
+          <span class="recent-item-time">${timeAgo}</span>
+        </div>
+        <div class="recent-item-path" title="${escapeHtml(dirPath)}">${escapeHtml(dirPath)}</div>
+      </div>
+    `;
+
+    card.addEventListener('click', (e) => {
+      e.preventDefault();
+      routeTo(item.path, true);
+      closeMobileSidebar();
+    });
+
+    listEl.appendChild(card);
+  });
+}
+
+export function clearRecentReads() {
+  try {
+    if (!state.currentRepo) {
+      localStorage.removeItem('doc_lens_recent_reads');
+    } else {
+      const currentRepoId = state.currentRepo.ID;
+      let allRecent = JSON.parse(localStorage.getItem('doc_lens_recent_reads') || '[]');
+      allRecent = allRecent.filter(r => {
+        if (r.repoId) return r.repoId !== currentRepoId;
+        const matchedRepo = findRepoForRoute(r.path);
+        return matchedRepo && matchedRepo.ID !== currentRepoId;
+      });
+      localStorage.setItem('doc_lens_recent_reads', JSON.stringify(allRecent));
+    }
+  } catch (e) {}
+  renderRecentReads();
+}
+
+export async function loadRecentCreated(repoID) {
+  const listEl = document.getElementById('recentCreatedList');
+  if (!listEl) return;
+  const t = window.t || ((k) => k);
+  listEl.innerHTML = `<div class="section-empty-hint">${t('sidebar.readingRecentDocs')}</div>`;
+
+  try {
+    const res = await fetch(`/api/recent?repo=${encodeURIComponent(repoID)}&limit=30`);
+    if (!res.ok) throw new Error('Failed to load recent files');
+    const files = await res.json();
+    if (!files || files.length === 0) {
+      listEl.innerHTML = `<div class="section-empty-hint">${t('sidebar.emptyRecentCreated')}</div>`;
+      return;
+    }
+
+    listEl.innerHTML = '';
+    files.forEach(f => {
+      const card = document.createElement('a');
+      card.className = 'recent-item-card';
+      if (state.currentPath === f.full_route) card.classList.add('active');
+      card.href = f.full_route;
+
+      const timeAgo = formatTimeAgo(f.mod_time * 1000);
+      const dirPath = f.path.split('/').slice(0, -1).join('/') || '/';
+
+      card.innerHTML = `
+        <div class="recent-item-icon">${SVG_ICONS.markdown}</div>
+        <div class="recent-item-content">
+          <div class="recent-item-top">
+            <span class="recent-item-title" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
+            <span class="recent-item-time">${timeAgo}</span>
+          </div>
+          <div class="recent-item-path" title="${escapeHtml(dirPath)}">${escapeHtml(dirPath)}</div>
+        </div>
+      `;
+
+      card.addEventListener('click', (e) => {
+        e.preventDefault();
+        routeTo(f.full_route, true);
+        closeMobileSidebar();
+      });
+
+      listEl.appendChild(card);
+    });
+  } catch (e) {
+    const failMsg = window.t ? window.t('common.readFailed', { msg: e.message }) : `读取失败: ${e.message}`;
+    listEl.innerHTML = `<div class="section-empty-hint" style="color:#ef4444;">${failMsg}</div>`;
+  }
+}

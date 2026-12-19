@@ -32,6 +32,9 @@ jobs:
       - name: Run Go unit and race tests
         run: go test -race -v ./...
 
+      - name: Run frontend ES Module & security tests
+        run: node --test tests/frontend/*.test.mjs
+
       - name: Run container automated smoke test
         run: |
           chmod +x scripts/test_docker.sh

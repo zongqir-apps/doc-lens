@@ -6,57 +6,73 @@
 
 ## 1. 核心架构与文件职责速查
 
-DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知识库系统（Go 后端 + 原生前端 SPA + `//go:embed` 打包）。
-
-### 前端模块 (`web/`)
-所有前端文件在编译时通过 `//go:embed web/*` 嵌入二进制，修改后必须重新编译并重启服务。
-
-| 文件路径 | 职责范围 | 关键定位与函数 |
-| :--- | :--- | :--- |
-| **`web/index.html`** | SPA 骨架与 DOM 结构 | `#articleHeader`（文档头部）、`#articleBody`（正文）、`#sidebar`（目录树）、各种 Modal 弹窗 |
-| **`web/css/style.css`** | 全局样式与响应式断点 | • 前半部：主题变量、排版、卡片、按钮规范(`.btn`)<br>• `~L2234`: `@media (max-width: 900px)`（平板/目录折叠）<br>• `~L2279`: `@media (max-width: 640px)`（手机端优化、`.article-actions` 单行排版） |
-| **`web/js/app.js`** | 纯原生 JS 业务逻辑与渲染控制器 | • `renderDocument()`: 文档正文与头部操作按钮渲染（含一键复制上下文给 Paseo）<br>• `toggleFavorite()`: 文档/目录收藏状态切换<br>• `renderTree()`: 左侧目录树高性能递归、过滤与目录离线缓存<br>• `initPwaV2Features()`: 底部原生 Tab Bar、划词浮层、离线书架与全屏播客<br>• `openQuickSearchModal()`: 跨库快速全局检索弹窗 |
+DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知识库系统（Go 后端 + 零构建原生 ES Modules 前端 SPA + `//go:embed` 打包）。
 
 ### 后端模块 (`*.go`)
 | 文件路径 | 职责范围 |
 | :--- | :--- |
-| **`main.go`** | HTTP 路由注册、中间件鉴权、嵌入式静态资源分发（`webFS`）、PWA `/sw.js` 与 `/api/version` |
-| **`repo.go`** | 知识库目录扫描、文档读取（Markdown/HTML/代码）、64MB 有界缓存与目录树构建 |
-| **`share.go` / `tts.go` / `listen.go`** | 只读短链/专栏分享、Edge-TTS 语音合成与稍后听队列状态持久化 |
-| **`auth.go`** | Session Cookie 校验、密码验证与安全性检查 |
-| **`config.go` / `config.yaml`** | 仓库配置、端口监听（默认 18086）、分享通道与知识库映射 |
+| **`main.go`** | CLI 参数解析、依赖装配、HTTP Server 启动与全链路优雅停机 |
+| **`server.go`** | 路由注册、嵌入式静态资源版本哈希 + `importmap`/CSP/SW 预缓存自动生成、脱敏日志、Gzip、安全头与分级限流中间件 |
+| **`handlers_auth.go`** | 认证鉴权中间件、登录（仅 HttpOnly Cookie，不暴露明文 token）、`POST`-only 登出与能力探测（`tts_enabled`） |
+| **`handlers_repo.go`** | 仓库列表、目录树、最近更新、文档内容、搜索与 `/raw/` 沙箱直读 |
+| **`handlers_audio.go`** | 语音音色列表、TTS 合成接口、安全 URL 编码与音频流服务 |
+| **`handlers_share.go`** | 分享 CRUD、专栏目录树投影、提取码请求头 + HttpOnly 限域 Cookie 校验、`isWithinSubtree` 隔离与访客音文/附件接口 |
+| **`repo.go` / `search.go`** | 目录扫描（禁软链）、`SafeResolve`、64MB 有界文档缓存、跨库去重搜索（强制 `SafeResolve` 复检） |
+| **`auth.go` / `config.go`** | bcrypt 密码验证、HMAC Session 与 Share Unlock Cookie、限流器、配置加载与脱敏持久化 |
+| **`share.go` / `tts.go` / `listen.go`** | 分享持久化（`0600`）、Edge-TTS 单飞合成与近似 LRU 清理、稍后听队列持久化 |
+
+### 前端模块 (`web/`)
+所有前端文件在编译时通过 `//go:embed web/*` 嵌入二进制，修改后必须重新编译并重启服务。前端坚持**零构建工具（No Node/Webpack/Vite）**，使用浏览器原生 ES Modules（服务端自动生成带 `?v=` 哈希的 `importmap`、`modulepreload` 与 SW 预缓存清单）。
+
+| 文件路径 | 职责范围 |
+| :--- | :--- |
+| **`web/index.html`** | SPA 骨架与 DOM 结构（零内联 `<script>` 与 `on*=`，匹配严格 CSP） |
+| **`web/js/theme-boot.js`** | 同步首屏主题防闪烁脚本 |
+| **`web/js/app.js`** | ES Module 入口：`initApp()`、DOM 绑定、URL `?pwd=` 清理与路由编排 |
+| **`web/js/modules/icons.js` / `state.js` / `utils.js`** | SVG 图标、全局状态容器、纯工具函数（`escapeHtml` 含单引号转义、路径归一化） |
+| **`web/js/modules/sanitize.js`** | **白名单 HTML 清洗器（防 mXSS）**、公式占位提取、强调修复与 Frontmatter 解析 |
+| **`web/js/modules/preferences.js`** | 主题/字体（按需懒加载）/字号/i18n、弹窗、侧边栏切换、快捷键与 FAB 悬浮球 |
+| **`web/js/modules/tree.js` / `favorites.js` / `search.js`** | 登录与仓库切换、惰性目录树（大树跳过 sessionStorage）、收藏/最近阅读、全局搜索弹窗 |
+| **`web/js/modules/reader.js` / `markdown.js`** | 文档读取与 30 篇上限内存缓存、WeakMap 扁平翻页、Markdown/KaTeX/Prism 渲染、安全沙箱 HTML 预览 |
+| **`web/js/modules/mermaid.js` / `mindmap.js` / `toc.js`** | Mermaid 懒渲染/自愈/拓扑选向/全屏缩放、Markmap 思维导图钻取、桌面与移动 TOC 大纲 |
+| **`web/js/modules/audio.js`** | 语音播放条、MediaSession、稍后听队列、全屏播客卡片与睡前定时关闭 |
+| **`web/js/modules/share-admin.js` / `share-reader.js`** | 分享管理弹窗/公开链接中心；访客阅读模式（`X-DocLens-Passcode` 头 + Cookie 免 URL 明文密码） |
+| **`web/js/modules/pwa.js` / `web/sw.js`** | PWA 更新检测、WCO 标题栏、离线书架、划词浮层与 Range 206 Service Worker |
+| **`web/css/01-base-header.css` ~ `09-pwa-wco.css`** | 按精确层叠顺序拆分的 9 个模块化样式表（主题顶栏 / 侧边栏目录树 / 文章首页 / Markdown 媒体 / TOC 弹窗 / 响应式 / 搜索音频 / 分享 / PWA 与 WCO） |
 
 ---
 
-## 2. 编译构建与热重启标准流程 (Runbook)
-
-由于前端资源采用 Go 内置嵌入，修改 `web/` 或 `*.go` 后请直接执行以下标准构建命令：
+## 2. 编译构建、测试与热重启标准流程 (Runbook)
 
 ```bash
-# 1. 运行安全与并发回归测试：
+# 1. 运行 Go 安全与并发竞态回归测试：
 go test -race ./...
 
-# 2. 统一编译命令：
+# 2. 运行前端 ES Module 与 XSS 白名单清洗单测：
+node --test tests/frontend/*.test.mjs
+
+# 3. 统一编译命令：
 go build -ldflags="-s -w" -o bin/doc-lens .
 
-# 3. 重启 systemd 用户服务：
+# 4. 重启 systemd 用户服务：
 systemctl --user restart doc-lens
 
-# 4. 验证服务状态（确保 active 即可）：
+# 5. 验证服务状态（确保 active 即可）：
 systemctl --user is-active doc-lens
 ```
 
 > **注意**：
 > - 勿运行 `go vet` 或尝试重新下载 Go 工具链。
 > - 服务运行在系统用户级服务 `doc-lens.service`，监听端口以 `config.yaml` 为准（当前为 `18086`）。
+> - 前端测试放在仓库根 `tests/frontend/`（不放在 `web/` 下，避免被 `//go:embed web/*` 打进二进制）。
 
 ---
 
 ## 3. Agent 行为准则 (Rules for AI)
 
-1. **拒绝盲搜**：遇到样式或文案修改，直接定位 `web/css/style.css` 或 `web/js/app.js`，禁止全盘地毯式 grep。
-2. **保持轻量**：前端坚持纯原生（No Node/Webpack/Vite 依赖），保持毫秒级加载。
-3. **改完即闭环**：修改前端代码后，必须完成「编译 -> 重启服务 -> 校验端口」，让用户刷新页面即可见到效果，不要只改文件不部署。
+1. **按模块直达**：修改逻辑时直接定位对应 `handlers_*.go`、`web/js/modules/*.js` 或 `web/css/0*.css`，禁止全盘盲搜。
+2. **保持轻量与零构建**：前端坚持纯原生 ES Modules，修改模块文件后无需手改 `sw.js` 或 `importmap`（`server.go` 启动时自动哈希并注入）。
+3. **改完即闭环**：修改前后端代码后，必须完成「测试 -> 编译 -> 重启服务 -> 校验端口与真实响应」。
 
 ---
 

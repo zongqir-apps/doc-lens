@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -58,7 +58,7 @@ func (lm *ListenQueueManager) saveLocked() error {
 		return err
 	}
 	tmp := lm.file + ".tmp"
-	if err := os.WriteFile(tmp, data, 0644); err != nil {
+	if err := os.WriteFile(tmp, data, 0600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, lm.file)
@@ -205,7 +205,7 @@ func (lm *ListenQueueManager) prepare(item ListenItem) {
 				return
 			}
 			if attempt == 2 {
-				fmt.Printf("[ListenQueue] audio preparation failed for %s: %v\n", item.Path, err)
+				log.Printf("[ListenQueue] audio preparation failed for %s: %v", item.Path, err)
 			}
 		}
 	}()
@@ -220,12 +220,12 @@ func (a *App) handleListenQueue(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		var req struct{ RepoID, Path, Title string }
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
-			http.Error(w, `{"error":"invalid request"}`, 400)
+			writeJSONError(w, http.StatusBadRequest, "invalid request")
 			return
 		}
 		item, added, err := a.lq.add(req.RepoID, req.Path, req.Title)
 		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), 400)
+			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		if added {
@@ -241,7 +241,7 @@ func (a *App) handleListenQueue(w http.ResponseWriter, r *http.Request) {
 			err = a.lq.remove(id)
 		}
 		if err != nil {
-			http.Error(w, `{"error":"remove failed"}`, 400)
+			writeJSONError(w, http.StatusBadRequest, "remove failed")
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -261,11 +261,11 @@ func (a *App) handleListenProgress(w http.ResponseWriter, r *http.Request) {
 		Status   string  `json:"status"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
-		http.Error(w, `{"error":"invalid request"}`, 400)
+		writeJSONError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
 	if err := a.lq.progress(req.ID, req.Position, req.Status); err != nil {
-		http.Error(w, `{"error":"not found"}`, 404)
+		writeJSONError(w, http.StatusNotFound, "not found")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -166,7 +166,12 @@ func LoadConfig(configPath string) (*Config, error) {
 }
 
 func SaveConfig(configPath string, cfg *Config) error {
-	data, err := yaml.Marshal(cfg)
+	// 安全边界：落盘前剥离明文初始密码（密码已转为 bcrypt 哈希），避免凭证长期明文驻留磁盘
+	persisted := *cfg
+	if persisted.Auth.PasswordHash != "" {
+		persisted.Auth.InitialPass = ""
+	}
+	data, err := yaml.Marshal(&persisted)
 	if err != nil {
 		return err
 	}
@@ -273,7 +278,7 @@ func initDefaultDocs(cfg *Config) {
 func randomHex(n int) string {
 	bytes := make([]byte, n)
 	if _, err := rand.Read(bytes); err != nil {
-		return "fallback_secret_key_fixed_length_32"
+		panic(fmt.Sprintf("crypto/rand failed while generating secret: %v", err))
 	}
 	return hex.EncodeToString(bytes)
 }

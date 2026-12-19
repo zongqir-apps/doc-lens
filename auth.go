@@ -29,20 +29,35 @@ type RateLimiter struct {
 	mu       sync.Mutex
 	failures map[string][]time.Time
 	attempts map[string][]time.Time
+	stopCh   chan struct{}
+	stopOnce sync.Once
 }
 
 func NewRateLimiter() *RateLimiter {
 	rl := &RateLimiter{
 		failures: make(map[string][]time.Time),
 		attempts: make(map[string][]time.Time),
+		stopCh:   make(chan struct{}),
 	}
 	go func() {
 		ticker := time.NewTicker(5 * time.Minute)
-		for range ticker.C {
-			rl.cleanup()
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				rl.cleanup()
+			case <-rl.stopCh:
+				return
+			}
 		}
 	}()
 	return rl
+}
+
+func (r *RateLimiter) Stop() {
+	r.stopOnce.Do(func() {
+		close(r.stopCh)
+	})
 }
 
 func (r *RateLimiter) cleanup() {
@@ -333,6 +348,54 @@ func ValidateSharePasscode(expected, actual string) bool {
 		return true
 	}
 	return subtle.ConstantTimeCompare([]byte(expected), []byte(actual)) == 1
+}
+
+const shareCookiePrefix = "doc_lens_share_"
+
+func shareCookieName(shareID string) string {
+	return shareCookiePrefix + shareID
+}
+
+// CreateShareUnlockToken 为已通过提取码校验的访客签发绑定 shareID 与当前密码的短期 HMAC 凭据。
+// 密码修改或清空时，旧 Cookie 自动失效。
+func CreateShareUnlockToken(secret, shareID, passcode string) string {
+	if secret == "" || shareID == "" || passcode == "" {
+		return ""
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("share_unlock:"))
+	mac.Write([]byte(shareID))
+	mac.Write([]byte{0})
+	mac.Write([]byte(passcode))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func ValidateShareUnlockCookie(r *http.Request, secret, shareID, passcode string) bool {
+	if r == nil || secret == "" || shareID == "" || passcode == "" {
+		return false
+	}
+	c, err := r.Cookie(shareCookieName(shareID))
+	if err != nil || c.Value == "" {
+		return false
+	}
+	expected := CreateShareUnlockToken(secret, shareID, passcode)
+	return subtle.ConstantTimeCompare([]byte(expected), []byte(c.Value)) == 1
+}
+
+func SetShareUnlockCookie(w http.ResponseWriter, r *http.Request, secret, shareID, passcode string) {
+	token := CreateShareUnlockToken(secret, shareID, passcode)
+	if token == "" {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     shareCookieName(shareID),
+		Value:    token,
+		Path:     "/api/share/",
+		MaxAge:   24 * 3600,
+		HttpOnly: true,
+		Secure:   isSecureRequest(r),
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 func CreateSessionToken(secret string, days int) (string, error) {

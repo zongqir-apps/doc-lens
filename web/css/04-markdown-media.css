@@ -1,0 +1,1234 @@
+
+/* ==========================================================================
+   Markdown 排版体系 (Typography System)
+   ========================================================================== */
+.markdown-body {
+  font-size: 15.5px;
+  line-height: 1.74;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 {
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-primary);
+  scroll-margin-top: calc(var(--header-height) + 24px);
+  position: relative;
+}
+
+.markdown-body h1 {
+  font-size: 1.95em;
+  margin-top: 36px;
+  margin-bottom: 16px;
+  letter-spacing: -0.025em;
+  border-bottom: 1px solid var(--border-default);
+  padding-bottom: 8px;
+}
+
+.markdown-body h2 {
+  font-size: 1.45em;
+  margin-top: 30px;
+  margin-bottom: 14px;
+  letter-spacing: -0.02em;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 6px;
+}
+
+.markdown-body h3 {
+  font-size: 1.25em;
+  margin-top: 24px;
+  margin-bottom: 12px;
+}
+
+.markdown-body h4 {
+  font-size: 1.05em;
+  margin-top: 20px;
+  margin-bottom: 10px;
+}
+
+.markdown-body p, .markdown-body ul, .markdown-body ol, .markdown-body blockquote, .markdown-body table {
+  margin-bottom: 18px;
+}
+
+.markdown-body ul, .markdown-body ol {
+  padding-left: 22px;
+}
+
+.markdown-body li {
+  margin-bottom: 6px;
+}
+
+.markdown-body a {
+  color: var(--accent-color);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--transition-fast);
+}
+
+.markdown-body a:hover {
+  border-bottom-color: var(--accent-color);
+}
+
+/* ==========================================================================
+   普通引用 - 淡淡的柔和浅绿打底，纯粹无边框圆角弧形
+   ========================================================================== */
+.markdown-body blockquote:not(.markdown-alert) {
+  margin: 20px 0;
+  padding: 14px 18px;
+  color: #64748b; /* 字体显著浅淡柔和，告别死黑高对比 */
+  font-style: normal;
+  border: none !important;
+  border-radius: 8px;
+  background-color: rgb(245, 251, 237); /* 用户指定的淡淡浅绿打底 */
+  line-height: 1.7;
+  font-size: 14.5px;
+}
+
+[data-theme="dark"] .markdown-body blockquote:not(.markdown-alert) {
+  background-color: rgba(134, 239, 172, 0.08);
+  color: #94a3b8; /* 深色下温和浅灰，告别刺眼眩光 */
+  border: none !important;
+}
+
+/* 引用块内部标题与加粗字体柔和浅化，消除深黑违和感 */
+.markdown-body blockquote:not(.markdown-alert) h1,
+.markdown-body blockquote:not(.markdown-alert) h2,
+.markdown-body blockquote:not(.markdown-alert) h3,
+.markdown-body blockquote:not(.markdown-alert) h4 {
+  color: #475569;
+  font-size: 1.12em;
+  margin: 4px 0 8px 0;
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+[data-theme="dark"] .markdown-body blockquote:not(.markdown-alert) h1,
+[data-theme="dark"] .markdown-body blockquote:not(.markdown-alert) h2,
+[data-theme="dark"] .markdown-body blockquote:not(.markdown-alert) h3,
+[data-theme="dark"] .markdown-body blockquote:not(.markdown-alert) h4 {
+  color: #cbd5e1;
+}
+
+.markdown-body blockquote:not(.markdown-alert) strong {
+  color: #475569;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .markdown-body blockquote:not(.markdown-alert) strong {
+  color: #cbd5e1;
+}
+
+.markdown-body blockquote:not(.markdown-alert) p,
+.markdown-body blockquote:not(.markdown-alert) li {
+  color: #64748b;
+  margin: 6px 0;
+}
+
+[data-theme="dark"] .markdown-body blockquote:not(.markdown-alert) p,
+[data-theme="dark"] .markdown-body blockquote:not(.markdown-alert) li {
+  color: #94a3b8;
+}
+
+.markdown-body blockquote:not(.markdown-alert) > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body blockquote:not(.markdown-alert) > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body blockquote:not(.markdown-alert) blockquote {
+  margin: 8px 0 4px 0;
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.03);
+  border-radius: 6px;
+  border: none !important;
+}
+
+.markdown-body hr {
+  height: 1px;
+  background-color: var(--border-default);
+  border: none;
+  margin: 30px 0;
+}
+
+/* ==========================================================================
+   Alert 卡片 - 纯净无边框柔和弧形卡片，无图标无标题，纯色底自然排版
+   ========================================================================== */
+.markdown-alert {
+  margin: 20px 0;
+  padding: 14px 18px;
+  border-radius: 8px;
+  border: none !important;
+  color: #64748b; /* 字体显著浅化淡雅，温润柔和 */
+  line-height: 1.7;
+  font-size: 14.5px;
+}
+
+.markdown-alert h1,
+.markdown-alert h2,
+.markdown-alert h3,
+.markdown-alert h4 {
+  color: #475569;
+  font-size: 1.12em;
+  margin: 4px 0 8px 0;
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.markdown-alert strong {
+  color: #475569;
+  font-weight: 600;
+}
+
+.markdown-alert p,
+.markdown-alert li {
+  color: #64748b;
+  margin: 6px 0;
+}
+
+.markdown-alert > :first-child {
+  margin-top: 0;
+}
+
+.markdown-alert > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-alert code {
+  font-size: 12.5px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.04);
+  color: #475569;
+  font-family: var(--font-mono);
+}
+
+/* 1. NOTE (说明 - 用户指定淡青冰川蓝) */
+.markdown-alert-note {
+  background-color: rgb(235, 249, 252);
+}
+
+/* 2. TIP (提示 - 柔和淡薄荷绿) */
+.markdown-alert-tip {
+  background-color: rgb(240, 253, 244);
+}
+
+/* 3. IMPORTANT (重点 - 淡雅香芋紫) */
+.markdown-alert-important {
+  background-color: rgb(248, 245, 254);
+}
+
+/* 4. WARNING (注意 - 暖光淡杏黄) */
+.markdown-alert-warning {
+  background-color: rgb(254, 249, 237);
+}
+
+/* 5. CAUTION (警告 - 用户指定淡红淡色) */
+.markdown-alert-caution {
+  background-color: rgb(254, 242, 242);
+}
+
+/* 深色模式精调 (完全无边框微透底，柔和浅淡文字) */
+[data-theme="dark"] .markdown-alert {
+  border: none !important;
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .markdown-alert h1,
+[data-theme="dark"] .markdown-alert h2,
+[data-theme="dark"] .markdown-alert h3,
+[data-theme="dark"] .markdown-alert h4,
+[data-theme="dark"] .markdown-alert strong {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .markdown-alert p,
+[data-theme="dark"] .markdown-alert li {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .markdown-alert code {
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .markdown-alert-note {
+  background-color: rgba(56, 189, 248, 0.1);
+}
+
+[data-theme="dark"] .markdown-alert-tip {
+  background-color: rgba(74, 222, 128, 0.1);
+}
+
+[data-theme="dark"] .markdown-alert-important {
+  background-color: rgba(192, 132, 252, 0.1);
+}
+
+[data-theme="dark"] .markdown-alert-warning {
+  background-color: rgba(251, 191, 36, 0.1);
+}
+
+[data-theme="dark"] .markdown-alert-caution {
+  background-color: rgba(248, 113, 113, 0.1);
+}
+
+/* ==========================================================================
+   文档元数据属性卡片 (YAML Frontmatter Properties)
+   Notion / Obsidian 现代风格：默认轻量折叠、无边框圆角、淡雅低对比
+   ========================================================================== */
+.doc-properties-card {
+  margin: 12px 0 20px 0;
+  border-radius: 8px;
+  background-color: rgba(0, 0, 0, 0.025);
+  border: none !important;
+  font-size: 13px;
+  overflow: hidden;
+  transition: background-color 0.15s ease;
+}
+
+[data-theme="dark"] .doc-properties-card {
+  background-color: rgba(255, 255, 255, 0.035);
+}
+
+.doc-properties-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  cursor: pointer;
+  user-select: none;
+  gap: 12px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease;
+}
+
+.doc-properties-header:hover {
+  background-color: rgba(0, 0, 0, 0.02);
+}
+
+[data-theme="dark"] .doc-properties-header:hover {
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.doc-properties-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .doc-properties-title {
+  color: #94a3b8;
+}
+
+.doc-properties-icon {
+  display: inline-flex;
+  align-items: center;
+  color: #64748b;
+}
+
+[data-theme="dark"] .doc-properties-icon {
+  color: #94a3b8;
+}
+
+.doc-properties-count {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background-color: rgba(0, 0, 0, 0.05);
+  color: #64748b;
+}
+
+[data-theme="dark"] .doc-properties-count {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #94a3b8;
+}
+
+.doc-properties-preview {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.doc-properties-card:not(.is-collapsed) .doc-properties-preview {
+  opacity: 0.5;
+}
+
+.prop-preview-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: rgba(0, 0, 0, 0.04);
+  color: #475569;
+  font-size: 11px;
+}
+
+[data-theme="dark"] .prop-preview-tag {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+}
+
+.prop-preview-more {
+  color: #94a3b8;
+  font-size: 11px;
+  margin-left: -4px;
+}
+
+.prop-preview-meta {
+  color: #64748b;
+  font-size: 11.5px;
+}
+
+[data-theme="dark"] .prop-preview-meta {
+  color: #94a3b8;
+}
+
+.doc-properties-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #64748b;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .doc-properties-toggle-btn {
+  color: #94a3b8;
+}
+
+.toggle-chevron {
+  display: inline-flex;
+  align-items: center;
+  transition: transform 0.2s ease;
+}
+
+.doc-properties-card:not(.is-collapsed) .toggle-chevron {
+  transform: rotate(180deg);
+}
+
+.doc-properties-body {
+  padding: 4px 14px 12px 14px;
+  border-top: 1px solid rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="dark"] .doc-properties-body {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.doc-properties-card.is-collapsed .doc-properties-body {
+  display: none;
+}
+
+.doc-properties-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+}
+
+.doc-properties-table tr {
+  border: none !important;
+  background: transparent !important;
+}
+
+.doc-properties-table td {
+  padding: 5px 0;
+  border: none !important;
+  vertical-align: top;
+}
+
+.prop-key {
+  width: 100px;
+  color: #64748b;
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+[data-theme="dark"] .prop-key {
+  color: #94a3b8;
+}
+
+.prop-value {
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+[data-theme="dark"] .prop-value {
+  color: #cbd5e1;
+}
+
+.prop-tags-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.prop-pill-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background-color: rgba(0, 0, 0, 0.04);
+  color: #475569;
+  font-size: 11.5px;
+  border: none;
+}
+
+[data-theme="dark"] .prop-pill-tag {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+}
+
+.prop-link {
+  color: var(--accent-primary, #0284c7);
+  text-decoration: none;
+}
+
+.prop-link:hover {
+  text-decoration: underline;
+}
+
+.doc-properties-footer {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(0, 0, 0, 0.05);
+}
+
+[data-theme="dark"] .doc-properties-footer {
+  border-top: 1px dashed rgba(255, 255, 255, 0.06);
+}
+
+.prop-raw-toggle-btn {
+  background: transparent;
+  border: none;
+  color: #64748b;
+  font-size: 11.5px;
+  cursor: pointer;
+  padding: 2px 0;
+  opacity: 0.8;
+  transition: opacity 0.15s;
+}
+
+.prop-raw-toggle-btn:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+[data-theme="dark"] .prop-raw-toggle-btn {
+  color: #94a3b8;
+}
+
+.prop-raw-yaml-wrapper {
+  margin-top: 8px;
+}
+
+.prop-raw-yaml-code {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.03);
+  font-size: 12px;
+  line-height: 1.5;
+  color: #475569;
+  overflow-x: auto;
+  border: none !important;
+}
+
+[data-theme="dark"] .prop-raw-yaml-code {
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+}
+
+/* Markdown 嵌入图片高质感渲染与点击查看 */
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border-default);
+  margin: 18px 0;
+  display: block;
+  cursor: zoom-in;
+  background-color: var(--bg-surface);
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.markdown-body img:hover {
+  box-shadow: var(--shadow-md);
+  border-color: var(--accent-color);
+  transform: translateY(-1px);
+}
+
+.img-broken-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(239, 68, 68, 0.06);
+  border: 1px dashed rgba(239, 68, 68, 0.3);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  margin: 12px 0;
+}
+
+/* 终端风格代码块与折叠展开交互 */
+.code-block-wrapper {
+  margin: 18px 0 22px 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--code-border);
+  box-shadow: var(--shadow-sm);
+  background-color: var(--code-bg);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.code-block-wrapper:hover {
+  border-color: var(--border-strong);
+}
+
+.code-block-wrapper.is-collapsed {
+  box-shadow: var(--shadow-xs);
+}
+
+.code-block-wrapper.is-collapsed pre {
+  display: none !important;
+}
+
+.code-header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: var(--code-header-bg);
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--code-border);
+  font-size: 11.5px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.code-header-bar:hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.code-header-bar:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+.code-block-wrapper.is-collapsed .code-header-bar {
+  border-bottom-color: transparent;
+}
+
+.code-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.code-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mac-traffic-lights {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mac-traffic-lights .mac-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-full);
+}
+
+.mac-dot.red { background-color: #ff5f56; }
+.mac-dot.yellow { background-color: #ffbd2e; }
+.mac-dot.green { background-color: #27c93f; }
+
+.code-lang-tag {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 11.5px;
+}
+
+.code-lines-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  line-height: 1.3;
+}
+
+.code-toggle-btn,
+.code-copy-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  transition: all var(--transition-fast);
+}
+
+.code-toggle-btn:hover,
+.code-copy-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.code-toggle-icon {
+  transition: transform var(--transition-fast);
+}
+
+.code-block-wrapper.is-collapsed .code-toggle-icon {
+  transform: rotate(-90deg);
+}
+
+.code-block-wrapper:not(.is-collapsed) .code-toggle-icon {
+  transform: rotate(0deg);
+}
+
+/* 文章底部上一篇 / 下一篇翻页导航 (严格 50/50 等宽防挤爆设计) */
+.doc-pagination {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 48px;
+  padding: 28px 0 40px 0;
+  border-top: 1px solid var(--border-default);
+}
+
+.doc-pagination-spacer {
+  display: block;
+  min-width: 0;
+}
+
+.doc-pagination-card-wrapper {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.doc-pagination-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 14px 18px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  text-decoration: none;
+  transition: all var(--transition-normal);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+  user-select: none;
+}
+
+.doc-pagination-card:hover,
+.doc-pagination-card:active {
+  border-color: var(--accent-color);
+  background: var(--bg-surface-hover);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.doc-pagination-card.doc-pagination-prev {
+  text-align: left;
+  align-items: flex-start;
+}
+
+.doc-pagination-card.doc-pagination-next {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.doc-pagination-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transition: color var(--transition-fast);
+  line-height: 1;
+}
+
+.doc-pagination-card:hover .doc-pagination-header,
+.doc-pagination-card:active .doc-pagination-header {
+  color: var(--accent-color);
+}
+
+.doc-pagination-arrow {
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.doc-pagination-card.doc-pagination-prev:hover .doc-pagination-arrow,
+.doc-pagination-card.doc-pagination-prev:active .doc-pagination-arrow {
+  transform: translateX(-3px);
+}
+
+.doc-pagination-card.doc-pagination-next:hover .doc-pagination-arrow,
+.doc-pagination-card.doc-pagination-next:active .doc-pagination-arrow {
+  transform: translateX(3px);
+}
+
+.doc-pagination-label {
+  line-height: 1;
+}
+
+.doc-pagination-title {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color var(--transition-fast);
+  line-height: 1.45;
+}
+
+.doc-pagination-card:hover .doc-pagination-title,
+.doc-pagination-card:active .doc-pagination-title {
+  color: var(--accent-color);
+}
+
+/* 顶部文章工具栏快捷翻页按钮组 (双导轨设计) */
+.header-doc-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+  padding-right: 8px;
+  border-right: 1px solid var(--border-default);
+}
+
+.header-nav-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  color: var(--text-secondary) !important;
+  border-radius: var(--radius-sm) !important;
+  cursor: pointer;
+  transition: all var(--transition-fast) !important;
+}
+
+.header-nav-btn:hover {
+  color: var(--text-primary) !important;
+  background: var(--bg-surface-elevated) !important;
+  border-color: var(--border-strong) !important;
+}
+
+.header-nav-btn svg {
+  width: 13px !important;
+  height: 13px !important;
+  flex-shrink: 0;
+}
+
+.markdown-body pre {
+  margin: 0;
+  padding: 16px 18px;
+  background-color: var(--code-bg);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.6;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 覆盖并统一 Prism 代码块背景与字体颜色 */
+.markdown-body pre[class*="language-"] {
+  background-color: var(--code-bg) !important;
+  color: var(--text-primary) !important;
+  margin: 0 !important;
+  border: none !important;
+}
+
+.markdown-body code[class*="language-"] {
+  color: inherit !important;
+  font-family: var(--font-mono) !important;
+  font-size: 13.5px !important;
+  text-shadow: none !important;
+}
+
+/* 浅色模式专属：清爽现代的 GitHub Light 语法高亮（告别黑色大补丁与对比度缺失） */
+:root:not([data-theme="dark"]) .markdown-body .token.comment,
+:root:not([data-theme="dark"]) .markdown-body .token.prolog,
+:root:not([data-theme="dark"]) .markdown-body .token.doctype,
+:root:not([data-theme="dark"]) .markdown-body .token.cdata {
+  color: #6e7781 !important;
+  font-style: italic;
+}
+:root:not([data-theme="dark"]) .markdown-body .token.punctuation {
+  color: #24292f !important;
+}
+:root:not([data-theme="dark"]) .markdown-body .token.property,
+:root:not([data-theme="dark"]) .markdown-body .token.tag,
+:root:not([data-theme="dark"]) .markdown-body .token.boolean,
+:root:not([data-theme="dark"]) .markdown-body .token.number,
+:root:not([data-theme="dark"]) .markdown-body .token.constant,
+:root:not([data-theme="dark"]) .markdown-body .token.symbol {
+  color: #0550ae !important;
+}
+:root:not([data-theme="dark"]) .markdown-body .token.selector,
+:root:not([data-theme="dark"]) .markdown-body .token.attr-name,
+:root:not([data-theme="dark"]) .markdown-body .token.string,
+:root:not([data-theme="dark"]) .markdown-body .token.char,
+:root:not([data-theme="dark"]) .markdown-body .token.builtin {
+  color: #0a3069 !important;
+}
+:root:not([data-theme="dark"]) .markdown-body .token.operator,
+:root:not([data-theme="dark"]) .markdown-body .token.entity,
+:root:not([data-theme="dark"]) .markdown-body .token.url {
+  color: #cf222e !important;
+}
+:root:not([data-theme="dark"]) .markdown-body .token.atrule,
+:root:not([data-theme="dark"]) .markdown-body .token.attr-value,
+:root:not([data-theme="dark"]) .markdown-body .token.keyword {
+  color: #cf222e !important;
+  font-weight: 600;
+}
+:root:not([data-theme="dark"]) .markdown-body .token.function,
+:root:not([data-theme="dark"]) .markdown-body .token.class-name {
+  color: #8250df !important;
+}
+:root:not([data-theme="dark"]) .markdown-body .token.regex,
+:root:not([data-theme="dark"]) .markdown-body .token.important,
+:root:not([data-theme="dark"]) .markdown-body .token.variable {
+  color: #953800 !important;
+}
+
+/* 行内代码：极简降噪排版（消除破坏段落阅读流的蓝色文字） */
+.markdown-body code:not(pre code) {
+  padding: 2px 6px;
+  background-color: rgba(15, 23, 42, 0.05);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 87%;
+  color: #1e293b;
+  font-weight: 500;
+  vertical-align: 0.5px;
+}
+
+[data-theme="dark"] .markdown-body code:not(pre code) {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.09);
+  color: #e2e8f0;
+}
+
+/* 响应式表格 (防顶爆全屏) */
+.markdown-body table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  display: block;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  margin-bottom: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.markdown-body th {
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+  font-weight: 600;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-default);
+  text-align: left;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.markdown-body td {
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 13.5px;
+}
+
+.markdown-body tr:last-child td {
+  border-bottom: none;
+}
+
+.markdown-body tr:hover td {
+  background-color: var(--bg-surface-hover);
+}
+
+/* Mermaid 现代容器与微工具条 (极简现代高质感) */
+.mermaid-wrapper {
+  margin: 28px 0;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  position: relative;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  overflow: hidden;
+}
+
+.mermaid-wrapper:hover {
+  border-color: var(--border-focus, #3b82f6);
+  box-shadow: var(--shadow-sm);
+}
+
+.mermaid-toolbar {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.mermaid-viewport {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 38px 20px 22px 20px;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  cursor: zoom-in;
+}
+
+.mermaid-viewport svg {
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+
+.mermaid-wrapper a,
+.mermaid-wrapper .mermaid-toolbar {
+  cursor: default;
+}
+
+.mermaid-wrapper svg {
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans) !important;
+}
+
+/* Mermaid 现代扁平化主角卡片 */
+.mermaid-wrapper svg .node rect,
+.mermaid-wrapper svg .node polygon,
+.mermaid-wrapper svg .node circle,
+.mermaid-wrapper svg .node path {
+  rx: 10px !important;
+  ry: 10px !important;
+  stroke-width: 1.25px !important;
+  transition: all 0.2s ease;
+}
+
+.mermaid-wrapper svg .edgePath path.path {
+  stroke-width: 1.5px !important;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 隐形连线双重兜底隐藏：确保任何情况下连线完全隐形不可见 */
+.mermaid-wrapper svg .edgePath path[style*="transparent"],
+.mermaid-wrapper svg .edgePath path[style*="stroke: transparent"],
+.mermaid-wrapper svg .edgePath path[style*="stroke-width: 0"],
+.mermaid-wrapper svg .edgePath path[style*="stroke-width:0"] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+.mermaid-wrapper svg .edgeLabel {
+  background-color: var(--bg-surface) !important;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11.5px !important;
+}
+
+.mermaid-wrapper svg .cluster rect {
+  rx: 12px !important;
+  ry: 12px !important;
+  stroke-width: 1.25px !important;
+  stroke-dasharray: 4 4;
+}
+
+.mermaid-heal-badge {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #f59e0b;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  font-size: 11px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  user-select: none;
+  line-height: 1.2;
+}
+
+/* 自定义图表顶部标题栏 */
+.diagram-custom-title {
+  padding: 10px 140px 10px 18px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.06));
+  background-color: var(--bg-surface-elevated, var(--bg-surface));
+  min-height: 42px;
+  box-sizing: border-box;
+}
+
+[data-theme="dark"] .diagram-custom-title {
+  border-bottom-color: var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.mermaid-wrapper:has(.diagram-custom-title) .mermaid-viewport {
+  padding-top: 24px;
+}
+
+.mermaid-wrapper:has(.diagram-custom-title) .mermaid-toolbar {
+  top: 6px;
+}
+
+.mermaid-wrapper svg .node foreignObject div {
+  font-family: var(--font-sans) !important;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+[data-theme="dark"] .mermaid-wrapper svg .node foreignObject div,
+[data-theme="dark"] .mermaid-wrapper svg .node text {
+  color: #ededf0 !important;
+  fill: #ededf0 !important;
+}
+
+.mermaid-tool-btn {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  color: var(--text-muted);
+  cursor: pointer;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-xs);
+  transition: all var(--transition-fast);
+  backdrop-filter: blur(8px);
+  touch-action: none !important;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  position: relative;
+}
+
+.mermaid-tool-btn::after {
+  display: none;
+}
+
+.mermaid-tool-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  transform: scale(1.05);
+  box-shadow: var(--shadow-sm);
+}
+
+.mermaid-tool-btn:active {
+  transform: scale(0.92);
+}
+
+.mermaid-tool-btn svg,
+.mermaid-tool-btn path {
+  pointer-events: none;
+}
+
+.mermaid-dir-toggle-btn {
+  color: var(--text-muted);
+}
+
+.mermaid-dir-toggle-btn svg {
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mermaid-dir-toggle-btn.toggling svg {
+  transform: rotate(180deg) scale(0.9);
+}
+
+.mermaid-dir-toggle-btn:active,
+.mermaid-dir-toggle-btn.toggling {
+  background: var(--bg-surface-hover);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+@media (max-width: 768px) {
+  .mermaid-toolbar {
+    top: 8px;
+    right: 8px;
+    gap: 8px;
+  }
+  .mermaid-viewport {
+    padding: 42px 12px 18px 12px;
+  }
+  .mermaid-tool-btn {
+    width: 36px;
+    height: 36px;
+    touch-action: none !important;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mermaid-tool-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+}

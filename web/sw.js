@@ -7,17 +7,7 @@ const OFFLINE_DATA_CACHE = 'doclens-private-offline-v1';
 const MAX_OFFLINE_JSON_ENTRIES = 250;
 const MAX_OFFLINE_AUDIO_ENTRIES = 30;
 
-const PRECACHE_SHELL = [
-  '/',
-  '/manifest.webmanifest',
-  '/css/style.css',
-  '/css/prism.min.css',
-  '/js/i18n.js',
-  '/js/app.js',
-  '/js/markdown-it.min.js',
-  '/js/prism.min.js',
-  '/icons/icon-192.png'
-];
+const PRECACHE_SHELL = /*__DOCLENS_PRECACHE_SHELL__*/;
 
 const NEVER_CACHE_PREFIXES = [
   '/api/version',
@@ -52,9 +42,11 @@ function isImmutableStaticPath(pathname) {
 
 function isCoreAppAsset(pathname) {
   return (
-    pathname === '/css/style.css' ||
+    (pathname.startsWith('/css/') && !pathname.includes('prism.min.') && !pathname.includes('katex.min.')) ||
     pathname === '/js/app.js' ||
     pathname === '/js/i18n.js' ||
+    pathname === '/js/theme-boot.js' ||
+    pathname.startsWith('/js/modules/') ||
     pathname === '/manifest.webmanifest'
   );
 }
@@ -186,10 +178,18 @@ async function handleNavigation(request) {
 async function handleCoreAsset(request) {
   const url = new URL(request.url);
   const cache = await caches.open(SHELL_CACHE);
+  // 带精确内容哈希 ?v= 的模块化 JS/CSS 安全走 Cache-First（新版本始终产生新哈希与新 SHELL_CACHE）
+  if (url.searchParams.has('v')) {
+    const exactCached = await cache.match(request);
+    if (exactCached) return exactCached;
+  }
   try {
     const networkResp = await fetch(request);
     if (networkResp && networkResp.ok) {
-      cache.put(url.pathname, networkResp.clone()).catch(() => {});
+      cache.put(request, networkResp.clone()).catch(() => {});
+      if (!url.searchParams.has('v')) {
+        cache.put(url.pathname, networkResp.clone()).catch(() => {});
+      }
     }
     return networkResp;
   } catch (_) {

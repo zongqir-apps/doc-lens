@@ -1,0 +1,149 @@
+export function getStoredTheme() {
+  try {
+    return localStorage.getItem('doc_lens_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  } catch (e) {
+    return 'dark';
+  }
+}
+
+// 安全的 URL 解码器，彻底解决文件名包含 %（如 100%完成.md）、非法转义字符时抛出 URI malformed 导致页面无响应的问题
+export function safeDecodeURIComponent(str) {
+  if (!str || typeof str !== 'string') return str || '';
+  try {
+    return decodeURIComponent(str);
+  } catch (e) {
+    try {
+      // 将未正确配对的单个裸百分号转义为 %25 后再次尝试解码
+      return decodeURIComponent(str.replace(/%(?![0-9a-fA-F]{2})/g, '%25'));
+    } catch (_) {
+      return str;
+    }
+  }
+}
+
+// 跨平台与跨网络协议(HTTP/HTTPS)剪贴板复制工具，含移动端/局域网降级支持
+export async function copyTextToClipboard(text) {
+  if (!text) return false;
+  // 优先尝试标准 Clipboard API（仅在 HTTPS 或 localhost 等安全上下文生效）
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      // Fallback below
+    }
+  }
+  // 降级方案：创建不可见 textarea 使用 document.execCommand('copy')，兼容 HTTP 局域网及各类移动端浏览器
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '0';
+    ta.style.width = '2em';
+    ta.style.height = '2em';
+    ta.style.padding = '0';
+    ta.style.border = 'none';
+    ta.style.outline = 'none';
+    ta.style.boxShadow = 'none';
+    ta.style.background = 'transparent';
+    ta.setAttribute('readonly', '');
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const successful = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return !!successful;
+  } catch (err) {
+    return false;
+  }
+}
+
+export function formatTimeAgo(ms) {
+  const diff = Math.floor((Date.now() - ms) / 1000);
+  const t = window.t;
+  if (diff < 60) return t ? t('time.justNow') : '刚刚';
+  if (diff < 3600) return t ? t('time.minutesAgo', { min: Math.floor(diff / 60) }) : `${Math.floor(diff / 60)}分钟前`;
+  if (diff < 86400) return t ? t('time.hoursAgo', { hour: Math.floor(diff / 3600) }) : `${Math.floor(diff / 3600)}小时前`;
+  if (diff < 86400 * 30) return t ? t('time.daysAgo', { day: Math.floor(diff / 86400) }) : `${Math.floor(diff / 86400)}天前`;
+  const curLang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : 'zh-CN';
+  return new Date(ms).toLocaleDateString([curLang], { month: 'numeric', day: 'numeric' });
+}
+
+export function cleanDocTitle(name) {
+  if (!name) return '';
+  return name.replace(/\.(md|markdown|mdown)$/i, '');
+}
+
+// 路径规范化函数：解析 . 与 ..，消除双斜杠，返回标准绝对路径
+export function normalizePath(pathStr) {
+  if (!pathStr) return '/';
+  const isAbs = pathStr.startsWith('/');
+  const parts = pathStr.split('/');
+  const stack = [];
+  for (const p of parts) {
+    if (!p || p === '.') continue;
+    if (p === '..') {
+      if (stack.length > 0) stack.pop();
+    } else {
+      stack.push(p);
+    }
+  }
+  const res = stack.join('/');
+  return isAbs ? '/' + res : (res || '.');
+}
+
+// 智能路径重叠拼接：如果 dirRoute 后缀与 relPath 前缀重叠，自动消除重复段
+// 例如 dirRoute = "/product/01-价值篇", relPath = "01-价值篇/README.md" -> "/product/01-价值篇/README.md"
+export function mergeOverlappingPaths(dirRoute, relPath) {
+  const cleanDir = (dirRoute || '').replace(/^\/+|\/+$/g, '');
+  const cleanRel = (relPath || '').replace(/^\/+|\/+$/g, '');
+  if (!cleanDir) return '/' + cleanRel;
+  if (!cleanRel) return '/' + cleanDir;
+
+  const dirParts = cleanDir.split('/').filter(Boolean);
+  const relParts = cleanRel.split('/').filter(Boolean);
+
+  // 从最大可能重叠长度开始向下贪婪匹配
+  const maxOverlap = Math.min(dirParts.length, relParts.length);
+  for (let k = maxOverlap; k > 0; k--) {
+    let isOverlap = true;
+    for (let i = 0; i < k; i++) {
+      if (dirParts[dirParts.length - k + i] !== relParts[i]) {
+        isOverlap = false;
+        break;
+      }
+    }
+    if (isOverlap) {
+      return '/' + dirParts.concat(relParts.slice(k)).join('/');
+    }
+  }
+
+  return '/' + dirParts.concat(relParts).join('/');
+}
+
+export function formatStorageBytes(bytes) {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+export function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function unescapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/gi, "'");
+}

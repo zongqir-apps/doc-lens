@@ -60,6 +60,7 @@ func (rm *RepoManager) Search(repoID string, query string, mode string, limit in
 func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, limit int) ([]SearchResultItem, error) {
 	var results []SearchResultItem
 	lowerQ := strings.ToLower(query)
+	seenRealPaths := make(map[string]struct{})
 
 	for _, repo := range repos {
 		cached, err := rm.GetCachedTree(repo.ID, false)
@@ -73,6 +74,10 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 				return
 			}
 			if !node.IsDir {
+				realKey := filepath.Clean(filepath.Join(repo.Path, filepath.FromSlash(node.Path)))
+				if _, dup := seenRealPaths[realKey]; dup {
+					return
+				}
 				nameLower := strings.ToLower(node.Name)
 				pathLower := strings.ToLower(node.Path)
 
@@ -80,14 +85,15 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 				if nameLower == lowerQ {
 					score = 100 // 文件名完全一致
 				} else if strings.HasPrefix(nameLower, lowerQ) {
-					score = 80  // 文件名前缀匹配
+					score = 80 // 文件名前缀匹配
 				} else if strings.Contains(nameLower, lowerQ) {
-					score = 60  // 文件名包含
+					score = 60 // 文件名包含
 				} else if strings.Contains(pathLower, lowerQ) {
-					score = 30  // 路径包含
+					score = 30 // 路径包含
 				}
 
 				if score > 0 {
+					seenRealPaths[realKey] = struct{}{}
 					cleanPath := strings.TrimPrefix(filepath.ToSlash(node.Path), "/")
 					cleanPrefix := "/" + strings.Trim(repo.RoutePrefix, "/")
 					fullRoute := cleanPrefix + "/" + cleanPath
@@ -151,6 +157,7 @@ func (rm *RepoManager) searchContent(repos []*RepoConfig, query string, limit in
 	lowerQ := strings.ToLower(query)
 
 	var candidates []contentSearchCandidate
+	seenRealPaths := make(map[string]struct{})
 	for _, repo := range repos {
 		cached, err := rm.GetCachedTree(repo.ID, false)
 		if err != nil || cached == nil || cached.Root == nil {
@@ -166,7 +173,12 @@ func (rm *RepoManager) searchContent(repos []*RepoConfig, query string, limit in
 				ext := strings.ToLower(filepath.Ext(node.Name))
 				// 仅全文检索文本与代码类白名单，单文件限制最大 3MB
 				if allowedDocExtensions[ext] && node.Size <= 3*1024*1024 {
-					candidates = append(candidates, contentSearchCandidate{repo: repo, node: node})
+					// 跨库按物理路径去重（优先保留专属业务仓库结果，避免 all-code 重复扫描）
+					realKey := filepath.Clean(filepath.Join(repo.Path, filepath.FromSlash(node.Path)))
+					if _, dup := seenRealPaths[realKey]; !dup {
+						seenRealPaths[realKey] = struct{}{}
+						candidates = append(candidates, contentSearchCandidate{repo: repo, node: node})
+					}
 				}
 			}
 			for _, child := range node.Children {
@@ -204,7 +216,11 @@ func (rm *RepoManager) searchContent(repos []*RepoConfig, query string, limit in
 			if ctx.Err() != nil {
 				return
 			}
-			absPath := filepath.Join(cand.repo.Path, filepath.FromSlash(cand.node.Path))
+			// 安全边界：打开文件前强制通过 SafeResolve 校验，彻底阻止软链或忽略目录穿透
+			absPath, err := rm.SafeResolve(cand.repo, cand.node.Path)
+			if err != nil {
+				continue
+			}
 			item, found := scanFileForQuery(ctx, cand.repo, cand.node, absPath, lowerQ)
 			if !found {
 				continue

@@ -1,0 +1,1691 @@
+
+/* ==========================================================================
+   单篇文档分享与免密只读阅读模式 (Shared Reader Mode & Share Modal)
+   ========================================================================== */
+
+/* 顶部分享阅读标牌与主站跳转按钮 */
+.shared-reader-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1.5px 7px;
+  border-radius: var(--radius-full);
+  background-color: var(--accent-subtle);
+  color: var(--accent-color);
+  border: 1px solid var(--border-default);
+  margin-left: 6px;
+  letter-spacing: 0.5px;
+}
+
+.shared-home-btn {
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface);
+  transition: all var(--transition-fast);
+}
+
+.shared-home-btn:hover {
+  color: var(--accent-color);
+  border-color: var(--border-focus);
+  background-color: var(--bg-surface-hover);
+}
+
+/* 分享弹窗定制 */
+.modal-share-card {
+  max-width: 540px;
+}
+
+.share-icon-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background-color: var(--accent-subtle);
+  color: var(--accent-color);
+}
+
+.share-doc-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  margin-bottom: 18px;
+}
+
+.share-doc-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.share-doc-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-doc-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.share-doc-path {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+/* 当前活跃分享卡片 */
+.share-active-panel {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.share-active-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.share-live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #10b981;
+}
+
+.share-live-status .live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  animation: pulseDot 2s infinite;
+}
+
+@keyframes pulseDot {
+  0% { transform: scale(0.95); opacity: 0.8; }
+  50% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(0.95); opacity: 0.8; }
+}
+
+.share-dot-sep {
+  color: var(--text-muted);
+  font-weight: normal;
+  opacity: 0.5;
+}
+
+.share-view-counter {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* 顶部右上角取消分享操作按钮：清晰、低调的浅色警示样式 */
+.btn-cancel-share {
+  font-size: 11.5px;
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.05);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  line-height: 1.4;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 顶部通道选择胶囊栏 */
+.share-channel-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: var(--bg-subtle);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.share-channel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.share-channel-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.share-channel-tip {
+  font-size: 11px;
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
+.share-channel-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.share-channel-pill {
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.share-channel-pill:hover {
+  border-color: var(--accent-color);
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+}
+
+.share-channel-pill.active {
+  background: var(--accent-subtle);
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--accent-color);
+}
+
+.share-url-container {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.share-url-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  padding: 9px 12px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  border-radius: var(--radius-md);
+  user-select: all;
+}
+
+.share-url-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-copy-share-main {
+  padding: 9px 14px;
+  font-weight: 600;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: var(--radius-md);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.btn-copy-share-safe {
+  padding: 9px 12px;
+  font-weight: 500;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: var(--radius-md);
+  flex-shrink: 0;
+  white-space: nowrap;
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.btn-copy-share-safe:hover {
+  background: var(--bg-surface);
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+}
+
+.btn-copy-passcode {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border-default);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-copy-passcode:hover {
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+}
+
+/* 在卡片内部直接微调有效期与密码，去除生硬复杂的下半部分表单 */
+.share-inline-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--bg-subtle);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.share-control-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.share-control-svg {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.share-control-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.share-modern-select,
+.share-inline-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: 4px 22px 4px 8px;
+  height: 28px;
+  line-height: 18px;
+  cursor: pointer;
+  outline: none;
+  transition: all var(--transition-fast);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  width: auto !important;
+}
+
+.share-modern-select:hover,
+.share-inline-select:hover {
+  border-color: var(--border-hover);
+  background-color: var(--bg-surface-hover);
+}
+
+.share-modern-select:focus,
+.share-inline-select:focus {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 2px var(--accent-subtle);
+}
+
+.share-control-date {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  letter-spacing: -0.01em;
+  font-family: var(--font-mono, monospace);
+  margin-left: 2px;
+}
+
+.share-control-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.btn-edit-pass-toggle {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--accent-color);
+  background: var(--accent-subtle);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-edit-pass-toggle:hover {
+  background: var(--accent-color);
+  color: #fff;
+}
+
+/* 密码编辑小抽屉 */
+.share-pass-drawer {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+}
+
+.share-pass-drawer-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.share-pass-drawer-input {
+  width: 110px;
+  height: 28px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-align: center;
+  font-family: var(--font-mono);
+  padding: 2px 6px;
+}
+
+.btn-danger-link {
+  color: #ef4444;
+  background: transparent;
+  border: none;
+  font-size: 11.5px;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.btn-danger-link:hover {
+  text-decoration: underline;
+}
+
+/* 场景 2：文档未分享时的初次配置卡片 */
+.share-create-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 0 10px;
+}
+
+.share-create-intro {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.share-create-fields {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.share-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.share-passcode-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.share-passcode-input-wrap .text-input {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-align: center;
+  max-width: 140px;
+  padding: 6px 10px;
+}
+
+.btn-submit-share {
+  width: 100%;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  margin-top: 4px;
+}
+
+/* 手机端响应式优化 (<=640px) */
+@media (max-width: 640px) {
+  .modal-share-card {
+    width: 95%;
+    max-height: 90vh;
+  }
+
+  .share-channel-pills {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .share-channel-pill {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .share-url-container {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .share-url-actions {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .btn-copy-share-main,
+  .btn-copy-share-safe {
+    flex: 1;
+    padding: 10px 8px;
+    font-size: 13px;
+    justify-content: center;
+  }
+
+  .share-inline-controls {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .share-create-fields {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .share-passcode-input-wrap {
+    width: 100%;
+  }
+
+  .share-passcode-input-wrap .text-input {
+    flex: 1;
+    max-width: none;
+  }
+}
+
+/* 访客提取码弹窗 */
+.modal-share-passcode-card {
+  max-width: 420px;
+}
+
+.passcode-input-large {
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  text-align: center;
+  letter-spacing: 6px;
+  font-family: var(--font-mono);
+  padding: 10px 14px !important;
+}
+
+/* 专属免密分享阅读模式 (Shared Reader Mode) */
+body.is-share-mode:not(.is-share-folder) #sidebar,
+body.is-share-mode:not(.is-share-folder) #sidebarOverlay,
+body.is-share-mode:not(.is-share-folder) #menuBtn,
+body.is-share-mode #quickSearchBtn,
+body.is-share-mode #copyForAiBtn,
+body.is-share-mode #favoriteBtn,
+body.is-share-mode:not(.is-share-folder) #docPagination,
+body.is-share-mode #sharesHubBtn {
+  display: none !important;
+}
+
+/* 保证主工作区在分享模式下始终为弹性流式布局，文章阅读区与右侧 TOC 大纲并存 */
+body.is-share-mode .main-layout {
+  display: flex !important;
+  overflow: hidden;
+  width: 100%;
+}
+
+body.is-share-mode #contentArea {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  overflow-y: auto;
+}
+
+body.is-share-mode:not(.is-share-folder) #contentArea {
+  margin: 0 auto;
+}
+
+/* 右侧大纲导航栏在电脑端始终常驻可见，防止被内容挤压出屏幕 */
+body.is-share-mode .toc-sidebar {
+  width: var(--toc-width);
+  flex-shrink: 0;
+  display: flex;
+}
+
+@media (max-width: 1200px) and (min-width: 901px) {
+  body.is-share-mode.is-share-folder .sidebar {
+    width: 250px;
+  }
+  body.is-share-mode .toc-sidebar {
+    width: 220px;
+    padding: 24px 8px 48px 12px;
+  }
+}
+
+@media (max-width: 900px) {
+  body.is-share-mode .toc-sidebar {
+    display: none !important;
+  }
+  body.is-share-mode .fab-container {
+    display: flex !important;
+  }
+}
+
+/* 专栏/目录分享模式专属组件样式 */
+body.is-share-mode.is-share-folder #repoDropdownContainer,
+body.is-share-mode.is-share-folder #sidebarNavTabs,
+body.is-share-mode.is-share-folder #sectionFavorites,
+body.is-share-mode.is-share-folder #sectionRecentReads,
+body.is-share-mode.is-share-folder #sectionRecentCreated,
+body.is-share-mode.is-share-folder #filterFavBtn,
+body.is-share-mode.is-share-folder #refreshTreeBtn,
+body.is-share-mode.is-share-folder .tree-dir-actions,
+body.is-share-mode.is-share-folder .tree-dir-star-btn,
+body.is-share-mode.is-share-folder .tree-dir-share-btn {
+  display: none !important;
+}
+
+body.is-share-mode.is-share-folder #headerFileTree .section-toggle-chevron {
+  display: none !important;
+}
+
+.shared-column-badge {
+  display: inline-flex;
+  align-items: center;
+  background: var(--primary-light, rgba(59, 130, 246, 0.12));
+  color: var(--primary, #3b82f6);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs, 4px);
+  margin-right: 6px;
+  white-space: nowrap;
+}
+
+.share-card-type-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs, 4px);
+  line-height: 1.2;
+}
+
+.share-card-type-tag.is-folder {
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+}
+
+.share-card-type-tag.is-doc {
+  background: var(--bg-surface-raised, rgba(0, 0, 0, 0.05));
+  color: var(--text-secondary);
+}
+
+.tree-file-row.shared-chapter-active {
+  background-color: var(--bg-active, rgba(59, 130, 246, 0.1)) !important;
+  color: var(--primary, #3b82f6) !important;
+  font-weight: 600 !important;
+}
+
+.shared-reader-footer {
+  margin-top: 48px;
+  padding: 24px 0 36px 0;
+  border-top: 1px solid var(--border-default);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.shared-reader-footer a {
+  color: var(--text-accent);
+  text-decoration: none;
+}
+
+.shared-reader-footer a:hover {
+  text-decoration: underline;
+}
+
+/* ==========================================================================
+   全局公开分享管理中心 (Public Shared Links Management Hub)
+   ========================================================================== */
+
+/* 顶部导航公开链接按钮 */
+.btn-shares-hub {
+  position: relative;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-shares-hub:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border-hover);
+  color: var(--accent-color);
+}
+
+.shares-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: #10b981;
+  border-radius: 999px;
+  line-height: 1;
+}
+
+/* 首页高亮滚动动画 */
+@keyframes sectionHighlightPulse {
+  0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.5); }
+  50% { box-shadow: 0 0 0 8px rgba(59, 130, 246, 0.25); border-color: #3b82f6; }
+  100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+}
+
+.section-highlight-pulse {
+  animation: sectionHighlightPulse 1.5s ease-out;
+}
+
+/* 状态圆点增强 */
+.disabled-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.expired-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #f59e0b;
+}
+
+/* 单篇分享弹窗中的切换按钮与操作组 */
+.share-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-toggle-share-state {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  line-height: 1.4;
+  transition: all var(--transition-fast);
+  border: 1px solid var(--border-default);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.btn-toggle-share-state.is-close:hover {
+  background: rgba(239, 68, 68, 0.1);
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+.btn-toggle-share-state.is-reopen {
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.35);
+  font-weight: 600;
+}
+
+.btn-toggle-share-state.is-reopen:hover {
+  background: #10b981;
+  color: #fff;
+}
+
+/* 指标统计卡片条 */
+.shares-metrics-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.share-metric-card {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  user-select: none;
+}
+
+.share-metric-card:hover {
+  border-color: var(--border-hover);
+  background: var(--bg-subtle);
+  transform: translateY(-1px);
+}
+
+.share-metric-card.active {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.08);
+  box-shadow: 0 0 0 1px #3b82f6;
+}
+
+.share-metric-card.metric-views {
+  cursor: default;
+}
+
+.share-metric-card.metric-views:hover {
+  transform: none;
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-default);
+}
+
+.share-metric-card .metric-num {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+  font-family: var(--font-mono);
+}
+
+.share-metric-card .metric-label {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.text-success { color: #10b981 !important; }
+.text-warning { color: #f59e0b !important; }
+.text-primary { color: #3b82f6 !important; }
+
+/* 工具栏 */
+.shares-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.shares-search-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+}
+
+.shares-search-input-wrap .search-icon {
+  position: absolute;
+  left: 11px;
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.shares-search-input {
+  width: 100%;
+  padding-left: 32px !important;
+  padding-right: 28px !important;
+  height: 34px !important;
+  font-size: 13px !important;
+  border-radius: var(--radius-md) !important;
+}
+
+.shares-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shares-repo-filter,
+.shares-status-filter {
+  width: auto !important;
+  height: 34px !important;
+  font-size: 12.5px !important;
+  padding: 0 28px 0 10px !important;
+  border-radius: var(--radius-md) !important;
+}
+
+.btn-refresh-shares {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  border-radius: var(--radius-md);
+  flex-shrink: 0;
+}
+.btn-refresh-shares svg {
+  transition: transform 0.4s ease;
+}
+
+/* 分享记录卡片列表 */
+.shares-list-container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.shares-loading-hint {
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.shares-empty-state {
+  padding: 42px 20px;
+  text-align: center;
+  background: var(--bg-surface-elevated);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.shares-empty-state .empty-icon {
+  font-size: 32px;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+.shares-empty-state .empty-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.shares-empty-state .empty-desc {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  max-width: 420px;
+  line-height: 1.5;
+}
+
+/* 单条公开分享卡片 */
+.share-card-item {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: all var(--transition-fast);
+  box-shadow: var(--shadow-sm);
+}
+
+.share-card-item:hover {
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-md);
+}
+
+.share-card-item.status-active {
+  border-left: 3px solid #10b981;
+}
+
+.share-card-item.status-disabled {
+  border-left: 3px solid var(--text-muted);
+  opacity: 0.88;
+}
+
+.share-card-item.status-expired {
+  border-left: 3px solid #f59e0b;
+}
+
+.share-card-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.share-card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.share-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.share-status-tag .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.share-status-tag.status-active {
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+}
+.share-status-tag.status-active .dot {
+  background-color: #10b981;
+}
+
+.share-status-tag.status-disabled {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+.share-status-tag.status-disabled .dot {
+  background-color: var(--text-muted);
+}
+
+.share-status-tag.status-expired {
+  background: rgba(245, 158, 11, 0.12);
+  color: #f59e0b;
+}
+.share-status-tag.status-expired .dot {
+  background-color: #f59e0b;
+}
+
+.share-card-doc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-decoration: none;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.share-card-doc-link:hover {
+  color: var(--accent-color);
+  text-decoration: underline;
+}
+
+.share-card-doc-link .doc-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.share-card-doc-link .doc-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+.share-card-meta-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.share-card-repo-tag {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  font-weight: 500;
+}
+
+.share-card-views-tag {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.share-card-path-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.share-card-path-row svg {
+  flex-shrink: 0;
+}
+
+.share-card-path-row .path-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 短链接直读栏 (防溢出精炼 Input 架构) */
+.share-card-url-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 5px 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.share-card-url-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 0;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.share-card-url-left .url-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.url-input-compact {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  padding: 2px 4px !important;
+  margin: 0 !important;
+  font-size: 12px !important;
+  font-family: var(--font-mono) !important;
+  color: var(--text-primary) !important;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  box-sizing: border-box !important;
+}
+
+.url-input-compact:focus {
+  background: var(--bg-surface) !important;
+  border-radius: var(--radius-xs);
+}
+
+.share-card-url-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-copy-share-card,
+.btn-open-share-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+/* 卡片底行参数与操作 */
+.share-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-subtle);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.share-card-params {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.share-pass-pill {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.share-pass-pill.free {
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+}
+
+.share-pass-pill.locked {
+  background: rgba(245, 158, 11, 0.1);
+  color: #d97706;
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  cursor: pointer;
+}
+
+.share-pass-pill.locked:hover {
+  background: rgba(245, 158, 11, 0.2);
+}
+
+.share-card-expire {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.expire-permanent {
+  color: #10b981;
+  font-weight: 500;
+}
+
+.expire-soon {
+  color: #ef4444;
+  font-weight: 600;
+}
+
+.expire-expired {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.share-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-share-toggle.is-disable {
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #ef4444;
+}
+.btn-share-toggle.is-disable:hover {
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.btn-share-toggle.is-enable {
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.08);
+  font-weight: 600;
+}
+.btn-share-toggle.is-enable:hover {
+  background: #10b981;
+  color: #fff;
+}
+
+.btn-share-toggle.is-renew {
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.08);
+}
+.btn-share-toggle.is-renew:hover {
+  background: #f59e0b;
+  color: #fff;
+}
+
+.btn-share-del {
+  color: var(--text-muted);
+}
+.btn-share-del:hover {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+/* 弹窗专用卡片 */
+.modal-shares-hub-card {
+  max-width: 780px;
+  width: 90%;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.shares-hub-modal-body {
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-height: calc(85vh - 70px);
+  padding: 18px 22px;
+  box-sizing: border-box;
+}
+
+/* ==========================================================================
+   公开分享管理中心移动端自适应响应体系 (Mobile <= 640px)
+   ========================================================================== */
+@media (max-width: 640px) {
+  /* 弹窗居中与安全边距 */
+  .modal-shares-hub-card {
+    width: 95% !important;
+    max-width: 95% !important;
+    max-height: 90vh !important;
+    margin: 0 auto !important;
+    border-radius: var(--radius-lg) !important;
+    box-sizing: border-box !important;
+  }
+
+  .shares-hub-modal-body {
+    padding: 12px 10px !important;
+    max-height: calc(90vh - 58px) !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 统计指标卡片改为顺滑的横向无级滑轨 */
+  .shares-metrics-bar {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    gap: 8px !important;
+    padding: 2px 2px 8px 2px !important;
+    margin-bottom: 6px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .shares-metrics-bar::-webkit-scrollbar {
+    height: 3px;
+  }
+
+  .shares-metrics-bar::-webkit-scrollbar-thumb {
+    background: var(--border-default);
+    border-radius: 3px;
+  }
+
+  .share-metric-card {
+    flex: 0 0 108px !important;
+    min-width: 108px !important;
+    padding: 8px 10px !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-metric-card .metric-num {
+    font-size: 16px !important;
+  }
+
+  .share-metric-card .metric-label {
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+
+  /* 工具栏手机端自适应网格排版：
+     第 1 行：搜索框 (flex: 1) + 刷新按钮 (紧随搜索框右侧，34px 等高对齐)
+     第 2 行：知识库空间下拉框 (50%) + 状态筛选下拉框 (50%)，完全对称平分 */
+  .shares-toolbar {
+    display: grid !important;
+    grid-template-columns: 1fr auto !important;
+    gap: 8px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .shares-search-input-wrap {
+    grid-column: 1 / 2 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .shares-search-input {
+    width: 100% !important;
+    height: 34px !important;
+    box-sizing: border-box !important;
+  }
+
+  .btn-refresh-shares {
+    grid-column: 2 / 3 !important;
+    grid-row: 1 !important;
+    height: 34px !important;
+    padding: 0 10px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    font-size: 12px !important;
+    white-space: nowrap !important;
+    border-radius: var(--radius-md) !important;
+    box-sizing: border-box !important;
+    flex-shrink: 0 !important;
+  }
+
+  .shares-filter-group {
+    grid-column: 1 / 3 !important;
+    grid-row: 2 !important;
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  .shares-repo-filter,
+  .shares-status-filter {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    width: 50% !important;
+    height: 34px !important;
+    font-size: 12px !important;
+    padding: 0 22px 0 8px !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  /* 分享卡片在手机端重构防溢出 */
+  .share-card-item {
+    padding: 12px 10px !important;
+    gap: 9px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-card-top-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-card-title-group {
+    width: 100% !important;
+    min-width: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-status-tag {
+    flex-shrink: 0 !important;
+  }
+
+  .share-card-doc-link {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    font-size: 13.5px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-card-doc-link .doc-icon {
+    flex-shrink: 0 !important;
+    display: inline-flex !important;
+  }
+
+  .share-card-doc-link .doc-title-text {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    display: block !important;
+  }
+
+  .share-card-meta-tags {
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-card-repo-tag {
+    max-width: 180px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  .share-card-views-tag {
+    flex-shrink: 0 !important;
+    font-size: 11px !important;
+  }
+
+  .share-card-path-row {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+  }
+
+  .share-card-path-row svg {
+    flex-shrink: 0 !important;
+  }
+
+  .share-card-path-row .path-text {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    display: block !important;
+  }
+
+  /* 短链接栏上下布局，彻底杜绝横向撑爆 */
+  .share-card-url-bar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+    padding: 6px 8px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-card-url-left {
+    width: 100% !important;
+    min-width: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-card-url-left .url-label {
+    flex-shrink: 0 !important;
+    font-size: 11px !important;
+  }
+
+  .url-input-compact {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    font-size: 11.5px !important;
+    padding: 2px 4px !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-card-url-right {
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-card-url-right .btn {
+    flex: 1 1 0 !important;
+    height: 30px !important;
+    justify-content: center !important;
+    font-size: 12px !important;
+    padding: 0 6px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 底行参数与操作按钮组分层触控优化 */
+  .share-card-footer {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    padding-top: 6px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-card-params {
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    font-size: 11.5px !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-card-actions {
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    box-sizing: border-box !important;
+  }
+
+  .share-card-actions .btn {
+    flex: 1 1 0 !important;
+    height: 32px !important;
+    justify-content: center !important;
+    font-size: 12px !important;
+    padding: 0 4px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 单篇分享弹窗的移动端保护 */
+  .share-active-header {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .share-header-actions {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+
+  .btn-toggle-share-state,
+  .btn-revoke-link {
+    font-size: 11.5px !important;
+    padding: 3px 8px !important;
+  }
+}
