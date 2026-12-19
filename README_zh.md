@@ -86,15 +86,30 @@ docker run -d \
 ```
 > **说明**：DocLens 会自动在 `./data` 下生成 `config.yaml`（配置文件）、`docs/`（文档库）和 `state/`（状态与日志）。迁移备份只需拷贝这一个文件夹！
 
-#### 模式 B：直接只读挂载现有 Markdown 笔记目录（免配 `/data` 开箱即读）
+#### 模式 B：单目录只读挂载现有笔记（可叠加 `/data` 持久化状态）
 ```bash
 docker run -d \
   --name doc-lens \
   -p 18086:18086 \
+  -v ./data:/data \
   -v /本地已有Markdown笔记绝对路径:/docs:ro \
   ghcr.io/zongqir-apps/doc-lens:latest
 ```
-> **镜像变体**：默认 `:latest` 内置精简隔离 `edge-tts` 运行环境（非 root UID `1000` + 原生 `HEALTHCHECK`），拉起即可听书；`:slim` 镜像零 Python，配合 `DOCLENS_TTS_API_BASE` 可对接 OpenAI / Kokoro / SiliconFlow / FishSpeech 等任意兼容接口。
+
+#### 模式 C：多目录零 YAML 自动分仓（把关注的目录直接挂进 `/repos/<仓库名>`）
+```bash
+docker run -d \
+  --name doc-lens \
+  -p 18086:18086 \
+  -v ./data:/data \
+  -v /本地/obsidian:/repos/obsidian:ro \
+  -v /本地/工作架构:/repos/work:ro \
+  -v /本地/读书笔记:/repos/books:ro \
+  ghcr.io/zongqir-apps/doc-lens:latest
+```
+> **说明**：挂到 `/repos/<目录名>` 下的每个子目录都会零配置自动注册为独立知识库（独立路由 `/obsidian`、`/work`、顶部仓库切换与仪表盘），也可在目录根下放可选 `.doclens.yaml` 自定义中文名称与 `ignore_dirs`。  
+> **权限与代理提示**：宿主机目录属主非 UID `1000`（如群晖 `1026:100`、Unraid `99:100`）时加 `--user $(id -u):$(id -g)`；前置 Docker 反代（Nginx/Traefik/Caddy）时加 `-e DOCLENS_TRUSTED_PROXIES=private`；`DOCLENS_INITIAL_PASSWORD` 重启幂等且绝不打印到日志。  
+> **镜像变体**：默认 `:latest` 内置锁定版本的精简隔离 `edge-tts` 运行环境（非 root UID `1000` + 读取配置端口的原生 `HEALTHCHECK`），拉起即可听书；`:slim` 镜像零 Python，配合 `DOCLENS_TTS_API_BASE` 可对接 OpenAI / Kokoro / SiliconFlow / FishSpeech 等任意兼容接口。
 
 #### 使用 Docker Compose：
 ```yaml
@@ -103,17 +118,24 @@ services:
     image: ghcr.io/zongqir-apps/doc-lens:latest
     container_name: doc-lens
     restart: unless-stopped
+    # 非 UID 1000 宿主机（群晖/Unraid 等）请按需取消注释：
+    # user: "${UID:-1000}:${GID:-1000}"
     ports:
       - "18086:18086"
     volumes:
-      # 模式 A：统一数据卷（推荐）
+      # 持久化配置与状态（分享链接、听书队列、会话密钥与音频缓存）
       - ./data:/data
-      # 模式 B：挂载现有本地笔记（可选）
-      # - /path/to/my/notes:/docs
+      # 模式 B：单目录只读挂载（可选）
+      # - /path/to/my/notes:/docs:ro
+      # 模式 C：多目录零 YAML 自动分仓（推荐）
+      # - /path/to/obsidian:/repos/obsidian:ro
+      # - /path/to/work:/repos/work:ro
     environment:
       - TZ=Asia/Shanghai
       # 可选环境变量覆盖：
-      # - DOCLENS_INITIAL_PASSWORD=admin888
+      # - DOCLENS_INITIAL_PASSWORD=change_me_strong_password
+      # - DOCLENS_TRUSTED_PROXIES=private
+      # - DOCLENS_WATCH_MODE=auto
 ```
 执行 `docker compose up -d` 即可在后台启动，浏览器打开 `http://IP:18086` 访问。  
 *默认初始登录密码：`admin888`（首次登录后可在 config.yaml 或环境变量中自定义）。*

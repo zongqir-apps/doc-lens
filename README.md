@@ -87,15 +87,29 @@ docker run -d \
 ```
 > **Note**: DocLens automatically generates `config.yaml`, `docs/`, and `state/` inside `./data`. Backups and migrations require only copying this single folder!
 
-#### Mode B: Mount Your Existing Markdown Folder Directly (Read-Only Safe)
+#### Mode B: Mount a Single Existing Markdown Folder (Read-Only Safe)
 ```bash
 docker run -d \
   --name doc-lens \
   -p 18086:18086 \
+  -v ./data:/data \
   -v /path/to/your/markdown/notes:/docs:ro \
   ghcr.io/zongqir-apps/doc-lens:latest
 ```
-> **Image Variants**: `:latest` ships with an isolated lean `edge-tts` runtime (non-root UID `1000`, built-in `HEALTHCHECK`) for out-of-the-box TTS; `:slim` omits Python entirely and works with any OpenAI-compatible HTTP TTS endpoint via `DOCLENS_TTS_API_BASE`.
+
+#### Mode C: Zero-YAML Multi-Repo Mount (`/repos/<name>:ro`)
+```bash
+docker run -d \
+  --name doc-lens \
+  -p 18086:18086 \
+  -v ./data:/data \
+  -v /path/to/obsidian:/repos/obsidian:ro \
+  -v /path/to/work-docs:/repos/work:ro \
+  -v /path/to/books:/repos/books:ro \
+  ghcr.io/zongqir-apps/doc-lens:latest
+```
+> **Notes**: Each subfolder mounted under `/repos/<name>` is auto-discovered as an independent repository (with route `/<name>` and optional `.doclens.yaml` metadata for display name/`ignore_dirs`). Pass `--user $(id -u):$(id -g)` on non-1000 UID hosts (Synology/Unraid), and set `DOCLENS_TRUSTED_PROXIES=private` (or your proxy CIDR) when running behind a containerized reverse proxy.  
+> **Image Variants**: `:latest` ships with a pinned lean `edge-tts` runtime (non-root UID `1000`, config-aware `HEALTHCHECK`) for out-of-the-box TTS; `:slim` omits Python entirely and works with any OpenAI-compatible HTTP TTS endpoint via `DOCLENS_TTS_API_BASE`.
 
 #### With Docker Compose:
 ```yaml
@@ -104,17 +118,24 @@ services:
     image: ghcr.io/zongqir-apps/doc-lens:latest
     container_name: doc-lens
     restart: unless-stopped
+    # Uncomment on non-1000 UID hosts (e.g. Synology 1026:100, Unraid 99:100):
+    # user: "${UID:-1000}:${GID:-1000}"
     ports:
       - "18086:18086"
     volumes:
-      # Mode A: Single unified data volume (Recommended)
+      # Persistent config & state (shares, sessions, listen queue, audio cache)
       - ./data:/data
-      # Mode B: Mount existing notes directly (Optional)
-      # - /path/to/my/notes:/docs
+      # Mode B: Mount a single existing notes folder (Optional)
+      # - /path/to/my/notes:/docs:ro
+      # Mode C: Multi-repo zero-YAML mount (Recommended)
+      # - /path/to/obsidian:/repos/obsidian:ro
+      # - /path/to/work:/repos/work:ro
     environment:
       - TZ=Asia/Shanghai
       # Optional environment overrides:
-      # - DOCLENS_INITIAL_PASSWORD=admin888
+      # - DOCLENS_INITIAL_PASSWORD=change_me_strong_password
+      # - DOCLENS_TRUSTED_PROXIES=private
+      # - DOCLENS_WATCH_MODE=auto
 ```
 Run `docker compose up -d` and visit `http://localhost:18086`.  
 *Default login password: `admin888` (customizable in config.yaml or via DOCLENS_INITIAL_PASSWORD).*

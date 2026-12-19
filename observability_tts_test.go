@@ -870,3 +870,126 @@ func TestObservability_HealthReadyMetricsLoggingAndAssetVersioning(t *testing.T)
 		t.Fatalf("expected 503 when repo dir missing, got %d", wNotReady.Code)
 	}
 }
+
+func TestDockerHardening_PasswordIdempotency_MultiRepo_Proxies_Healthcheck(t *testing.T) {
+	// 1. DOCLENS_INITIAL_PASSWORD 重启幂等：同密码不重算 bcrypt 哈希、不踢掉已有会话、不保留明文到 InitialPass
+	tmpDir := t.TempDir()
+	cfgPath := filepath.Join(tmpDir, "config.yaml")
+	t.Setenv("DOCLENS_INITIAL_PASSWORD", "stable_secret_999")
+	t.Setenv("DOCLENS_STATE_DIR", filepath.Join(tmpDir, "state"))
+	t.Setenv("DOCLENS_DOCS_DIR", filepath.Join(tmpDir, "docs"))
+
+	cfg1, err := LoadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("first LoadConfig failed: %v", err)
+	}
+	if cfg1.Auth.InitialPass != "" {
+		t.Fatalf("expected InitialPass to be stripped after hashing, got %q", cfg1.Auth.InitialPass)
+	}
+	if cfg1.Auth.UsingDefaultPass {
+		t.Fatalf("expected UsingDefaultPass=false for custom password")
+	}
+	hash1 := cfg1.Auth.PasswordHash
+	key1 := DeriveSessionSigningKey(cfg1.Auth.SessionSecret, hash1, 0)
+
+	// 第二次以完全相同的环境变量重启加载，PasswordHash 与会话密钥必须逐字节一致
+	cfg2, err := LoadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("second LoadConfig failed: %v", err)
+	}
+	if cfg2.Auth.PasswordHash != hash1 {
+		t.Fatalf("same DOCLENS_INITIAL_PASSWORD must keep identical bcrypt hash across restarts")
+	}
+	if key2 := DeriveSessionSigningKey(cfg2.Auth.SessionSecret, cfg2.Auth.PasswordHash, 0); key2 != key1 {
+		t.Fatalf("session signing key changed across restart despite unchanged password")
+	}
+
+	// 密码修改后，必须立即更新哈希并使旧会话密钥作废
+	t.Setenv("DOCLENS_INITIAL_PASSWORD", "rotated_secret_000")
+	cfg3, err := LoadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("third LoadConfig failed: %v", err)
+	}
+	if cfg3.Auth.PasswordHash == hash1 || !VerifyPassword(cfg3.Auth.PasswordHash, "rotated_secret_000") {
+		t.Fatalf("rotated password must update bcrypt hash")
+	}
+	if key3 := DeriveSessionSigningKey(cfg3.Auth.SessionSecret, cfg3.Auth.PasswordHash, 0); key3 == key1 {
+		t.Fatalf("rotated password must invalidate previous session signing key")
+	}
+	rawCfg, _ := os.ReadFile(cfgPath)
+	if strings.Contains(string(rawCfg), "rotated_secret_000") || strings.Contains(string(rawCfg), "stable_secret_999") {
+		t.Fatalf("plaintext password leaked into persisted config.yaml")
+	}
+
+	// 2. healthcheck 读取 config.yaml 自定义端口（未传 -port 与 DOCLENS_PORT 时）
+	t.Setenv("DOCLENS_PORT", "")
+	customCfgPath := filepath.Join(tmpDir, "custom-port.yaml")
+	_ = os.WriteFile(customCfgPath, []byte("port: 19876\nhost: 0.0.0.0\n"), 0600)
+	if p := resolveHealthcheckPort([]string{"-config", customCfgPath}); p != 19876 {
+		t.Fatalf("expected healthcheck to read port 19876 from config.yaml, got %d", p)
+	}
+
+	// 3. Mode A + Mode B 混挂防静默无视：/data/docs 仅为空/欢迎页时自动切换至 /docs；含真实文件时双仓共存
+	modeBase := t.TempDir()
+	dataDocsEmpty := filepath.Join(modeBase, "data-docs-empty")
+	mountedDocs := filepath.Join(modeBase, "mounted-docs")
+	_ = os.MkdirAll(dataDocsEmpty, 0755)
+	_ = os.MkdirAll(mountedDocs, 0755)
+	_ = os.WriteFile(filepath.Join(dataDocsEmpty, "README.md"), []byte(welcomeDocHeader+" 🔍\n"), 0644)
+
+	cfgAB := &Config{
+		Repositories: []RepoConfig{{ID: "docs", Name: "Docs", Path: "/data/docs", RoutePrefix: "/docs"}},
+	}
+	// 指向真实目录验证空欢迎页逻辑
+	cfgAB.Repositories[0].Path = dataDocsEmpty
+	if !dirHasOnlyWelcomeOrEmpty(dataDocsEmpty) {
+		t.Fatalf("expected welcome-only dir to be recognized as placeholder")
+	}
+	cfgAB.Repositories[0].Path = "/data/docs"
+	applyMountedReposWithRoots(cfgAB, "", mountedDocs, dataDocsEmpty, filepath.Join(modeBase, "no-repos"))
+	if len(cfgAB.Repositories) != 1 || cfgAB.Repositories[0].Path != mountedDocs {
+		t.Fatalf("expected empty placeholder /data/docs to switch to mounted /docs, got %+v", cfgAB.Repositories)
+	}
+
+	// 4. Mode C /repos 多仓零 YAML 自动发现 + .doclens.yaml 自定义显示名 + 跳过软链
+	reposRoot := filepath.Join(modeBase, "repos")
+	alphaDir := filepath.Join(reposRoot, "alpha")
+	betaDir := filepath.Join(reposRoot, "Beta Notes")
+	_ = os.MkdirAll(alphaDir, 0755)
+	_ = os.MkdirAll(betaDir, 0755)
+	_ = os.MkdirAll(filepath.Join(reposRoot, ".hidden"), 0755)
+	_ = os.WriteFile(filepath.Join(betaDir, ".doclens.yaml"), []byte("name: \"贝塔笔记\"\ndescription: \"自定义描述\"\nignore_dirs:\n  - draft\n"), 0644)
+	outsideDir := t.TempDir()
+	_ = os.Symlink(outsideDir, filepath.Join(reposRoot, "escape-link"))
+
+	cfgC := &Config{
+		Repositories: []RepoConfig{{ID: "docs", Name: "Docs", Path: "/data/docs", RoutePrefix: "/docs"}},
+	}
+	applyMountedReposWithRoots(cfgC, "", filepath.Join(modeBase, "no-docs"), dataDocsEmpty, reposRoot)
+	if len(cfgC.Repositories) != 2 {
+		t.Fatalf("expected 2 discovered repos (skipping .hidden and symlink), got %+v", cfgC.Repositories)
+	}
+	if cfgC.Repositories[0].ID != "beta-notes" || cfgC.Repositories[0].Name != "贝塔笔记" || cfgC.Repositories[0].RoutePrefix != "/beta-notes" {
+		t.Fatalf("unexpected metadata override for beta-notes: %+v", cfgC.Repositories[0])
+	}
+	if cfgC.Repositories[1].ID != "alpha" || cfgC.Repositories[1].RoutePrefix != "/alpha" {
+		t.Fatalf("unexpected alpha repo config: %+v", cfgC.Repositories[1])
+	}
+
+	// 5. trusted_proxies 默认仅信回环：拦截 Docker 桥接网关 172.17.0.1 伪造 X-Forwarded-For；private 关键字显式放行
+	SetTrustedProxies(nil)
+	defer SetTrustedProxies(nil)
+	reqBridge := httptest.NewRequest(http.MethodGet, "/api/repos", nil)
+	reqBridge.RemoteAddr = "172.17.0.1:45678"
+	reqBridge.Header.Set("X-Forwarded-For", "9.9.9.9")
+	if gotIP := GetClientIP(reqBridge); gotIP != "172.17.0.1" {
+		t.Fatalf("default trusted_proxies must NOT trust Docker bridge 172.17.0.1, got spoofed %q", gotIP)
+	}
+	t.Setenv("DOCLENS_TRUSTED_PROXIES", "private")
+	cfgProxy := &Config{}
+	applyRuntimeEnvOverrides(cfgProxy)
+	SetTrustedProxies(cfgProxy.TrustedProxies)
+	if gotIP := GetClientIP(reqBridge); gotIP != "9.9.9.9" {
+		t.Fatalf("DOCLENS_TRUSTED_PROXIES=private must trust 172.17.0.1 proxy header, got %q", gotIP)
+	}
+}

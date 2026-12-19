@@ -29,10 +29,11 @@ type repoWatchMeta struct {
 
 // RepoWatcher 带全局 Watch 硬预算、物理路径去重、防抖合并与自动 SWR 降级的目录监听引擎
 type RepoWatcher struct {
-	rm       *RepoManager
-	watcher  *fsnotify.Watcher
-	maxDirs  int
-	debounce time.Duration
+	rm        *RepoManager
+	watcher   *fsnotify.Watcher
+	maxDirs   int
+	debounce  time.Duration
+	watchMode string // auto | fsnotify | swr
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -45,6 +46,8 @@ type RepoWatcher struct {
 	timers      map[string]*time.Timer
 	onEvent     func(repoID, reason string)
 }
+
+var detectUnreliableNotifyFSFn = detectUnreliableNotifyFS
 
 func NewRepoWatcher(parent context.Context, rm *RepoManager, cfg WatchConfig, onEvent func(repoID, reason string)) *RepoWatcher {
 	if parent == nil {
@@ -60,10 +63,12 @@ func NewRepoWatcher(parent context.Context, rm *RepoManager, cfg WatchConfig, on
 	}
 
 	ctx, cancel := context.WithCancel(parent)
+	watchMode := cfg.EffectiveMode()
 	rw := &RepoWatcher{
 		rm:          rm,
 		maxDirs:     maxDirs,
 		debounce:    time.Duration(debounceMS) * time.Millisecond,
+		watchMode:   watchMode,
 		ctx:         ctx,
 		cancel:      cancel,
 		watchedDirs: make(map[string]int),
@@ -82,8 +87,8 @@ func NewRepoWatcher(parent context.Context, rm *RepoManager, cfg WatchConfig, on
 		}
 	}
 
-	if !cfg.IsEnabled() {
-		slog.Info("repo watcher disabled by config; all repositories use on-demand SWR")
+	if !cfg.IsEnabled() || watchMode == "swr" {
+		slog.Info("repo watcher disabled by config; all repositories use on-demand SWR", "watch_mode", watchMode)
 		return rw
 	}
 
@@ -220,6 +225,16 @@ func (rw *RepoWatcher) registerAllRepos() {
 		meta := rw.repos[r.ID]
 		if meta == nil {
 			continue
+		}
+		// auto 模式下自动识别网络盘/跨宿主机虚拟文件系统（NFS/SMB/CIFS/9p/FUSE/VirtioFS），
+		// 主动降级按需 SWR（默认 60s），避免被误判为 fsnotify 后退化为 30 分钟假死延迟
+		if rw.watchMode == "auto" && detectUnreliableNotifyFSFn != nil {
+			if fsName, unreliable := detectUnreliableNotifyFSFn(meta.realRoot); unreliable {
+				meta.mode = "swr"
+				slog.Info("unreliable inotify filesystem detected; using on-demand SWR (set watch.mode=fsnotify to force)",
+					"repo", r.ID, "fs", fsName, "path", meta.realRoot)
+				continue
+			}
 		}
 		remaining := rw.maxDirs - len(rw.watchedDirs)
 		if remaining <= 0 {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -40,6 +41,7 @@ func resolveHealthcheckPort(args []string) int {
 	fs := flag.NewFlagSet("healthcheck", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	portFlag := fs.Int("port", 0, "port to probe")
+	cfgFlag := fs.String("config", "config.yaml", "path to yaml config file")
 	_ = fs.Parse(args)
 	if *portFlag > 0 {
 		return *portFlag
@@ -48,6 +50,10 @@ func resolveHealthcheckPort(args []string) int {
 		if p, err := strconv.Atoi(envPort); err == nil && p > 0 {
 			return p
 		}
+	}
+	cfgPath := resolveConfigPath(*cfgFlag)
+	if cfgPort := readPortFromConfigFile(cfgPath); cfgPort > 0 {
+		return cfgPort
 	}
 	return 18086
 }
@@ -76,7 +82,10 @@ func main() {
 
 	cfg, err := LoadConfig(actualCfgPath)
 	if err != nil {
-		log.Fatalf("Fatal: failed to load config (%s): %v (if running in Docker with bind-mounted /data, check directory ownership or pass --user $(id -u):$(id -g))", actualCfgPath, err)
+		if errors.Is(err, os.ErrPermission) {
+			log.Fatalf("Fatal: failed to load config (%s): %v | %s", actualCfgPath, err, formatPermissionHint(actualCfgPath))
+		}
+		log.Fatalf("Fatal: failed to load config (%s): %v", actualCfgPath, err)
 	}
 	if err := ApplyCLIQuickOverrides(cfg, *dirOverride, *portOverride); err != nil {
 		log.Fatalf("Fatal: %v", err)
@@ -135,8 +144,22 @@ func main() {
 		"tts_provider", tts.ProviderName(),
 		"tts_enabled", tts.IsAvailable(),
 	)
-	if cfg.Auth.InitialPass != "" {
-		slog.Warn("initial password active; change it in config.yaml", "initial_password", cfg.Auth.InitialPass)
+	if cfg.Auth.UsingDefaultPass {
+		slog.Warn("factory default password is active; set DOCLENS_INITIAL_PASSWORD or update password_hash in config.yaml")
+	}
+	if _, err := os.Stat("/.dockerenv"); err == nil && cfg.StateDir == "/data/state" && !isMountedPath("/data") {
+		slog.Warn("container /data is not mounted on a persistent volume; shares, listen queue, and session secret will reset when container is recreated (mount -v ./data:/data)")
+	}
+	for _, repo := range cfg.Repositories {
+		if _, err := os.ReadDir(repo.Path); err != nil {
+			if errors.Is(err, os.ErrPermission) {
+				slog.Warn("repository directory is not readable by current process",
+					"repo", repo.ID, "path", repo.Path, "error", err, "hint", formatPermissionHint(repo.Path))
+			} else {
+				slog.Warn("repository directory is inaccessible",
+					"repo", repo.ID, "path", repo.Path, "error", err)
+			}
+		}
 	}
 
 	errCh := make(chan error, 1)

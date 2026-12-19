@@ -8,20 +8,29 @@ services:
     #     WITH_EDGE_TTS: "true" # set "false" for ultra-slim zero-Python image
     container_name: doc-lens
     restart: unless-stopped
-    # If your host ./data directory is owned by a non-1000 UID, uncomment:
+    # If your host directories are owned by a non-1000 UID (e.g. Synology 1026:100, Unraid 99:100), set:
     # user: "${UID:-1000}:${GID:-1000}"
     ports:
       - "18086:18086"
     volumes:
-      # Mode A (Recommended): Single unified data volume (config.yaml, docs/, state/)
+      # Persistent config & state (recommended for all modes so shares, sessions, and audio cache survive rebuilds)
       - ./data:/data
-      # Mode B (Optional): Mount existing local markdown folder directly (read-only safe!)
+      # Mode B (Single existing folder, read-only safe):
       # - /path/to/your/markdown/notes:/docs:ro
+      # Mode C (Multi-repo zero-YAML mount — every subfolder under /repos becomes an independent repository):
+      # - /path/to/obsidian:/repos/obsidian:ro
+      # - /path/to/work-docs:/repos/work:ro
+      # - /path/to/books:/repos/books:ro
     environment:
       - TZ=Asia/Shanghai
-      # Optional: Override initial password or custom port via ENV
-      # - DOCLENS_INITIAL_PASSWORD=admin888
+      # Optional: Set/rotate login password (idempotent across restarts — sessions remain valid unless password changes)
+      # - DOCLENS_INITIAL_PASSWORD=change_me_strong_password
       # - DOCLENS_PORT=18086
+      # Optional: Reverse proxy trust list (defaults to loopback 127.0.0.0/8,::1/128 only; use "private" or proxy CIDR behind Docker Nginx/Traefik/Caddy)
+      # - DOCLENS_TRUSTED_PROXIES=private
+      # Optional: File watcher mode (auto | fsnotify | swr; auto downgrades NFS/SMB/FUSE/VirtioFS mounts to on-demand SWR)
+      # - DOCLENS_WATCH_MODE=auto
+      # - DOCLENS_TREE_SWR_SECONDS=60
       # Optional: Switch TTS to OpenAI / Kokoro / SiliconFlow / FishSpeech HTTP endpoint
       # - DOCLENS_TTS_PROVIDER=openai
       # - DOCLENS_TTS_API_BASE=https://api.openai.com/v1

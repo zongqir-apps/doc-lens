@@ -241,3 +241,62 @@ func TestWatcher_SWRBackgroundRefreshAndMetrics(t *testing.T) {
 		}
 	}
 }
+
+func TestWatcher_UnreliableFSDetectionAndWatchModes(t *testing.T) {
+	// 1. 校验 Linux 网络盘/虚拟盘魔数识别（NFS/SMB/CIFS/SMB2/9p/FUSE-VirtioFS/VBoxSF/VMHGFS/Ceph）与原生本地盘放行
+	for _, tc := range []struct {
+		magic      int64
+		unreliable bool
+	}{
+		{0x6969, true},       // NFS
+		{0x517b, true},       // SMB
+		{0xff534d42, true},   // CIFS
+		{0xfe534d42, true},   // SMB2
+		{0x01021997, true},   // 9p
+		{0x65735546, true},   // FUSE / VirtioFS
+		{0x786f4256, true},   // VBoxSF
+		{0xbacbacbc, true},   // VMHGFS
+		{0x00c36400, true},   // Ceph
+		{0xef53, false},      // ext4
+		{0x9123683e, false},  // btrfs
+		{0x58465342, false},  // xfs
+	} {
+		_, got := isUnreliableNotifyFSType(tc.magic)
+		if got != tc.unreliable {
+			t.Fatalf("isUnreliableNotifyFSType(0x%x) = %v, want %v", tc.magic, got, tc.unreliable)
+		}
+	}
+
+	// 2. auto 模式下遇到不可靠文件系统（如 VirtioFS / NFS）必须自动降级为 swr，避免 30 分钟假死
+	repoDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(repoDir, "a.md"), []byte("# A\n"), 0644)
+
+	origDetect := detectUnreliableNotifyFSFn
+	detectUnreliableNotifyFSFn = func(dir string) (string, bool) {
+		return "fuse/virtiofs", true
+	}
+	defer func() { detectUnreliableNotifyFSFn = origDetect }()
+
+	rmAuto := NewRepoManager([]RepoConfig{{ID: "net", Name: "Net", Path: repoDir, RoutePrefix: "/net"}})
+	rmAuto.StartWatcher(WatchConfig{Mode: "auto"}, nil)
+	defer rmAuto.Close()
+	if rmAuto.IsRepoWatched("net") {
+		t.Fatalf("expected auto watch mode to downgrade fuse/virtiofs repo to swr")
+	}
+
+	// 3. watch.mode=fsnotify 时允许强制启用 fsnotify
+	rmForce := NewRepoManager([]RepoConfig{{ID: "net", Name: "Net", Path: repoDir, RoutePrefix: "/net"}})
+	rmForce.StartWatcher(WatchConfig{Mode: "fsnotify"}, nil)
+	defer rmForce.Close()
+	if !rmForce.IsRepoWatched("net") {
+		t.Fatalf("expected watch.mode=fsnotify to force fsnotify even on simulated FUSE")
+	}
+
+	// 4. watch.mode=swr 时全局关闭 fsnotify
+	rmSWR := NewRepoManager([]RepoConfig{{ID: "net", Name: "Net", Path: repoDir, RoutePrefix: "/net"}})
+	rmSWR.StartWatcher(WatchConfig{Mode: "swr"}, nil)
+	defer rmSWR.Close()
+	if rmSWR.IsRepoWatched("net") {
+		t.Fatalf("expected watch.mode=swr to disable fsnotify")
+	}
+}

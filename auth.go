@@ -181,7 +181,14 @@ func init() {
 }
 
 func SetTrustedProxies(cidrs []string) {
+	// 安全默认：仅信任本机回环（兼容同机 cloudflared / Nginx / Caddy 反代），
+	// 不再默认信任 172.16.0.0/12，避免 Docker 桥接直连 (-p 18086:18086) 时 172.17.0.1 被伪造 X-Forwarded-For 绕过限流。
+	// 如前置于容器网络或局域网反代，可通过 trusted_proxies 或 DOCLENS_TRUSTED_PROXIES=private / 指定 CIDR 显式开启。
 	defaults := []string{
+		"127.0.0.0/8",
+		"::1/128",
+	}
+	privatePreset := []string{
 		"127.0.0.0/8",
 		"::1/128",
 		"10.0.0.0/8",
@@ -191,7 +198,20 @@ func SetTrustedProxies(cidrs []string) {
 	}
 	source := defaults
 	if len(cidrs) > 0 {
-		source = cidrs
+		source = make([]string, 0, len(cidrs))
+		for _, entry := range cidrs {
+			trimmed := strings.TrimSpace(entry)
+			if strings.EqualFold(trimmed, "private") {
+				source = append(source, privatePreset...)
+				continue
+			}
+			if trimmed != "" {
+				source = append(source, trimmed)
+			}
+		}
+		if len(source) == 0 {
+			source = defaults
+		}
 	}
 	var parsed []*net.IPNet
 	for _, entry := range source {

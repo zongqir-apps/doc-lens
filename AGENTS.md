@@ -18,8 +18,8 @@ DocLens 是一个轻量级、单二进制的本地技术文档/代码透视知�
 | **`handlers_repo.go`** | 仓库列表、目录树、最近更新、文档内容、搜索与 `/raw/` 沙箱直读 |
 | **`handlers_audio.go`** | 语音音色列表、`voice` 白名单校验、TTS 合成接口、安全 URL 编码与音频流服务 |
 | **`handlers_share.go`** | 分享 CRUD、专栏目录树投影、提取码请求头 + HttpOnly 限域 Cookie 校验、`isWithinSubtree` 隔离与访客音文/附件接口 |
-| **`repo.go` / `watcher.go` / `frontmatter.go` / `search.go`** | 目录扫描（禁软链）、`SafeResolve`、官方 `singleflight` 树刷新并发合并、预算制 `fsnotify` 实时监听 + 按需 SWR 双轨保鲜、基于 `golang-lru/v2` 的 64MB 真 LRU 文档缓存、`yaml.v3` Frontmatter 解析、跨库去重 + `sahilm/fuzzy` 模糊标题搜索 |
-| **`auth.go` / `config.go`** | bcrypt 密码验证、绑定密码哈希与 `session_epoch` 的派生 HMAC 会话、可信代理守卫的 `isSecureRequest`、基于 `golang.org/x/time/rate` + 有界 LRU（零后台清理协程）的限流器、配置加载与容器 Mode A/B 探测 |
+| **`repo.go` / `watcher.go` / `watcher_fs_*.go` / `frontmatter.go` / `search.go`** | 目录扫描（禁软链）、`SafeResolve`、官方 `singleflight` 树刷新并发合并、预算制 `fsnotify` + NFS/SMB/VirtioFS 自动降级 SWR 双轨保鲜、基于 `golang-lru/v2` 的 64MB 真 LRU 文档缓存、`yaml.v3` Frontmatter 解析、跨库去重 + `sahilm/fuzzy` 模糊标题搜索 |
+| **`auth.go` / `config.go`** | bcrypt 密码验证与环境变量重启幂等哈希、绑定密码哈希与 `session_epoch` 的派生 HMAC 会话、默认回环可信代理守卫（支持 `DOCLENS_TRUSTED_PROXIES`）、基于 `golang.org/x/time/rate` + 有界 LRU（零后台清理协程）的限流器、容器 Mode A/B/C（`/repos` 零 YAML 多仓自动发现）与自定义端口健康检查探测 |
 | **`share.go` / `tts.go` / `tts_provider.go` / `listen.go`** | 分享持久化（`0600`）、可插拔 `TTSProvider`（OpenAI 兼容 HTTP + `edge-cli` + 禁用降级）、`voice` 白名单防穿越、官方 `singleflight` 停机可取消 TTS 合成 + `yuin/goldmark` AST 口语提取、稍后听队列持久化 |
 
 ### 前端模块 (`web/`)

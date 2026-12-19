@@ -37,10 +37,11 @@ repositories:
       - ".idea"
 
 # 可信反向代理网段（仅来自可信代理的请求才信任 CF-Connecting-IP / X-Real-IP / X-Forwarded-For）
-# 留空时默认信任本机回环与内网网段（127.0.0.0/8, ::1/128, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7）
+# 留空时默认仅信任本机回环（127.0.0.0/8, ::1/128），避免 Docker 桥接直连暴露被伪造请求头绕过限流；
+# 若前置 Docker 内 Nginx/Traefik/Caddy 或局域网反代，可设为 ["private"] 或指定代理网段（亦可用环境变量 DOCLENS_TRUSTED_PROXIES）
 # trusted_proxies:
-#   - "127.0.0.1/32"
-#   - "::1/128"
+#   - "private"
+#   - "172.18.0.0/16"
 
 # 可选：自定义多通道分享域名（例如同时配置公网隧道域名与直连域名；留空时默认使用当前访问域名）
 # share_channels:
@@ -70,9 +71,10 @@ audio_cache_max_mb: 200
 # 可选：目录树实时监听（预算制 fsnotify）与按需 SWR 降级策略
 # watch:
 #   enabled: true         # 默认开启；对中小仓库秒级感知新建/删改，超大仓自动降级按需 SWR
+#   mode: "auto"          # auto | fsnotify | swr（auto 会自动识别 NFS/SMB/CIFS/9p/FUSE/VirtioFS 网络虚拟盘并降级 SWR）
 #   max_dirs: 2048        # 全局最大 inotify 目录监听预算，防止打爆宿主机默认 8192 上限
 #   debounce_ms: 1500     # 事件防抖合并窗口（毫秒）
-#   swr_seconds: 60       # 降级仓/网络盘（NFS/SMB）按需后台刷新周期（秒，空载 0 轮询）
+#   swr_seconds: 60       # 降级仓/网络盘（NFS/SMB/VirtioFS）按需后台刷新周期（秒，空载 0 轮询）
 
 # 分享记录、音频缓存与持久化状态存储目录
 # 默认存储在用户目录: ~/.local/state/doc-lens

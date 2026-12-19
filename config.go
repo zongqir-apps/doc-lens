@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
@@ -22,17 +24,32 @@ type TTSConfig struct {
 }
 
 type WatchConfig struct {
-	Enabled    *bool `yaml:"enabled,omitempty"`     // 默认 true；设为 false 则全局走按需 SWR
-	MaxDirs    int   `yaml:"max_dirs,omitempty"`    // 单实例全局 inotify 目录监听硬上限（默认 2048，防止打爆 8192 默认宿主机额度）
-	DebounceMS int   `yaml:"debounce_ms,omitempty"` // 事件防抖合并窗口（毫秒，默认 1500）
-	SWRSeconds int   `yaml:"swr_seconds,omitempty"` // 降级仓/网络盘按需 SWR 保鲜期（秒，默认 60）
+	Enabled    *bool  `yaml:"enabled,omitempty"`     // 默认 true；设为 false 则全局走按需 SWR
+	Mode       string `yaml:"mode,omitempty"`        // auto | fsnotify | swr（默认 auto：自动识别 NFS/SMB/FUSE/VirtioFS 并降级 SWR）
+	MaxDirs    int    `yaml:"max_dirs,omitempty"`    // 单实例全局 inotify 目录监听硬上限（默认 2048，防止打爆 8192 默认宿主机额度）
+	DebounceMS int    `yaml:"debounce_ms,omitempty"` // 事件防抖合并窗口（毫秒，默认 1500）
+	SWRSeconds int    `yaml:"swr_seconds,omitempty"` // 降级仓/网络盘按需 SWR 保鲜期（秒，默认 60）
 }
 
 func (w WatchConfig) IsEnabled() bool {
-	if w.Enabled == nil {
-		return true
+	if w.Enabled != nil && !*w.Enabled {
+		return false
 	}
-	return *w.Enabled
+	return w.EffectiveMode() != "swr"
+}
+
+func (w WatchConfig) EffectiveMode() string {
+	if w.Enabled != nil && !*w.Enabled {
+		return "swr"
+	}
+	switch strings.ToLower(strings.TrimSpace(w.Mode)) {
+	case "swr", "off", "disabled", "false":
+		return "swr"
+	case "fsnotify", "force":
+		return "fsnotify"
+	default:
+		return "auto"
+	}
 }
 
 type Config struct {
@@ -60,10 +77,11 @@ type ShareChannelConfig struct {
 }
 
 type AuthConfig struct {
-	PasswordHash  string `yaml:"password_hash"`
-	InitialPass   string `yaml:"initial_password,omitempty"`
-	SessionSecret string `yaml:"session_secret"`
-	SessionDays   int    `yaml:"session_days"`
+	PasswordHash     string `yaml:"password_hash"`
+	InitialPass      string `yaml:"initial_password,omitempty"`
+	SessionSecret    string `yaml:"session_secret"`
+	SessionDays      int    `yaml:"session_days"`
+	UsingDefaultPass bool   `yaml:"-"`
 }
 
 type RepoConfig struct {
@@ -82,6 +100,9 @@ func LoadConfig(configPath string) (*Config, error) {
 		if err := SaveConfig(configPath, cfg); err != nil {
 			return nil, fmt.Errorf("failed to create default config: %w", err)
 		}
+		applyRuntimeEnvOverrides(cfg)
+		applyMountedRepos(cfg)
+		_ = os.MkdirAll(cfg.StateDir, 0755)
 		initDefaultDocs(cfg)
 		return cfg, nil
 	}
@@ -96,6 +117,7 @@ func LoadConfig(configPath string) (*Config, error) {
 		return nil, fmt.Errorf("failed to parse yaml config: %w", err)
 	}
 
+	dirty := false
 	if cfg.Port == 0 {
 		cfg.Port = 18086
 	}
@@ -107,22 +129,16 @@ func LoadConfig(configPath string) (*Config, error) {
 	}
 	if cfg.Auth.SessionSecret == "" {
 		cfg.Auth.SessionSecret = randomHex(32)
-		_ = SaveConfig(configPath, &cfg)
+		dirty = true
 	}
 
-	if envPass := os.Getenv("DOCLENS_INITIAL_PASSWORD"); envPass != "" {
-		if hash, err := bcrypt.GenerateFromPassword([]byte(envPass), bcrypt.DefaultCost); err == nil {
-			cfg.Auth.PasswordHash = string(hash)
-			cfg.Auth.InitialPass = envPass
-		}
-	} else if cfg.Auth.PasswordHash == "" {
-		pass := cfg.Auth.InitialPass
-		if pass == "" {
-			pass = "admin888"
-		}
-		if hash, err := bcrypt.GenerateFromPassword([]byte(pass), bcrypt.DefaultCost); err == nil {
-			cfg.Auth.PasswordHash = string(hash)
-		}
+	if syncAuthPassword(&cfg) {
+		dirty = true
+	}
+
+	// 仅把持久化凭据（session_secret / 幂等更新后的 password_hash）落盘，不污染运行时 env 与动态 /repos 挂载
+	if dirty {
+		_ = SaveConfig(configPath, &cfg)
 	}
 
 	// Environment variable overrides
@@ -141,12 +157,7 @@ func LoadConfig(configPath string) (*Config, error) {
 	}
 
 	if cfg.StateDir == "" {
-		if _, err := os.Stat("/data"); err == nil {
-			cfg.StateDir = "/data/state"
-		} else {
-			home, _ := os.UserHomeDir()
-			cfg.StateDir = filepath.Join(home, ".local", "state", "doc-lens")
-		}
+		cfg.StateDir = resolveDefaultStateDir()
 	}
 	if cfg.AudioCacheMaxMB <= 0 {
 		cfg.AudioCacheMaxMB = 200
@@ -154,38 +165,358 @@ func LoadConfig(configPath string) (*Config, error) {
 	applyRuntimeEnvOverrides(&cfg)
 	_ = os.MkdirAll(cfg.StateDir, 0755)
 
-	// Smart repository path fallback and override
-	envDocs := getEnvDocsDir()
-	if envDocs != "" {
+	// Smart repository path fallback, Mode A+B override, and /repos zero-YAML multi-repo discovery
+	applyMountedRepos(&cfg)
+	initDefaultDocs(&cfg)
+
+	return &cfg, nil
+}
+
+// syncAuthPassword 确保 DOCLENS_INITIAL_PASSWORD 重启幂等：
+// 若当前 password_hash 已匹配该密码，绝不重新加盐计算哈希（否则会变更 Session 签名密钥踢掉全端登录）；
+// 若环境变量修改了新密码或首次无哈希，才重新计算 bcrypt 并触发落盘，且绝不保留明文到 InitialPass。
+func syncAuthPassword(cfg *Config) bool {
+	if cfg == nil {
+		return false
+	}
+	dirty := false
+	if envPass := os.Getenv("DOCLENS_INITIAL_PASSWORD"); envPass != "" {
+		if cfg.Auth.PasswordHash == "" || bcrypt.CompareHashAndPassword([]byte(cfg.Auth.PasswordHash), []byte(envPass)) != nil {
+			if hash, err := bcrypt.GenerateFromPassword([]byte(envPass), bcrypt.DefaultCost); err == nil {
+				cfg.Auth.PasswordHash = string(hash)
+				dirty = true
+			}
+		}
+		if cfg.Auth.InitialPass != "" {
+			cfg.Auth.InitialPass = ""
+			dirty = true
+		}
+		cfg.Auth.UsingDefaultPass = (envPass == "admin888")
+		return dirty
+	}
+
+	if cfg.Auth.PasswordHash == "" {
+		pass := cfg.Auth.InitialPass
+		if pass == "" {
+			pass = "admin888"
+		}
+		if hash, err := bcrypt.GenerateFromPassword([]byte(pass), bcrypt.DefaultCost); err == nil {
+			cfg.Auth.PasswordHash = string(hash)
+			cfg.Auth.InitialPass = ""
+			dirty = true
+		}
+		cfg.Auth.UsingDefaultPass = (pass == "admin888")
+		return dirty
+	}
+
+	if cfg.Auth.InitialPass != "" {
+		cfg.Auth.InitialPass = ""
+		dirty = true
+	}
+	cfg.Auth.UsingDefaultPass = false
+	return dirty
+}
+
+func resolveDefaultStateDir() string {
+	if _, err := os.Stat("/data"); err == nil {
+		return "/data/state"
+	}
+	if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+		return filepath.Join(home, ".local", "state", "doc-lens")
+	}
+	return filepath.Join(os.TempDir(), "doc-lens-state")
+}
+
+func readPortFromConfigFile(configPath string) int {
+	if strings.TrimSpace(configPath) == "" {
+		return 0
+	}
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		return 0
+	}
+	var partial struct {
+		Port int `yaml:"port"`
+	}
+	if err := yaml.Unmarshal(data, &partial); err != nil {
+		return 0
+	}
+	if partial.Port > 0 && partial.Port <= 65535 {
+		return partial.Port
+	}
+	return 0
+}
+
+func isExistingDir(p string) bool {
+	if strings.TrimSpace(p) == "" {
+		return false
+	}
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
+}
+
+func isDefaultPlaceholderDocsRepo(repos []RepoConfig) bool {
+	if len(repos) != 1 {
+		return false
+	}
+	r := repos[0]
+	if r.ID != "docs" {
+		return false
+	}
+	clean := filepath.ToSlash(filepath.Clean(r.Path))
+	return clean == "docs" || clean == "./docs" || clean == "/data/docs"
+}
+
+func getEnvReposDir() string {
+	if d := strings.TrimSpace(os.Getenv("DOCLENS_REPOS_DIR")); d != "" {
+		return d
+	}
+	return "/repos"
+}
+
+const welcomeDocHeader = "# 欢迎使用 DocLens 知识库"
+
+func dirHasOnlyWelcomeOrEmpty(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) == 0 {
+		return true
+	}
+	if len(entries) == 1 && !entries[0].IsDir() && entries[0].Name() == "README.md" {
+		raw, rErr := os.ReadFile(filepath.Join(dir, "README.md"))
+		if rErr == nil && strings.HasPrefix(string(raw), welcomeDocHeader) {
+			return true
+		}
+	}
+	return false
+}
+
+func applyMountedRepos(cfg *Config) {
+	applyMountedReposWithRoots(cfg, getEnvDocsDir(), "/docs", "/data/docs", getEnvReposDir())
+}
+
+// applyMountedReposWithRoots 统一编排环境变量 DOCLENS_DOCS_DIR、Mode B (/docs)、Mode A+B 混挂与 Mode C (/repos 多仓自动发现)
+func applyMountedReposWithRoots(cfg *Config, envDocs, docsMountDir, dataDocsDir, reposMountDir string) {
+	if cfg == nil {
+		return
+	}
+	docsMounted := isExistingDir(docsMountDir)
+	dataDocsExists := isExistingDir(dataDocsDir)
+
+	if strings.TrimSpace(envDocs) != "" {
 		if len(cfg.Repositories) == 0 {
 			cfg.Repositories = append(cfg.Repositories, RepoConfig{
 				ID:          "docs",
 				Name:        "技术知识库 (Docs)",
-				Path:        envDocs,
+				Path:        strings.TrimSpace(envDocs),
 				RoutePrefix: "/docs",
 				Description: "默认技术文档与 Markdown 知识库",
 			})
 		} else {
-			cfg.Repositories[0].Path = envDocs
+			cfg.Repositories[0].Path = strings.TrimSpace(envDocs)
+		}
+	} else if docsMounted {
+		if len(cfg.Repositories) == 0 {
+			cfg.Repositories = append(cfg.Repositories, RepoConfig{
+				ID:          "docs",
+				Name:        "技术知识库 (Docs)",
+				Path:        docsMountDir,
+				RoutePrefix: "/docs",
+				Description: "默认技术文档与 Markdown 知识库",
+			})
+		} else if isDefaultPlaceholderDocsRepo(cfg.Repositories) {
+			if dirHasOnlyWelcomeOrEmpty(cfg.Repositories[0].Path) {
+				// 修复 Mode A + Mode B 混挂：/data/docs 仅为空或默认欢迎页时，直接切换到用户挂入的 /docs
+				cfg.Repositories[0].Path = docsMountDir
+			} else {
+				// /data/docs 已有用户真实文件时保留两仓，避免任何既有文档静默消失
+				cfg.Repositories = append(cfg.Repositories, RepoConfig{
+					ID:          "mounted-docs",
+					Name:        "挂载文档 (/docs)",
+					Path:        docsMountDir,
+					RoutePrefix: "/mounted-docs",
+					Description: "自动探测到的 /docs 挂载目录",
+				})
+			}
+		} else {
+			for i := range cfg.Repositories {
+				p := cfg.Repositories[i].Path
+				if (p == "./docs" || p == "docs") && !isExistingDir(p) {
+					cfg.Repositories[i].Path = docsMountDir
+				}
+			}
 		}
 	} else {
 		for i := range cfg.Repositories {
 			p := cfg.Repositories[i].Path
-			if p == "./docs" || p == "docs" {
-				if _, err := os.Stat(p); os.IsNotExist(err) {
-					if _, err := os.Stat("/docs"); err == nil {
-						cfg.Repositories[i].Path = "/docs"
-					} else if _, err := os.Stat("/data/docs"); err == nil {
-						cfg.Repositories[i].Path = "/data/docs"
-					}
-				}
+			if (p == "./docs" || p == "docs") && !isExistingDir(p) && dataDocsExists {
+				cfg.Repositories[i].Path = dataDocsDir
 			}
 		}
 	}
 
-	initDefaultDocs(&cfg)
+	discovered := discoverMountRepos(reposMountDir)
+	if len(discovered) == 0 {
+		return
+	}
 
-	return &cfg, nil
+	// 若未手写自定义多仓、未挂 /docs，且默认占位仓无用户自建文档，直接用 /repos/* 替换空占位 docs 仓
+	if len(cfg.Repositories) == 0 || (isDefaultPlaceholderDocsRepo(cfg.Repositories) && !docsMounted && strings.TrimSpace(envDocs) == "" && dirHasOnlyWelcomeOrEmpty(cfg.Repositories[0].Path)) {
+		cfg.Repositories = discovered
+		return
+	}
+
+	usedIDs := make(map[string]struct{}, len(cfg.Repositories))
+	usedPrefixes := make(map[string]struct{}, len(cfg.Repositories))
+	usedPaths := make(map[string]struct{}, len(cfg.Repositories))
+	for _, r := range cfg.Repositories {
+		usedIDs[r.ID] = struct{}{}
+		usedPrefixes[normalizeRoutePrefix(r.RoutePrefix)] = struct{}{}
+		if abs, err := filepath.Abs(r.Path); err == nil {
+			usedPaths[filepath.Clean(abs)] = struct{}{}
+		}
+	}
+	for _, d := range discovered {
+		absPath, err := filepath.Abs(d.Path)
+		if err == nil {
+			if _, exists := usedPaths[filepath.Clean(absPath)]; exists {
+				continue
+			}
+		}
+		if _, exists := usedIDs[d.ID]; exists {
+			continue
+		}
+		normPrefix := normalizeRoutePrefix(d.RoutePrefix)
+		if _, exists := usedPrefixes[normPrefix]; exists {
+			continue
+		}
+		usedIDs[d.ID] = struct{}{}
+		usedPrefixes[normPrefix] = struct{}{}
+		if err == nil {
+			usedPaths[filepath.Clean(absPath)] = struct{}{}
+		}
+		cfg.Repositories = append(cfg.Repositories, d)
+	}
+}
+
+type repoMetaFile struct {
+	Name        string   `yaml:"name"`
+	Description string   `yaml:"description"`
+	RoutePrefix string   `yaml:"route_prefix"`
+	IgnoreDirs  []string `yaml:"ignore_dirs"`
+}
+
+func normalizeRoutePrefix(p string) string {
+	trimmed := strings.Trim(strings.TrimSpace(p), "/")
+	if trimmed == "" {
+		return "/"
+	}
+	return "/" + trimmed
+}
+
+func sanitizeRepoID(dirName string, used map[string]struct{}) string {
+	var b strings.Builder
+	lastDash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(dirName)) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' {
+			b.WriteRune(r)
+			lastDash = false
+		} else if !lastDash {
+			b.WriteByte('-')
+			lastDash = true
+		}
+	}
+	base := strings.Trim(b.String(), "-")
+	if base == "" {
+		base = "repo"
+	}
+	candidate := base
+	for i := 2; ; i++ {
+		if _, exists := used[candidate]; !exists {
+			used[candidate] = struct{}{}
+			return candidate
+		}
+		candidate = fmt.Sprintf("%s-%d", base, i)
+	}
+}
+
+// discoverMountRepos 自动扫描 /repos（或 DOCLENS_REPOS_DIR）下的一级挂载子目录为独立知识库。
+// 支持在各挂载目录根下放置可选 .doclens.yaml 自定义显示名称、描述、路由前缀与忽略目录。
+func discoverMountRepos(reposRoot string) []RepoConfig {
+	if !isExistingDir(reposRoot) {
+		return nil
+	}
+	entries, err := os.ReadDir(reposRoot)
+	if err != nil {
+		return nil
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].Name() < entries[j].Name()
+	})
+
+	usedIDs := make(map[string]struct{})
+	usedPrefixes := make(map[string]struct{})
+	var repos []RepoConfig
+
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") || ignoredDirNames[name] {
+			continue
+		}
+		// 跳过软链，确保与 SafeResolve 隔离边界一致（Docker bind mount 为真实目录挂载点而非软链）
+		if entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		if !entry.IsDir() {
+			continue
+		}
+
+		fullPath := filepath.Join(reposRoot, name)
+		id := sanitizeRepoID(name, usedIDs)
+		routePrefix := "/" + id
+		repo := RepoConfig{
+			ID:          id,
+			Name:        name,
+			Path:        fullPath,
+			RoutePrefix: routePrefix,
+			Description: fmt.Sprintf("自动挂载知识库 (%s)", name),
+		}
+
+		// 可选读取目录内 .doclens.yaml 覆盖展示元数据（限 16KB，不信任 path/id 字段）
+		metaPath := filepath.Join(fullPath, ".doclens.yaml")
+		if st, sErr := os.Stat(metaPath); sErr == nil && !st.IsDir() && st.Size() <= 16*1024 {
+			if raw, rErr := os.ReadFile(metaPath); rErr == nil {
+				var meta repoMetaFile
+				if yaml.Unmarshal(raw, &meta) == nil {
+					if strings.TrimSpace(meta.Name) != "" {
+						repo.Name = strings.TrimSpace(meta.Name)
+					}
+					if strings.TrimSpace(meta.Description) != "" {
+						repo.Description = strings.TrimSpace(meta.Description)
+					}
+					if len(meta.IgnoreDirs) > 0 {
+						repo.IgnoreDirs = meta.IgnoreDirs
+					}
+					if strings.TrimSpace(meta.RoutePrefix) != "" {
+						cand := normalizeRoutePrefix(meta.RoutePrefix)
+						if cand != "/" {
+							if _, dup := usedPrefixes[cand]; !dup {
+								repo.RoutePrefix = cand
+							}
+						}
+					}
+				}
+			}
+		}
+
+		normPrefix := normalizeRoutePrefix(repo.RoutePrefix)
+		if _, dup := usedPrefixes[normPrefix]; dup {
+			normPrefix = "/" + id
+			repo.RoutePrefix = normPrefix
+		}
+		usedPrefixes[normPrefix] = struct{}{}
+		repos = append(repos, repo)
+	}
+	return repos
 }
 
 func getEnvDocsDir() string {
@@ -238,6 +569,9 @@ func applyRuntimeEnvOverrides(cfg *Config) {
 		enabled := strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
 		cfg.Watch.Enabled = &enabled
 	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_WATCH_MODE")); v != "" {
+		cfg.Watch.Mode = strings.ToLower(v)
+	}
 	if v := strings.TrimSpace(os.Getenv("DOCLENS_WATCH_MAX_DIRS")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			cfg.Watch.MaxDirs = n
@@ -246,6 +580,18 @@ func applyRuntimeEnvOverrides(cfg *Config) {
 	if v := strings.TrimSpace(os.Getenv("DOCLENS_TREE_SWR_SECONDS")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			cfg.Watch.SWRSeconds = n
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_TRUSTED_PROXIES")); v != "" {
+		parts := strings.Split(v, ",")
+		proxies := make([]string, 0, len(parts))
+		for _, part := range parts {
+			if p := strings.TrimSpace(part); p != "" {
+				proxies = append(proxies, p)
+			}
+		}
+		if len(proxies) > 0 {
+			cfg.TrustedProxies = proxies
 		}
 	}
 }
@@ -312,19 +658,11 @@ func createDefaultConfig() *Config {
 	}
 	hash, _ := bcrypt.GenerateFromPassword([]byte(defaultPass), bcrypt.DefaultCost)
 
-	stateDir := ""
+	stateDir := resolveDefaultStateDir()
 	_, dataErr := os.Stat("/data")
 	_, docsErr := os.Stat("/docs")
 	dataMounted := dataErr == nil
 	docsMounted := docsErr == nil
-
-	// Smart container default detection: /docs 挂载优先于 /data/docs，彻底修复 Mode B 挂载失效问题
-	if dataMounted {
-		stateDir = "/data/state"
-	} else {
-		home, _ := os.UserHomeDir()
-		stateDir = filepath.Join(home, ".local", "state", "doc-lens")
-	}
 
 	if envState := os.Getenv("DOCLENS_STATE_DIR"); envState != "" {
 		stateDir = envState
@@ -350,10 +688,10 @@ func createDefaultConfig() *Config {
 		Port: port,
 		Host: host,
 		Auth: AuthConfig{
-			PasswordHash:  string(hash),
-			InitialPass:   defaultPass,
-			SessionSecret: secret,
-			SessionDays:   180,
+			PasswordHash:     string(hash),
+			SessionSecret:    secret,
+			SessionDays:      180,
+			UsingDefaultPass: defaultPass == "admin888",
 		},
 		Repositories: []RepoConfig{
 			{
@@ -367,14 +705,17 @@ func createDefaultConfig() *Config {
 		AudioCacheMaxMB: 200,
 		StateDir:        stateDir,
 	}
-	applyRuntimeEnvOverrides(cfg)
 	return cfg
 }
 
-// initDefaultDocs ensures repositories have valid folders and creates a welcoming guide if empty & writable.
-// 兼容 Docker 只读挂载 (:ro)：目录已存在且不可写时静默跳过，绝不阻塞启动。
+// initDefaultDocs 仅为默认占位知识库（./docs 或 /data/docs）在空且可写时写入欢迎文档；
+// 绝不向用户主动挂载的 /docs 或 /repos/* 宿主机目录写入 unsolicited README.md。
 func initDefaultDocs(cfg *Config) {
 	for _, r := range cfg.Repositories {
+		clean := filepath.ToSlash(filepath.Clean(r.Path))
+		if r.ID != "docs" || (clean != "docs" && clean != "./docs" && clean != "/data/docs") {
+			continue
+		}
 		if _, err := os.Stat(r.Path); os.IsNotExist(err) {
 			if mkErr := os.MkdirAll(r.Path, 0755); mkErr != nil {
 				continue
