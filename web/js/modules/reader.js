@@ -23,7 +23,7 @@ import { cancelBackgroundPrefetch, scheduleSiblingDirectoryPrefetch } from './pr
 import { openMobileSidebar } from './preferences.js';
 import { cacheCurrentDocOffline } from './pwa-offline.js';
 import { pushAppHistory, replaceAppHistory, showPwaToast, updatePwaBackBtnVisibility } from './pwa.js';
-import { parseRepoDisplay } from './repo-meta.js';
+import { getSpecialDocKind, parseRepoDisplay } from './repo-meta.js';
 import { clearSearchHighlights, highlightAndScrollToSearchMatch } from './search.js';
 import { openShareModal } from './share-admin.js';
 import { el, state } from './state.js';
@@ -318,7 +318,7 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
 
   state.isGlobalDesk = false;
   if (typeof document !== 'undefined' && document.body?.classList) {
-    document.body.classList.remove('is-home-view');
+    document.body.classList.remove('is-home-view', 'is-global-desk-view', 'desk-sidebar-peek');
   }
   if (el.articleContainer) el.articleContainer.classList.remove('is-global-desk');
   renderRepoDropdownMenu();
@@ -496,10 +496,16 @@ export function renderDocument(doc) {
   const t = window.t || ((k) => k);
   const isMarkdown = doc.type === 'markdown';
   const isPdf = doc.type === 'pdf';
+  const specialKind = getSpecialDocKind(rawName);
+  const specialNameUpper = String(rawName || '').replace(/\.[^.]+$/, '').toUpperCase();
 
-  const metaParts = [
-    `<span class="article-meta-item" title="${escapeHtml(fullDateStr)}">${SVG_ICONS.clock}<span>${escapeHtml(t('article.updatedAgo', { time: relTimeStr }))}</span></span>`
-  ];
+  const metaParts = [];
+  if (specialKind === 'readme') {
+    metaParts.push(`<span class="article-special-badge is-readme">${icon('book-open', { size: 12, strokeWidth: 2.1 })}<span>${escapeHtml(t('metaDocs.readmeDocRole'))}</span></span>`);
+  } else if (specialKind === 'agents') {
+    metaParts.push(`<span class="article-special-badge is-agents">${icon('bot', { size: 12, strokeWidth: 2.1 })}<span>${escapeHtml(t('metaDocs.agentsDocRole', { name: specialNameUpper }))}</span></span>`);
+  }
+  metaParts.push(`<span class="article-meta-item" title="${escapeHtml(fullDateStr)}">${SVG_ICONS.clock}<span>${escapeHtml(t('article.updatedAgo', { time: relTimeStr }))}</span></span>`);
   if (isMarkdown) {
     const stats = estimateReadingStats(doc.content || '');
     metaParts.push(`<span class="article-meta-sep">·</span><span class="article-meta-item">${SVG_ICONS.bookOpen}<span>${escapeHtml(t('article.readingTime', { min: stats.minutes }))}</span></span>`);
@@ -518,6 +524,11 @@ export function renderDocument(doc) {
   const canShare = !state.isShareMode && state.capabilities?.share !== false;
   const canOffline = !state.isShareMode && !isLocalFolderActive() && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !isPdf;
   el.articleActions.innerHTML = `
+    ${specialKind === 'agents' && isMarkdown ? `
+    <button class="btn-ghost btn-agents-copy" id="copyAgentsRawBtn" title="${escapeHtml(t('metaDocs.copyFullAgentsTitle'))}">
+      ${SVG_ICONS.copy}
+      <span>${escapeHtml(t('metaDocs.copyFullAgents'))}</span>
+    </button>` : ''}
     <button class="btn-ghost btn-ghost-icon ${fav ? 'btn-favorite-active' : ''}" id="favoriteBtn" title="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}" aria-label="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}">
       ${fav ? SVG_ICONS.starFilled : SVG_ICONS.star}
     </button>
@@ -580,6 +591,19 @@ export function renderDocument(doc) {
   if (el.mobileMindmapBtn) {
     el.mobileMindmapBtn.style.display = isMarkdown ? 'inline-flex' : 'none';
   }
+
+  document.getElementById('copyAgentsRawBtn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('copyAgentsRawBtn');
+    const ok = await copyTextToClipboard(doc.content || '');
+    showPwaToast(ok ? t('article.markdownCopiedToast') : t('pwa.copyFailToast'));
+    if (ok && btn) {
+      const origHtml = btn.innerHTML;
+      btn.innerHTML = `${SVG_ICONS.check}<span>${escapeHtml(t('common.copied'))}</span>`;
+      setTimeout(() => {
+        if (btn.isConnected) btn.innerHTML = origHtml;
+      }, 1800);
+    }
+  });
 
   document.getElementById('favoriteBtn')?.addEventListener('click', () => toggleFavorite(doc));
   document.getElementById('shareDocBtn')?.addEventListener('click', () => openShareModal(doc));

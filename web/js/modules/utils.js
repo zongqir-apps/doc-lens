@@ -269,3 +269,49 @@ export function versionedAssetUrl(assetPath, hashMapOverride = null) {
   const h = hashes[assetPath];
   return h ? `${assetPath}?v=${encodeURIComponent(h)}` : assetPath;
 }
+
+// 从 Markdown 正文提取首段纯文本摘录（用于全局书桌「继续阅读」上下文预览）
+export function extractDocExcerpt(markdown, maxLen = 110) {
+  const raw = String(markdown || '');
+  if (!raw.trim()) return '';
+  let body = raw.replace(/^\uFEFF/, '');
+  // 剥离 YAML Frontmatter
+  body = body.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+  // 剔除围栏代码块与多行公式块
+  body = body.replace(/```[\s\S]*?```/g, '\n').replace(/~~~[\s\S]*?~~~/g, '\n').replace(/\$\$[\s\S]*?\$\$/g, '\n');
+
+  const lines = body.split(/\r?\n/);
+  const proseParts = [];
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      if (proseParts.length > 0 && proseParts.join(' ').length >= 36) break;
+      continue;
+    }
+    // 跳过标题、分割线、表格、纯图片、HTML 注释/标签、Alert 标记
+    if (/^(#{1,6}\s|[-*_]{3,}$|\||!\[|<!--|<\/?[a-z]|>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\])/i.test(line)) {
+      if (proseParts.length > 0 && proseParts.join(' ').length >= 36) break;
+      continue;
+    }
+    const cleaned = line
+      .replace(/^>\s*/, '')
+      .replace(/^[-*+]\s+/, '')
+      .replace(/^\d+\.\s+/, '')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/(\*\*|__|\*|_|~~)/g, '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleaned || cleaned.length < 4) continue;
+    proseParts.push(cleaned);
+    if (proseParts.join(' ').length >= maxLen + 20) break;
+  }
+
+  const joined = proseParts.join(' ').replace(/\s+/g, ' ').trim();
+  if (!joined) return '';
+  const chars = Array.from(joined);
+  if (chars.length <= maxLen) return joined;
+  return chars.slice(0, maxLen).join('').replace(/[，。、；：,.;:\s]+$/, '') + '…';
+}

@@ -31,23 +31,23 @@
   margin: 12px 0;
 }
 
-/* 终端风格代码块与折叠展开交互 */
+/* 融纸式现代代码块与折叠展开交互 */
 .code-block-wrapper {
-  margin: 18px 0 22px 0;
-  border-radius: var(--radius-md);
+  margin: 20px 0 24px 0;
+  border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--code-border);
-  box-shadow: var(--shadow-sm);
+  box-shadow: none;
   background-color: var(--code-bg);
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  transition: border-color var(--transition-fast);
 }
 
 .code-block-wrapper:hover {
-  border-color: var(--border-strong);
+  border-color: var(--border-default);
 }
 
 .code-block-wrapper.is-collapsed {
-  box-shadow: var(--shadow-xs);
+  box-shadow: none;
 }
 
 .code-block-wrapper.is-collapsed pre {
@@ -186,22 +186,21 @@
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
-  padding: 14px 18px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
+  padding: 15px 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-subtle);
   text-decoration: none;
-  transition: all var(--transition-normal);
-  box-shadow: var(--shadow-xs);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+  box-shadow: none;
   overflow: hidden;
   user-select: none;
 }
 
 .doc-pagination-card:hover,
 .doc-pagination-card:active {
-  border-color: var(--accent-color);
-  background: var(--bg-surface-hover);
-  transform: translateY(-2px);
+  border-color: var(--border-default);
+  background: var(--bg-surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -408,21 +407,21 @@
   background-color: var(--bg-surface-hover);
 }
 
-/* Mermaid 现代容器与微工具条 (极简现代高质感) */
+/* Mermaid 现代容器与微工具条 (克制中性纸框，与正文/代码块基线统一) */
 .mermaid-wrapper {
-  margin: 28px 0;
+  margin: 24px 0;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xs);
+  border-radius: 12px;
+  box-shadow: none;
   position: relative;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   overflow: hidden;
 }
 
 .mermaid-wrapper:hover {
-  border-color: var(--border-focus, #3b82f6);
-  box-shadow: var(--shadow-sm);
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-xs);
 }
 
 .mermaid-toolbar {
@@ -443,18 +442,17 @@
 
 .mermaid-viewport {
   width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: 54px 20px 24px 20px;
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
+  overflow: hidden;
+  padding: 46px 14px 18px 14px;
+  display: block;
   cursor: zoom-in;
 }
 
 .mermaid-viewport svg {
+  display: block;
   margin: 0 auto;
-  flex-shrink: 0;
+  max-width: 100% !important;
+  height: auto !important;
 }
 
 .mermaid-wrapper a,
@@ -630,7 +628,7 @@
     gap: 6px;
   }
   .mermaid-viewport {
-    padding: 52px 12px 18px 12px;
+    padding: 48px 10px 14px 10px;
   }
   .mermaid-tool-btn {
     width: 36px;

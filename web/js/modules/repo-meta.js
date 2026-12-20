@@ -4,15 +4,76 @@
 // ==========================================================================
 
 export const LINEAR_SPINE_PALETTE = [
-  '#4f62d8', // muted indigo
-  '#0f766e', // deep teal
-  '#475569', // slate
-  '#6d28d9', // restrained violet
-  '#0369a1', // steel blue
-  '#b45309', // aged amber
-  '#be123c', // muted crimson
-  '#047857'  // pine emerald
+  '#356ae6', // 0: sky blue    (世界透视)
+  '#d4556b', // 1: crimson rose(金融透视)
+  '#d4832a', // 2: warm amber  (搞钱认知)
+  '#0f9488', // 3: deep teal   (系统可靠性)
+  '#2b88c9', // 4: ocean blue  (产品工程)
+  '#5b6982', // 5: steel slate (架构演进)
+  '#2b9a66', // 6: emerald     (网络安全)
+  '#7c63e6', // 7: soft iris   (职业发展)
+  '#b465c8'  // 8: soft plum   (专题调研)
 ];
+
+const REPO_SEMANTIC_RULES = [
+  [/world|geo|macro|全球|世界/i, 'globe', 0],
+  [/finance|bank|market|金融/i, 'landmark', 1],
+  [/money|wealth|搞钱|财务/i, 'trending-up', 2],
+  [/xdr|\bsec(?:urity)?\b|安全/i, 'shield-check', 6],
+  [/reliab|sre|ops|可靠|高可用/i, 'activity', 3],
+  [/product|design|产品/i, 'layers', 4],
+  [/evol|\barch(?:itecture)?\b|架构|演进/i, 'git-branch', 5],
+  [/career|grow|职业/i, 'compass', 7],
+  [/research|study|专题|调研/i, 'telescope', 8]
+];
+
+function matchRepoSemanticRule(repo) {
+  if (!repo) return null;
+  const text = `${repo.ID || repo.id || ''} ${repo.Name || repo.name || ''}`;
+  for (const rule of REPO_SEMANTIC_RULES) {
+    if (rule[0].test(text)) return rule;
+  }
+  return null;
+}
+
+export function getRepoIconName(repo) {
+  if (!repo) return 'book-open';
+  if (isUtilityRepo(repo)) return 'folder';
+  const hit = matchRepoSemanticRule(repo);
+  return hit ? hit[1] : 'book-open';
+}
+
+export function getSpecialDocKind(nameOrPath) {
+  const raw = String(nameOrPath || '').trim();
+  if (!raw) return '';
+  const base = (raw.split('/').pop() || '').toLowerCase();
+  if (base === 'readme.md' || base === 'readme.markdown') return 'readme';
+  if (base === 'agents.md' || base === 'claude.md') return 'agents';
+  return '';
+}
+
+export function sortTreeChildrenWithMetaFirst(children) {
+  const list = Array.isArray(children) ? children : [];
+  const readmes = [];
+  const agents = [];
+  const others = [];
+  for (const child of list) {
+    if (!child || child.is_dir) {
+      others.push(child);
+      continue;
+    }
+    const kind = getSpecialDocKind(child.name);
+    if (kind === 'readme') readmes.push(child);
+    else if (kind === 'agents') agents.push(child);
+    else others.push(child);
+  }
+  const specials = [...readmes, ...agents];
+  return {
+    ordered: [...specials, ...others],
+    specialCount: specials.length,
+    hasNormalAfter: specials.length > 0 && others.length > 0
+  };
+}
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const PAREN_SUFFIX_RE = /^(.*?)\s*[\(（]([^()（）]+)[\)）]\s*$/;
@@ -60,6 +121,10 @@ export function getRepoAccent(repo) {
   const explicit = String(repo?.Accent || repo?.accent || '').trim();
   if (HEX_COLOR_RE.test(explicit)) {
     return explicit;
+  }
+  const semanticHit = matchRepoSemanticRule(repo);
+  if (semanticHit && LINEAR_SPINE_PALETTE[semanticHit[2]]) {
+    return LINEAR_SPINE_PALETTE[semanticHit[2]];
   }
   const key = String(repo?.ID || repo?.id || repo?.Name || repo?.name || 'default');
   let hash = 2166136261;

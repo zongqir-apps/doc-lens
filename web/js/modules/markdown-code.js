@@ -82,8 +82,6 @@ export function getLanguageInfo(filePath) {
   return { lang: safeExt, display: safeExt === 'none' ? 'CODE' : safeExt.toUpperCase() };
 }
 
-const CODE_AUTO_COLLAPSE_LINES = 18;
-
 export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
   if (!el.articleBody) return;
   const pres = Array.from(el.articleBody.querySelectorAll('pre:not([data-enhanced="true"])'));
@@ -109,7 +107,7 @@ export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
     const lines = rawText ? rawText.replace(/\n$/, '').split('\n') : [''];
     const lineCount = lines.length;
     const maxLineLen = lines.reduce((m, line) => Math.max(m, line.length), 0);
-    const shouldCollapse = defaultCollapsed && lineCount > CODE_AUTO_COLLAPSE_LINES;
+    const shouldCollapse = Boolean(defaultCollapsed);
 
     const wrapper = document.createElement('div');
     wrapper.className = 'code-block-wrapper';

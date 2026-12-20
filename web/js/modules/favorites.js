@@ -7,7 +7,7 @@ import { getRepoAccent, parseRepoDisplay, shouldUseGlobalDesk } from './repo-met
 import { el, state } from './state.js';
 import { expandPathToNode, findRepoForRoute, selectRepo, setDirExpanded } from './tree.js';
 import { pushUserStatePatch } from './user-state.js';
-import { cleanDocTitle, escapeHtml, formatTimeAgo } from './utils.js';
+import { cleanDocTitle, escapeHtml, extractDocExcerpt, formatTimeAgo } from './utils.js';
 
 // =========================================================================
 // 收藏与书签系统 (Favorites & Directory Bookmarks)
@@ -278,17 +278,24 @@ export function recordRecentRead(doc) {
   if (!doc || !doc.path) return;
   try {
     let recent = JSON.parse(localStorage.getItem('doc_lens_recent_reads') || '[]');
-    recent = recent.filter(r => r.path !== doc.path);
+    const prev = Array.isArray(recent) ? recent.find(r => r && r.path === doc.path) : null;
+    recent = Array.isArray(recent) ? recent.filter(r => r && r.path !== doc.path) : [];
     const fileName = doc.path.split('/').pop() || doc.path;
     const repoId = state.currentRepo ? state.currentRepo.ID : (doc.repo_id || '');
     const repoName = doc.repo_name || (state.currentRepo ? state.currentRepo.Name : '知识库');
-    recent.unshift({
+    const freshExcerpt = doc.type === 'markdown' && doc.content
+      ? extractDocExcerpt(doc.content, 110)
+      : '';
+    const excerpt = freshExcerpt || (prev && typeof prev.excerpt === 'string' ? prev.excerpt : '');
+    const entry = {
       path: doc.path,
       name: fileName,
       repoId: repoId,
       repoName: repoName,
       timestamp: Date.now()
-    });
+    };
+    if (excerpt) entry.excerpt = excerpt;
+    recent.unshift(entry);
     if (recent.length > 50) recent = recent.slice(0, 50);
     localStorage.setItem('doc_lens_recent_reads', JSON.stringify(recent));
     pushUserStatePatch({ recent_reads: recent });

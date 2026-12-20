@@ -249,6 +249,12 @@ export function initDesktopSidebar() {
 }
 
 export function toggleDesktopSidebar(forceCollapse) {
+  if (typeof document !== 'undefined' && document.body?.classList?.contains('is-global-desk-view')) {
+    const isPeeking = document.body.classList.contains('desk-sidebar-peek');
+    const shouldPeek = typeof forceCollapse === 'boolean' ? !forceCollapse : !isPeeking;
+    document.body.classList.toggle('desk-sidebar-peek', shouldPeek);
+    return;
+  }
   togglePanelCollapse(el.sidebar, 'sidebar-collapsed', 'doc_lens_sidebar_collapsed', forceCollapse);
 }
 
@@ -481,35 +487,40 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
     mobileFrag.appendChild(mLi);
   }
 
-  // 第一部分：最近阅读与动态
-  createHomeTocNode(
-    t('dashboard.tocRecentGroup'),
-    '#homeSectionRecent',
-    '1',
-    icon('clock', { size: 13 })
-  );
-  if (lastRead) {
+  // 第一部分：最近阅读与动态（仅存在续读或近期更新时显示）
+  const hasRecentDocs = Array.isArray(recentDocs) && recentDocs.length > 0;
+  if (lastRead || hasRecentDocs) {
     createHomeTocNode(
-      t('dashboard.tocLastRead', { name: lastRead.name }),
-      '#welcomeLastReadCard',
-      '2',
-      icon('book', { size: 12 }),
-      () => {
-        const card = document.getElementById('welcomeLastReadCard');
-        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+      t('dashboard.tocRecentGroup'),
+      lastRead ? '#welcomeLastReadCard' : '#homeSectionRecent',
+      '1',
+      icon('clock', { size: 13 })
     );
-  }
-  createHomeTocNode(
-    t('dashboard.tocLatestUpdates', { count: recentDocs ? recentDocs.length : 0 }),
-    '#homeSectionRecent',
-    '2',
-    icon('zap', { size: 12 }),
-    () => {
-      const sec = document.getElementById('homeSectionRecent');
-      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (lastRead) {
+      createHomeTocNode(
+        t('dashboard.tocLastRead', { name: lastRead.name }),
+        '#welcomeLastReadCard',
+        '2',
+        icon('book', { size: 12 }),
+        () => {
+          const card = document.getElementById('welcomeLastReadCard');
+          if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      );
     }
-  );
+    if (hasRecentDocs) {
+      createHomeTocNode(
+        t('dashboard.tocLatestUpdates', { count: recentDocs.length }),
+        '#homeSectionRecent',
+        '2',
+        icon('zap', { size: 12 }),
+        () => {
+          const sec = document.getElementById('homeSectionRecent');
+          if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      );
+    }
+  }
 
   // 第二部分：章节目录导航
   createHomeTocNode(

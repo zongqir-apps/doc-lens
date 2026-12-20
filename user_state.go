@@ -41,6 +41,7 @@ type UserRecentRead struct {
 	Name      string `json:"name"`
 	RepoID    string `json:"repoId,omitempty"`
 	RepoName  string `json:"repoName,omitempty"`
+	Excerpt   string `json:"excerpt,omitempty"`
 	Timestamp int64  `json:"timestamp"`
 }
 
@@ -158,6 +159,7 @@ func sanitizeRecentReads(items []UserRecentRead) []UserRecentRead {
 		it.RepoID = clampUserStr(it.RepoID, maxUserFieldRunes)
 		it.RepoName = clampUserStr(it.RepoName, maxUserFieldRunes)
 		it.Name = clampUserStr(it.Name, maxUserFieldRunes)
+		it.Excerpt = clampUserStr(it.Excerpt, 180)
 		if it.Name == "" {
 			it.Name = filepath.Base(it.Path)
 		}

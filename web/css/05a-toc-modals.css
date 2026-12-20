@@ -4,14 +4,13 @@
    ========================================================================== */
 .toc-sidebar {
   width: var(--toc-width);
-  padding: 12px 14px 48px 16px;
-  border-left: 1px solid var(--border-subtle);
+  padding: 6px 16px 48px 12px;
+  border-left: none;
   overflow-y: auto;
   overflow-x: hidden;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  scrollbar-width: thin;
   position: relative;
   transition: width 0.24s cubic-bezier(0.2, 0, 0, 1),
               padding 0.24s cubic-bezier(0.2, 0, 0, 1),
@@ -98,27 +97,29 @@ body.is-resizing-toc .toc-sidebar {
   top: 0;
   z-index: 5;
   background-color: var(--bg-app);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--text-muted);
-  margin-bottom: 8px;
-  letter-spacing: 0.05em;
+  margin-bottom: 10px;
+  letter-spacing: 0.02em;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 4px 10px;
+  padding: 6px 0 8px;
 }
 
 .toc-header-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   white-space: nowrap;
 }
 
 .toc-header-title svg {
+  width: 13px;
+  height: 13px;
   color: var(--text-muted);
-  opacity: 0.85;
+  opacity: 0.72;
 }
 
 .toc-header-actions {
@@ -213,15 +214,15 @@ body.is-resizing-toc .toc-sidebar {
   }
 }
 
-/* 分段收缩控制器 (Segmented Level Control) */
+/* 分段收缩控制器 (无硬边柔和胶囊，与左侧栏分段器风格统一) */
 .toc-level-ctrl {
   display: inline-flex;
   align-items: center;
   background: var(--bg-surface-hover);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-xs);
-  padding: 1.5px;
-  gap: 1.5px;
+  border: none;
+  border-radius: 7px;
+  padding: 2px;
+  gap: 1px;
   user-select: none;
 }
 
@@ -230,10 +231,10 @@ body.is-resizing-toc .toc-sidebar {
   border: none;
   color: var(--text-muted);
   font-size: 11px;
-  padding: 1.5px 6.5px;
-  border-radius: 3px;
+  padding: 2px 6.5px;
+  border-radius: 5px;
   cursor: pointer;
-  line-height: 1.35;
+  line-height: 1.3;
   transition: all var(--transition-fast);
   font-weight: 500;
   font-family: inherit;
@@ -241,14 +242,20 @@ body.is-resizing-toc .toc-sidebar {
 
 .toc-level-btn:hover {
   color: var(--text-primary);
-  background: var(--bg-surface-hover);
+  background: transparent;
 }
 
 .toc-level-btn.active {
   background: var(--bg-surface);
-  color: var(--accent-color, #3b82f6);
+  color: var(--text-primary);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-xs);
+}
+
+:root[data-theme="dark"] .toc-level-btn.active {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 /* 目录分级快速收缩规则 */
@@ -266,9 +273,9 @@ body.is-resizing-toc .toc-sidebar {
 
 .toc-track {
   position: relative;
-  border-left: 1.5px solid var(--border-default);
-  padding-left: 6px;
-  margin-left: 6px;
+  border-left: 1px solid var(--border-default);
+  padding-left: 0;
+  margin-left: 4px;
 }
 
 .toc-list {
@@ -279,12 +286,30 @@ body.is-resizing-toc .toc-sidebar {
 
 .toc-item {
   position: relative;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
+}
+
+/* 紧贴导轨的 2px 直线激活指示条（零圆角拐弯伪影，各级标题精准共轨） */
+.toc-item::before {
+  content: '';
+  position: absolute;
+  left: -1.5px;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  border-radius: 99px;
+  background-color: transparent;
+  transition: background-color var(--transition-fast);
+  pointer-events: none;
+}
+
+.toc-item:has(> .toc-link.active)::before {
+  background-color: var(--accent-color);
 }
 
 .toc-item.h2 {
-  margin-top: 12px;
-  margin-bottom: 4px;
+  margin-top: 6px;
+  margin-bottom: 2px;
 }
 
 .toc-item.h2:first-child {
@@ -292,13 +317,11 @@ body.is-resizing-toc .toc-sidebar {
 }
 
 .toc-item.h3 {
-  padding-left: 14px;
-  margin-bottom: 2px;
+  margin-bottom: 1.5px;
 }
 
 .toc-item.h4 {
-  padding-left: 24px;
-  margin-bottom: 2px;
+  margin-bottom: 1px;
 }
 
 .toc-link {
@@ -308,32 +331,36 @@ body.is-resizing-toc .toc-sidebar {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  line-height: 1.45;
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
+  line-height: 1.48;
+  padding: 4.5px 8px;
+  margin-left: 6px;
+  border-radius: 6px;
+  font-size: 12px;
   word-break: break-word;
   white-space: normal;
-  border-left: 2px solid transparent;
-  margin-left: -7px;
-  transition: all var(--transition-fast);
+  border-left: none;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
 }
 
 .toc-item.h2 > .toc-link {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--text-secondary);
 }
 
 .toc-item.h3 > .toc-link {
   font-size: 12px;
-  color: var(--text-secondary);
-  opacity: 0.9;
+  font-weight: 400;
+  padding-left: 18px;
+  color: var(--text-muted);
 }
 
 .toc-item.h4 > .toc-link {
   font-size: 11.5px;
+  font-weight: 400;
+  padding-left: 28px;
   color: var(--text-muted);
+  opacity: 0.85;
 }
 
 .toc-link:hover {
@@ -345,8 +372,13 @@ body.is-resizing-toc .toc-sidebar {
 .toc-link.active {
   color: var(--accent-color);
   font-weight: 600;
-  background-color: var(--accent-subtle);
-  border-left-color: var(--accent-color);
+  background-color: transparent;
+  opacity: 1;
+}
+
+.toc-item > .toc-link.active:hover,
+.toc-link.active:hover {
+  background-color: var(--bg-surface-hover);
 }
 
 /* ==========================================================================
@@ -379,9 +411,9 @@ body.is-resizing-toc .toc-sidebar {
 }
 
 .modal-card {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
   box-shadow: var(--shadow-lg);
   width: 90%;
   max-width: 520px;
@@ -578,5 +610,68 @@ body.is-resizing-toc .toc-sidebar {
 
 .mermaid-zoom-label:hover {
   color: var(--accent-primary, #3b82f6);
+}
+
+/* 全屏查看器底部悬浮操作条（复制 / 下载 / 系统转发） */
+.mermaid-lightbox-bar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  max-width: calc(100% - 24px);
+  border-radius: 999px;
+  background: var(--bg-surface-elevated);
+  background: color-mix(in srgb, var(--bg-surface-elevated) 90%, transparent);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.mermaid-lb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mermaid-lb-btn svg {
+  flex-shrink: 0;
+}
+
+.mermaid-lb-btn:hover,
+.mermaid-lb-btn:active {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+  .mermaid-lightbox-bar {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mermaid-lb-btn {
+    height: 36px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
 }
 

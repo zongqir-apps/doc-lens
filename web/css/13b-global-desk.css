@@ -1,12 +1,19 @@
-/* 4. Linear Global Reading Desk (/) */
+/* ==========================================================================
+   13b-global-desk.css
+   纯净中性灰白 / 石墨暗室全局书桌：开放式续读焦点 + 非对称双栏（左书架右更新流）
+   ========================================================================== */
+:root[data-reading-width] .article-container.is-global-desk {
+  max-width: 1080px;
+}
+
 .desk-container {
   width: 100%;
-  max-width: 980px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 6px 0 56px;
+  padding: 6px 0 60px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 28px;
   text-align: left;
   box-sizing: border-box;
 }
@@ -14,123 +21,120 @@
 .desk-micro-dot {
   width: 6px;
   height: 6px;
-  border-radius: 2px;
+  border-radius: 999px;
   display: inline-block;
   flex-shrink: 0;
 }
 
-/* Resume Card */
-.desk-resume-card {
-  position: relative;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
-  padding: 15px 16px 14px 18px;
-  box-shadow: var(--desk-card-shadow);
+/* 1. 开放式「继续阅读」焦点区（无笨重边框，直落悬浮画布） */
+.desk-resume-open {
+  padding: 4px 0 24px;
+  border-bottom: 1px solid var(--desk-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.desk-resume-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: end;
+}
+
+.desk-resume-main {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  overflow: hidden;
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
-.desk-resume-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background-color: var(--card-accent, var(--accent-color));
-}
-
-.desk-resume-card:hover {
-  border-color: var(--border-hover);
-  box-shadow: var(--desk-card-shadow-hover);
-}
-
-.desk-resume-top {
+.desk-resume-eyebrow-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
-.desk-resume-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
+.desk-resume-badge {
+  color: var(--accent-color);
+  font-weight: 600;
+}
+
+.desk-resume-sep {
+  opacity: 0.45;
 }
 
 .desk-resume-repo {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 550;
   color: var(--text-secondary);
-  white-space: nowrap;
+}
+
+.desk-resume-time {
+  font-variant-numeric: tabular-nums;
 }
 
 .desk-resume-title {
-  font-size: 16px;
-  font-weight: 650;
-  line-height: 1.42;
-  letter-spacing: -0.015em;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.025em;
   color: var(--text-primary);
   text-decoration: none;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  transition: color var(--transition-fast);
 }
 
 .desk-resume-title:hover {
   color: var(--accent-color);
 }
 
-.desk-resume-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  min-width: 0;
+.desk-resume-excerpt {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.72;
+  color: var(--text-secondary);
+  max-width: 600px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.desk-resume-path {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
+.desk-resume-progress-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
 }
 
 .desk-progress-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   flex-shrink: 0;
 }
 
 .desk-progress-pct {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  color: var(--text-secondary);
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
 
 .desk-progress-track {
-  width: 52px;
+  width: 96px;
   height: 3px;
   border-radius: 99px;
-  background: var(--border-default);
+  background: var(--border-strong);
   overflow: hidden;
   display: inline-block;
 }
@@ -139,45 +143,71 @@
   display: block;
   height: 100%;
   border-radius: 99px;
+  background-color: var(--accent-color);
 }
 
-.desk-resume-actions {
+.desk-resume-side {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 9px;
+  flex-shrink: 0;
 }
 
 .desk-resume-cta {
-  height: 32px;
-  padding: 0 13px;
-  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: none;
+  background: var(--text-primary);
+  color: var(--bg-sheet);
+  font-family: var(--font-sans);
+  font-size: 13px;
   font-weight: 600;
-  box-shadow: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
 }
 
-.desk-resume-secondary {
-  height: 32px;
-  padding: 0 11px;
-  font-size: 12px;
-  color: var(--text-secondary);
+.desk-resume-cta:hover {
+  opacity: 0.88;
+}
+
+.desk-resume-cta:active {
+  transform: scale(0.98);
+}
+
+.desk-resume-enter-link {
+  border: none;
   background: transparent;
-  box-shadow: none;
+  padding: 2px 0;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--transition-fast);
+}
+
+.desk-resume-enter-link:hover {
+  color: var(--text-primary);
 }
 
 .desk-also-read {
-  margin-top: 4px;
-  padding-top: 9px;
-  border-top: 1px solid var(--desk-hairline);
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  padding-top: 2px;
 }
 
 .desk-also-label {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
@@ -199,24 +229,24 @@
 .desk-also-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--desk-hairline);
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--bg-surface-hover);
+  border: 1px solid transparent;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   text-decoration: none;
   white-space: nowrap;
-  max-width: 190px;
+  max-width: 210px;
   flex-shrink: 0;
-  transition: color var(--transition-fast), border-color var(--transition-fast);
+  transition: color var(--transition-fast), background-color var(--transition-fast);
 }
 
 .desk-also-chip:hover {
   color: var(--text-primary);
-  border-color: var(--border-hover);
+  background: var(--bg-surface-active);
 }
 
 .desk-also-chip-text {
@@ -224,11 +254,24 @@
   text-overflow: ellipsis;
 }
 
-/* Section Headers */
+/* 2. 下方非对称双栏（左书架 1.45fr : 右最近更新 1fr 吸顶） */
+.desk-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.desk-col-feed {
+  position: sticky;
+  top: 20px;
+}
+
 .desk-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
 }
 
 .desk-section-head {
@@ -249,7 +292,7 @@
 
 .desk-section-title {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--text-primary);
@@ -258,21 +301,13 @@
   gap: 7px;
 }
 
-.desk-live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--success-color);
-  opacity: 0.9;
-}
-
 .desk-section-sub {
   font-size: 11.5px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
-/* Single-row filter chip rail (never wraps) */
+/* 3. 右栏：最近更新（极轻无框发丝线列表 + 柔色过滤胶囊） */
 .desk-filter-rail {
   display: flex;
   flex-wrap: nowrap;
@@ -290,10 +325,10 @@
 
 .desk-filter-chip {
   height: 28px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--border-default);
-  background: var(--bg-surface);
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--bg-surface-hover);
   color: var(--text-secondary);
   font-family: var(--font-sans);
   font-size: 12px;
@@ -304,54 +339,53 @@
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
 .desk-filter-chip:hover {
-  border-color: var(--border-hover);
+  background: var(--bg-surface-active);
   color: var(--text-primary);
 }
 
 .desk-filter-chip.is-active {
-  background: var(--text-primary);
-  border-color: var(--text-primary);
-  color: var(--bg-surface);
+  background: var(--accent-subtle);
+  color: var(--accent-color);
   font-weight: 600;
 }
 
-/* Fresh Ink Unified Paper Surface */
 .desk-feed-surface {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: var(--desk-card-shadow);
+  display: flex;
+  flex-direction: column;
 }
 
 .desk-feed-row {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   gap: 11px;
-  padding: 9px 13px;
+  padding: 10px 8px;
+  margin: 0 -8px;
+  border-radius: 10px;
   text-decoration: none;
   border-bottom: 1px solid var(--desk-hairline);
   transition: background-color var(--transition-fast);
 }
 
-.desk-feed-row:last-child {
+.desk-feed-row:last-of-type {
   border-bottom: none;
 }
 
 .desk-feed-row:hover {
   background: var(--bg-surface-hover);
+  border-bottom-color: transparent;
 }
 
 .desk-feed-spine {
-  width: 2.5px;
-  height: 26px;
-  border-radius: 3px;
-  margin-top: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  align-self: center;
   flex-shrink: 0;
+  opacity: 0.85;
 }
 
 .desk-feed-main {
@@ -364,8 +398,8 @@
 
 .desk-feed-title {
   font-size: 13.5px;
-  font-weight: 550;
-  line-height: 1.42;
+  font-weight: 520;
+  line-height: 1.44;
   color: var(--text-primary);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -385,7 +419,7 @@
 }
 
 .desk-feed-repo {
-  font-weight: 550;
+  font-weight: 500;
   color: var(--text-secondary);
   flex-shrink: 0;
 }
@@ -406,20 +440,20 @@
   color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
-  padding-top: 2px;
 }
 
 .desk-feed-time.is-fresh {
-  color: var(--success-color);
+  color: var(--accent-color);
   font-weight: 600;
 }
 
 .desk-feed-more-btn {
+  margin-top: 6px;
   width: 100%;
-  height: 36px;
-  border: none;
-  border-top: 1px solid var(--desk-hairline);
-  background: var(--bg-subtle);
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--bg-surface-hover);
   color: var(--text-secondary);
   font-family: var(--font-sans);
   font-size: 12px;
@@ -433,18 +467,18 @@
 }
 
 .desk-feed-more-btn:hover {
-  background: var(--bg-surface-hover);
+  background: var(--bg-surface-active);
   color: var(--text-primary);
 }
 
 .desk-feed-empty {
-  padding: 22px 16px;
+  padding: 24px 12px;
   text-align: center;
   font-size: 12.5px;
   color: var(--text-muted);
 }
 
-/* Grouped Monograph Shelf */
+/* 4. 左栏：知识库分组书架（Craft × Linear 紧凑左图右文卡 + 中性灰底低饱和图标盒） */
 .desk-shelf-group {
   display: flex;
   flex-direction: column;
@@ -453,9 +487,9 @@
 }
 
 .desk-shelf-group-label {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   color: var(--text-muted);
   padding-left: 2px;
 }
@@ -466,106 +500,128 @@
   gap: 10px;
 }
 
-@media (min-width: 720px) {
-  .desk-shelf-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-  }
-}
-
 .desk-book-card {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 13px 13px 11px;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
   background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: 11px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 13px;
   text-decoration: none;
   box-shadow: var(--desk-card-shadow);
   overflow: hidden;
   min-width: 0;
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
 }
 
 .desk-book-card:hover {
-  border-color: var(--border-hover);
+  border-color: var(--border-default);
   box-shadow: var(--desk-card-shadow-hover);
-  transform: translateY(-1px);
 }
 
-.desk-book-card.is-quiet {
-  opacity: 0.72;
-}
-
-.desk-book-spine {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2.5px;
-  background-color: var(--repo-accent, var(--border-strong));
-}
-
-.desk-book-en-row {
-  display: flex;
+.desk-book-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  justify-content: center;
+  color: var(--repo-accent, var(--accent-color));
+  background: var(--accent-subtle);
+  background: color-mix(in srgb, var(--repo-accent, var(--accent-color)) 9%, var(--bg-surface));
+  border: 1px solid color-mix(in srgb, var(--repo-accent, var(--accent-color)) 15%, transparent);
+  flex-shrink: 0;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.desk-book-en {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+:root[data-theme="dark"] .desk-book-icon {
+  color: color-mix(in srgb, var(--repo-accent, var(--accent-color)) 88%, #ffffff);
+  background: color-mix(in srgb, var(--repo-accent, var(--accent-color)) 14%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--repo-accent, var(--accent-color)) 24%, transparent);
+}
+
+.desk-book-card:hover .desk-book-icon {
+  background: color-mix(in srgb, var(--repo-accent, var(--accent-color)) 14%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--repo-accent, var(--accent-color)) 26%, transparent);
+}
+
+:root[data-theme="dark"] .desk-book-card:hover .desk-book-icon {
+  background: color-mix(in srgb, var(--repo-accent, var(--accent-color)) 20%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--repo-accent, var(--accent-color)) 34%, transparent);
+}
+
+.desk-book-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.desk-book-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.desk-book-name {
+  font-size: 14.5px;
+  font-weight: 630;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+  line-height: 1.32;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.desk-book-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
   color: var(--text-muted);
-  text-transform: uppercase;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.desk-book-sep {
+  opacity: 0.45;
+}
+
+.desk-book-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.desk-book-time.is-fresh {
+  color: var(--text-secondary);
+}
+
+.desk-book-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.desk-book-name {
-  font-size: 14.5px;
-  font-weight: 650;
-  letter-spacing: -0.015em;
-  color: var(--text-primary);
-  line-height: 1.3;
-}
-
-.desk-book-desc {
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--text-secondary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin-bottom: 4px;
-}
-
-.desk-book-foot {
-  margin-top: auto;
-  padding-top: 7px;
-  border-top: 1px solid var(--desk-hairline);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 10.5px;
-  color: var(--text-muted);
-}
-
-/* Demoted Utility Bar */
+/* 5. 沉降的物理文件入口（/files） */
 .desk-utility-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: -4px;
+  margin-top: 10px;
 }
 
 .desk-utility-bar {
@@ -573,19 +629,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px dashed var(--border-default);
-  background: transparent;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
   color: var(--text-secondary);
   text-decoration: none;
   font-size: 12.5px;
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), color var(--transition-fast);
 }
 
 .desk-utility-bar:hover {
-  background: var(--bg-surface);
-  border-color: var(--border-hover);
+  border-color: var(--border-default);
+  box-shadow: var(--desk-card-shadow);
   color: var(--text-primary);
 }
 
@@ -620,3 +677,72 @@
   flex-shrink: 0;
 }
 
+/* 响应式：容器窄屏/平板自动纵向排列，手机端全宽呼吸 */
+@container reader-stage (max-width: 820px) {
+  .desk-columns {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .desk-col-feed {
+    position: static;
+    order: -1;
+  }
+}
+
+@media (max-width: 960px) {
+  .desk-columns {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .desk-col-feed {
+    position: static;
+    order: -1;
+  }
+
+  .desk-feed-surface {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 4px 12px;
+    box-shadow: var(--desk-card-shadow);
+  }
+
+  .desk-feed-row {
+    margin: 0;
+    padding: 10px 4px;
+  }
+}
+
+@media (max-width: 640px) {
+  .desk-container {
+    gap: 22px;
+    padding: 2px 0 40px;
+  }
+
+  .desk-resume-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .desk-resume-title {
+    font-size: 20px;
+  }
+
+  .desk-resume-side {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 14px;
+  }
+
+  .desk-shelf-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .desk-book-card {
+    padding: 11px 12px;
+  }
+}

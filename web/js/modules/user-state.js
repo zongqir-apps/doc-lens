@@ -123,7 +123,12 @@ export function mergeRecentReadsLists(serverRecent, localRecent) {
       if (!item || !item.path) continue;
       const existing = byPath.get(item.path);
       if (!existing || (item.timestamp || 0) > (existing.timestamp || 0)) {
-        byPath.set(item.path, item);
+        const merged = (!item.excerpt && existing?.excerpt)
+          ? { ...item, excerpt: existing.excerpt }
+          : item;
+        byPath.set(item.path, merged);
+      } else if (existing && !existing.excerpt && item.excerpt) {
+        byPath.set(item.path, { ...existing, excerpt: item.excerpt });
       }
     }
   };

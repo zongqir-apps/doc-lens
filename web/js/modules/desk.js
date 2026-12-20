@@ -4,6 +4,7 @@ import { renderListenCurrentDocCard } from './listen-queue.js';
 import { routeTo } from './reader.js';
 import {
   getRepoAccent,
+  getRepoIconName,
   groupLibraryRepos,
   isDocVeryFresh,
   isRepoFresh,
@@ -19,7 +20,7 @@ import { syncWorkspaceSwitcherUI } from './workspace-switcher.js';
 let globalRecentSeq = 0;
 let activeFeedFilter = 'all';
 let feedExpanded = false;
-const INITIAL_FEED_LIMIT = 4;
+const INITIAL_FEED_LIMIT = 6;
 
 function resolveItemRepo(item) {
   if (!item || !Array.isArray(state.repos) || state.repos.length === 0) return null;
@@ -55,8 +56,12 @@ function buildResumeSectionHtml(recentReads, t) {
   const primary = recentReads[0];
   const primaryRepo = resolveItemRepo(primary);
   const disp = primaryRepo ? parseRepoDisplay(primaryRepo) : { shortName: primary.repoName || t('header.repoBreadcrumb') };
-  const accent = primaryRepo ? getRepoAccent(primaryRepo) : '#4f62d8';
-  const dirPath = safeDecodeURIComponent(primary.path).split('/').slice(0, -1).join('/') || '/';
+  const accent = primaryRepo ? getRepoAccent(primaryRepo) : '#356ae6';
+  const rawParts = safeDecodeURIComponent(primary.path).split('/').filter(Boolean).slice(0, -1);
+  const folderHint = rawParts.length > 1 ? rawParts.slice(1).join(' / ') : (rawParts[0] || '');
+  const excerptText = typeof primary.excerpt === 'string' && primary.excerpt.trim()
+    ? primary.excerpt.trim()
+    : (folderHint ? `${disp.shortName} · ${folderHint}` : '');
   const timeAgo = formatTimeAgo(primary.timestamp);
   const savedScroll = getSavedScrollPos(primary.path);
   const ratio = savedScroll && typeof savedScroll.ratio === 'number' ? Math.max(0, Math.min(1, savedScroll.ratio)) : 0;
@@ -64,14 +69,14 @@ function buildResumeSectionHtml(recentReads, t) {
   const showProgress = pct >= 3 && pct <= 99;
   const repoHomeRoute = primaryRepo ? (joinRoute(primaryRepo.RoutePrefix || '', '') || '/') : '';
 
-  const secondaryReads = recentReads.slice(1, 3);
+  const secondaryReads = recentReads.slice(1, 4);
   const secondaryHtml = secondaryReads.length > 0 ? `
     <div class="desk-also-read">
       <span class="desk-also-label">${escapeHtml(t('desk.alsoReading'))}</span>
       <div class="desk-also-chips">
         ${secondaryReads.map((item) => {
           const r = resolveItemRepo(item);
-          const rAccent = r ? getRepoAccent(r) : '#475569';
+          const rAccent = r ? getRepoAccent(r) : '#64748b';
           const title = cleanDocTitle(item.name || item.path.split('/').pop() || '');
           return `
             <a href="${escapeHtml(item.path)}" class="desk-also-chip" data-desk-route="${escapeHtml(item.path)}" title="${escapeHtml(title)}">
@@ -85,39 +90,41 @@ function buildResumeSectionHtml(recentReads, t) {
   ` : '';
 
   return `
-    <section class="desk-resume-card" id="deskResumeCard" style="--card-accent:${escapeHtml(accent)};">
-      <div class="desk-resume-top">
-        <span class="desk-resume-eyebrow">
-          ${SVG_ICONS.clock}
-          <span>${escapeHtml(t('dashboard.lastReadTag', { time: timeAgo }))}</span>
-        </span>
-        <span class="desk-resume-repo">
-          <span class="desk-micro-dot" style="background-color:${escapeHtml(accent)};"></span>
-          <span>${escapeHtml(disp.shortName)}</span>
-        </span>
-      </div>
-      <a href="${escapeHtml(primary.path)}" class="desk-resume-title" data-desk-route="${escapeHtml(primary.path)}">
-        ${escapeHtml(cleanDocTitle(primary.name || primary.path.split('/').pop() || ''))}
-      </a>
-      <div class="desk-resume-meta">
-        <span class="desk-resume-path" title="${escapeHtml(dirPath)}">${escapeHtml(dirPath)}</span>
-        ${showProgress ? `
-          <span class="desk-progress-wrap" aria-label="${escapeHtml(t('desk.progressLabel', { pct }))}">
-            <span class="desk-progress-pct">${pct}%</span>
-            <span class="desk-progress-track"><span class="desk-progress-fill" style="width:${pct}%;background-color:${escapeHtml(accent)};"></span></span>
-          </span>
-        ` : ''}
-      </div>
-      <div class="desk-resume-actions">
-        <button type="button" class="btn btn-primary desk-resume-cta" data-desk-route="${escapeHtml(primary.path)}">
-          ${SVG_ICONS.play}
-          <span>${escapeHtml(t('dashboard.continueRead'))}</span>
-        </button>
-        ${repoHomeRoute ? `
-          <button type="button" class="btn desk-resume-secondary" data-desk-route="${escapeHtml(repoHomeRoute)}">
-            <span>${escapeHtml(t('desk.enterPublication', { name: disp.shortName }))}</span>
+    <section class="desk-resume-open" id="deskResumeCard" style="--card-accent:${escapeHtml(accent)};">
+      <div class="desk-resume-grid">
+        <div class="desk-resume-main">
+          <div class="desk-resume-eyebrow-row">
+            <span class="desk-resume-badge">${escapeHtml(t('desk.resumeLabel'))}</span>
+            <span class="desk-resume-sep" aria-hidden="true">·</span>
+            <span class="desk-resume-repo">
+              <span class="desk-micro-dot" style="background-color:${escapeHtml(accent)};"></span>
+              <span>${escapeHtml(disp.shortName)}</span>
+            </span>
+            <span class="desk-resume-sep" aria-hidden="true">·</span>
+            <span class="desk-resume-time">${escapeHtml(timeAgo)}</span>
+          </div>
+          <a href="${escapeHtml(primary.path)}" class="desk-resume-title" data-desk-route="${escapeHtml(primary.path)}">
+            ${escapeHtml(cleanDocTitle(primary.name || primary.path.split('/').pop() || ''))}
+          </a>
+          ${excerptText ? `<p class="desk-resume-excerpt">${escapeHtml(excerptText)}</p>` : ''}
+          ${showProgress ? `
+            <div class="desk-resume-progress-row" aria-label="${escapeHtml(t('desk.progressLabel', { pct }))}">
+              <span class="desk-progress-track"><span class="desk-progress-fill" style="width:${pct}%;"></span></span>
+              <span class="desk-progress-pct">${escapeHtml(t('desk.progressLabel', { pct }))}</span>
+            </div>
+          ` : ''}
+        </div>
+        <div class="desk-resume-side">
+          <button type="button" class="desk-resume-cta" data-desk-route="${escapeHtml(primary.path)}">
+            <span>${escapeHtml(t('dashboard.continueRead'))}</span>
+            ${icon('arrow-right', { size: 14, strokeWidth: 2.2 })}
           </button>
-        ` : ''}
+          ${repoHomeRoute ? `
+            <button type="button" class="desk-resume-enter-link" data-desk-route="${escapeHtml(repoHomeRoute)}">
+              <span>${escapeHtml(t('desk.enterPublication', { name: disp.shortName }))}</span>
+            </button>
+          ` : ''}
+        </div>
       </div>
       ${secondaryHtml}
     </section>
@@ -265,7 +272,8 @@ export function renderGlobalDesk() {
     el.articleContainer.classList.add('is-dashboard', 'is-global-desk');
   }
   if (typeof document !== 'undefined' && document.body?.classList) {
-    document.body.classList.add('is-home-view');
+    document.body.classList.add('is-home-view', 'is-global-desk-view');
+    document.body.classList.remove('desk-sidebar-peek');
   }
   if (el.articleHeader) el.articleHeader.style.display = 'none';
   if (el.docPagination) el.docPagination.style.display = 'none';
@@ -307,24 +315,24 @@ export function renderGlobalDesk() {
     const cardsHtml = group.repos.map((repo) => {
       const disp = parseRepoDisplay(repo);
       const accent = getRepoAccent(repo);
+      const iconName = getRepoIconName(repo);
       const route = joinRoute(repo.RoutePrefix || '', '') || '/';
       const count = Number(repo.doc_count) || 0;
       const latestTs = Number(repo.latest_mod_time) || 0;
       const fresh = isRepoFresh(latestTs, nowSec);
-      const isQuiet = count > 0 && count <= 3 && !fresh;
-      const timeLabel = latestTs > 0 ? formatTimeAgo(latestTs * 1000) : t('desk.emptyRepoTime');
+      const timeLabel = latestTs > 0 ? formatTimeAgo(latestTs * 1000) : '';
       return `
-        <a href="${escapeHtml(route)}" class="desk-book-card ${isQuiet ? 'is-quiet' : ''}" data-desk-route="${escapeHtml(route)}" style="--repo-accent:${escapeHtml(accent)};">
-          <span class="desk-book-spine" aria-hidden="true"></span>
-          <span class="desk-book-en-row">
-            <span class="desk-book-en">${escapeHtml(disp.subtitle)}</span>
-            ${fresh ? `<span class="desk-fresh-dot" title="${escapeHtml(t('desk.recentlyActive'))}" aria-hidden="true"></span>` : ''}
-          </span>
-          <span class="desk-book-name">${escapeHtml(disp.shortName)}</span>
-          <span class="desk-book-desc">${escapeHtml(repo.Description || t('dashboard.defaultDesc'))}</span>
-          <span class="desk-book-foot">
-            <span class="desk-book-count">${count > 0 ? escapeHtml(t('dashboard.docsCount', { count })) : escapeHtml(t('desk.unindexedCount'))}</span>
-            <span class="desk-book-time">${escapeHtml(timeLabel)}</span>
+        <a href="${escapeHtml(route)}" class="desk-book-card" data-desk-route="${escapeHtml(route)}" style="--repo-accent:${escapeHtml(accent)};">
+          <span class="desk-book-icon" aria-hidden="true">${icon(iconName, { size: 17, strokeWidth: 1.85 })}</span>
+          <span class="desk-book-body">
+            <span class="desk-book-top">
+              <span class="desk-book-name">${escapeHtml(disp.shortName)}</span>
+              <span class="desk-book-meta">
+                <span class="desk-book-count">${count > 0 ? escapeHtml(t('dashboard.docsCount', { count })) : escapeHtml(t('desk.unindexedCount'))}</span>
+                ${timeLabel ? `<span class="desk-book-sep" aria-hidden="true">·</span><span class="desk-book-time ${fresh ? 'is-fresh' : ''}">${fresh ? `<span class="desk-fresh-dot" title="${escapeHtml(t('desk.recentlyActive'))}" aria-hidden="true"></span>` : ''}<span>${escapeHtml(timeLabel)}</span></span>` : ''}
+              </span>
+            </span>
+            <span class="desk-book-desc">${escapeHtml(repo.Description || t('dashboard.defaultDesc'))}</span>
           </span>
         </a>
       `;
@@ -362,35 +370,35 @@ export function renderGlobalDesk() {
     <div class="desk-container">
       ${resumeHtml}
 
-      <section class="desk-section" id="deskFreshSection">
-        <div class="desk-section-head">
-          <div class="desk-section-title-wrap">
-            <h2 class="desk-section-title">
-              <span>${escapeHtml(t('desk.freshTitle'))}</span>
-              <span class="desk-live-dot" aria-hidden="true"></span>
-            </h2>
-            <span class="desk-section-sub">${escapeHtml(t('desk.freshSub'))}</span>
+      <div class="desk-columns">
+        <section class="desk-section desk-col-shelf" id="deskShelfSection">
+          <div class="desk-section-head">
+            <div class="desk-section-title-wrap">
+              <h2 class="desk-section-title">${escapeHtml(t('desk.shelfTitle'))}</h2>
+              <span class="desk-section-sub">${escapeHtml(shelfCountMeta)}</span>
+            </div>
           </div>
-        </div>
-        <div class="desk-filter-rail" id="deskFilterRail" role="tablist" aria-label="${escapeHtml(t('desk.filterAria'))}">
-          ${buildFilterRailHtml(libraryRepos, cachedFeed || [], t)}
-        </div>
-        <div class="desk-feed-surface" id="deskFeedSurface">
-          ${cachedFeed ? buildFeedRowsHtml(cachedFeed, t) : `<div class="desk-feed-empty">${escapeHtml(t('common.loading'))}</div>`}
-        </div>
-      </section>
+          ${shelfHtml}
+          ${utilityHtml}
+        </section>
 
-      <section class="desk-section" id="deskShelfSection">
-        <div class="desk-section-head">
-          <div class="desk-section-title-wrap">
-            <h2 class="desk-section-title">${escapeHtml(t('desk.shelfTitle'))}</h2>
-            <span class="desk-section-sub">${escapeHtml(shelfCountMeta)}</span>
+        <section class="desk-section desk-col-feed" id="deskFreshSection">
+          <div class="desk-section-head">
+            <div class="desk-section-title-wrap">
+              <h2 class="desk-section-title">
+                <span>${escapeHtml(t('desk.freshTitle'))}</span>
+              </h2>
+              <span class="desk-section-sub">${escapeHtml(t('desk.freshSub'))}</span>
+            </div>
           </div>
-        </div>
-        ${shelfHtml}
-      </section>
-
-      ${utilityHtml}
+          <div class="desk-filter-rail" id="deskFilterRail" role="tablist" aria-label="${escapeHtml(t('desk.filterAria'))}">
+            ${buildFilterRailHtml(libraryRepos, cachedFeed || [], t)}
+          </div>
+          <div class="desk-feed-surface" id="deskFeedSurface">
+            ${cachedFeed ? buildFeedRowsHtml(cachedFeed, t) : `<div class="desk-feed-empty">${escapeHtml(t('common.loading'))}</div>`}
+          </div>
+        </section>
+      </div>
     </div>
   `;
 

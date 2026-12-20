@@ -71,14 +71,14 @@ export function resolveContextTarget(targetEl, selectionText = '', env = {}) {
     };
   }
 
-  const fileEl = targetEl.closest('.tree-file-row, .desk-feed-row, .desk-also-chip, .desk-resume-title, .welcome-recent-card, .recent-item-card[data-ctx-type="file"]');
+  const fileEl = targetEl.closest('.tree-file-row, .desk-feed-row, .desk-also-chip, .desk-resume-title, .monograph-toc-row, .monograph-meta-pill, .monograph-resume-title, .welcome-recent-card, .recent-item-card[data-ctx-type="file"]');
   if (fileEl) {
     const rawRoute = fileEl.dataset?.ctxFullRoute || fileEl.dataset?.fullRoute || fileEl.dataset?.deskRoute || fileEl.dataset?.path || fileEl.getAttribute?.('href') || '';
     if (rawRoute && rawRoute !== '/') {
       const meta = resolveDocMetaFromRoute(rawRoute, {
         repoId: fileEl.dataset?.ctxRepoId || fileEl.dataset?.repoId || '',
         relPath: fileEl.dataset?.ctxPath || (fileEl.classList?.contains('tree-file-row') ? fileEl.dataset?.path : '') || '',
-        name: fileEl.dataset?.ctxName || fileEl.dataset?.name || fileEl.querySelector?.('.desk-feed-title, .recent-card-title, .recent-item-title, .tree-item-label')?.textContent?.trim() || ''
+        name: fileEl.dataset?.ctxName || fileEl.dataset?.name || fileEl.querySelector?.('.desk-feed-title, .monograph-toc-title, .recent-card-title, .recent-item-title, .tree-item-label')?.textContent?.trim() || ''
       });
       return {
         kind: 'file',

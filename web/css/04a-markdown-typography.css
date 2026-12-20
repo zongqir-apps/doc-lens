@@ -4,48 +4,51 @@
    ========================================================================== */
 .markdown-body {
   font-size: 15.5px;
-  line-height: 1.74;
-  letter-spacing: -0.01em;
+  line-height: 1.78;
+  letter-spacing: 0.005em;
   color: var(--text-primary);
   word-break: break-word;
 }
 
 .markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 {
-  font-weight: 700;
+  font-weight: 680;
   line-height: 1.35;
   color: var(--text-primary);
   scroll-margin-top: calc(var(--header-height) + 24px);
   position: relative;
+  text-wrap: balance;
 }
 
 .markdown-body h1 {
-  font-size: 1.95em;
-  margin-top: 36px;
-  margin-bottom: 16px;
+  font-size: 1.9em;
+  font-weight: 700;
+  margin-top: 28px;
+  margin-bottom: 18px;
   letter-spacing: -0.025em;
-  border-bottom: 1px solid var(--border-default);
-  padding-bottom: 8px;
+  border-bottom: none;
+  padding-bottom: 0;
 }
 
 .markdown-body h2 {
-  font-size: 1.45em;
-  margin-top: 30px;
+  font-size: 1.42em;
+  margin-top: 38px;
   margin-bottom: 14px;
   letter-spacing: -0.02em;
-  border-bottom: 1px solid var(--border-subtle);
-  padding-bottom: 6px;
+  border-bottom: none;
+  padding-bottom: 0;
 }
 
 .markdown-body h3 {
-  font-size: 1.25em;
-  margin-top: 24px;
-  margin-bottom: 12px;
+  font-size: 1.2em;
+  margin-top: 26px;
+  margin-bottom: 10px;
+  letter-spacing: -0.01em;
 }
 
 .markdown-body h4 {
   font-size: 1.05em;
   margin-top: 20px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .markdown-body p, .markdown-body ul, .markdown-body ol, .markdown-body blockquote, .markdown-body table {
@@ -72,7 +75,7 @@
 }
 
 /* ==========================================================================
-   普通引用 - 淡淡的柔和浅绿打底，纯粹无边框圆角弧形
+   普通引用 - 淡淡的柔和浅绿打底，纯粹无边框圆角弧形（与灰底代码块天然区分）
    ========================================================================== */
 .markdown-body blockquote:not(.markdown-alert) {
   margin: 20px 0;
@@ -80,19 +83,20 @@
   color: #475569;
   font-style: normal;
   border: none !important;
-  border-radius: 8px;
-  background-color: rgb(245, 251, 237); /* 用户指定的淡淡浅绿打底 */
-  line-height: 1.7;
+  border-radius: 9px;
+  background-color: rgb(245, 251, 237);
+  box-shadow: none;
+  line-height: 1.72;
   font-size: 14.5px;
 }
 
 [data-theme="dark"] .markdown-body blockquote:not(.markdown-alert) {
   background-color: rgba(134, 239, 172, 0.08);
-  color: #94a3b8; /* 深色下温和浅灰，告别刺眼眩光 */
+  color: #94a3b8;
+  box-shadow: none;
   border: none !important;
 }
 
-/* 引用块内部标题与加粗字体柔和浅化，消除深黑违和感 */
 .markdown-body blockquote:not(.markdown-alert) h1,
 .markdown-body blockquote:not(.markdown-alert) h2,
 .markdown-body blockquote:not(.markdown-alert) h3,
@@ -162,12 +166,14 @@
    Alert 卡片 - 纯净无边框柔和弧形卡片，无图标无标题，纯色底自然排版
    ========================================================================== */
 .markdown-alert {
+  position: relative;
+  overflow: hidden;
   margin: 20px 0;
-  padding: 14px 18px;
-  border-radius: 8px;
+  padding: 14px 18px 14px 20px;
+  border-radius: 9px;
   border: none !important;
   color: #475569;
-  line-height: 1.7;
+  line-height: 1.72;
   font-size: 14.5px;
 }
 
@@ -210,7 +216,7 @@
   font-family: var(--font-mono);
 }
 
-/* 1. NOTE (说明 - 用户指定淡青冰川蓝) */
+/* 1. NOTE (说明 - 清透冰川蓝) */
 .markdown-alert-note {
   background-color: rgb(235, 249, 252);
 }
@@ -230,7 +236,7 @@
   background-color: rgb(254, 249, 237);
 }
 
-/* 5. CAUTION (警告 - 用户指定淡红淡色) */
+/* 5. CAUTION (警告 - 清透淡红) */
 .markdown-alert-caution {
   background-color: rgb(254, 242, 242);
 }

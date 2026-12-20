@@ -129,10 +129,14 @@ async function copyImageToClipboard(imgSrc, fallbackUrl) {
   showPwaToast(copied ? t('pwa.ctxImageLinkCopiedToast') : t('pwa.copyFailToast'));
 }
 
+function getMermaidDiagramSvg(wrapperEl) {
+  return wrapperEl?.querySelector('.mermaid-viewport svg') || null;
+}
+
 async function downloadMediaTarget(target) {
   const t = window.t || ((k) => k);
   if (target.kind === 'mermaid') {
-    const svg = target.el?.querySelector('svg');
+    const svg = getMermaidDiagramSvg(target.el);
     if (!svg) return;
     const raw = new XMLSerializer().serializeToString(svg);
     triggerBlobDownload(new Blob([raw], { type: 'image/svg+xml;charset=utf-8' }), 'diagram.svg');
@@ -158,7 +162,7 @@ async function shareMediaTargetNatively(target) {
   const t = window.t || ((k) => k);
   try {
     if (target.kind === 'mermaid') {
-      const svg = target.el?.querySelector('svg');
+      const svg = getMermaidDiagramSvg(target.el);
       if (!svg) return;
       const raw = new XMLSerializer().serializeToString(svg);
       const file = new File([raw], 'diagram.svg', { type: 'image/svg+xml' });
@@ -316,7 +320,7 @@ export async function executeContextAction(actionId, target) {
       return;
     case 'zoom-media':
       if (target.kind === 'mermaid') {
-        const svg = target.el?.querySelector('svg');
+        const svg = getMermaidDiagramSvg(target.el);
         if (svg) openMermaidLightbox(svg.outerHTML);
       } else if (target.src) {
         openImageLightbox(target.src, target.alt || '');
@@ -324,7 +328,7 @@ export async function executeContextAction(actionId, target) {
       return;
     case 'copy-media':
       if (target.kind === 'mermaid') {
-        const svg = target.el?.querySelector('svg');
+        const svg = getMermaidDiagramSvg(target.el);
         if (!svg) return;
         const ok = await copyTextToClipboard(new XMLSerializer().serializeToString(svg));
         showPwaToast(ok ? t('pwa.ctxSvgCopiedToast') : t('pwa.copyFailToast'));

@@ -24,74 +24,80 @@ export function initMermaid() {
       fontFamily: 'var(--font-sans)',
       suppressErrorRendering: true,
       flowchart: {
+        useMaxWidth: true,
         curve: 'linear',
         htmlLabels: true,
         padding: 16,
         nodeSpacing: 45,
         rankSpacing: 45
       },
+      sequence: { useMaxWidth: true },
+      gantt: { useMaxWidth: true },
+      class: { useMaxWidth: true },
+      state: { useMaxWidth: true },
+      er: { useMaxWidth: true },
       themeVariables: isDark ? {
         darkMode: true,
         fontFamily: 'var(--font-sans)',
         fontSize: '13px',
         background: 'transparent',
-        primaryColor: '#1c1e24',
-        primaryBorderColor: '#3b82f6',
-        primaryTextColor: '#ededf0',
-        lineColor: '#9ca3af',
-        textColor: '#ededf0',
-        mainBkg: '#18191e',
-        nodeBorder: '#374151',
-        nodeTextColor: '#ededf0',
-        clusterBkg: '#121316',
-        clusterBorder: '#27272a',
-        defaultLinkColor: '#9ca3af',
-        titleColor: '#ededf0',
-        edgeLabelBackground: '#1a1c22',
-        actorBorder: '#374151',
-        actorBkg: '#18191e',
-        actorTextColor: '#ededf0',
-        actorLineColor: '#64748b',
-        signalColor: '#cbd5e1',
-        signalTextColor: '#ededf0',
-        labelBoxBkgColor: '#18191e',
-        labelBoxBorderColor: '#27272a',
-        labelTextColor: '#ededf0',
-        loopTextColor: '#ededf0',
-        noteBorderColor: '#854d0e',
-        noteBkgColor: '#2d2516',
-        noteTextColor: '#fef08a'
+        primaryColor: '#212328',
+        primaryBorderColor: '#6393f8',
+        primaryTextColor: '#ecedf0',
+        lineColor: '#8d93a0',
+        textColor: '#ecedf0',
+        mainBkg: '#212328',
+        nodeBorder: '#3a3f4a',
+        nodeTextColor: '#ecedf0',
+        clusterBkg: '#141519',
+        clusterBorder: '#2c3039',
+        defaultLinkColor: '#8d93a0',
+        titleColor: '#ecedf0',
+        edgeLabelBackground: '#1a1b1f',
+        actorBorder: '#3a3f4a',
+        actorBkg: '#212328',
+        actorTextColor: '#ecedf0',
+        actorLineColor: '#6c727f',
+        signalColor: '#c9cdd6',
+        signalTextColor: '#ecedf0',
+        labelBoxBkgColor: '#212328',
+        labelBoxBorderColor: '#2c3039',
+        labelTextColor: '#ecedf0',
+        loopTextColor: '#ecedf0',
+        noteBorderColor: '#8f6930',
+        noteBkgColor: '#27231a',
+        noteTextColor: '#f3d9a4'
       } : {
         darkMode: false,
         fontFamily: 'var(--font-sans)',
         fontSize: '13px',
         background: 'transparent',
-        primaryColor: '#f8fafc',
-        primaryBorderColor: '#3b82f6',
-        primaryTextColor: '#0f172a',
-        lineColor: '#64748b',
-        textColor: '#0f172a',
-        mainBkg: '#f8fafc',
-        nodeBorder: '#cbd5e1',
-        nodeTextColor: '#0f172a',
-        clusterBkg: '#f8fafc',
-        clusterBorder: '#e2e8f0',
-        defaultLinkColor: '#64748b',
-        titleColor: '#0f172a',
+        primaryColor: '#f4f5f7',
+        primaryBorderColor: '#356ae6',
+        primaryTextColor: '#18181b',
+        lineColor: '#71717a',
+        textColor: '#18181b',
+        mainBkg: '#f4f5f7',
+        nodeBorder: '#d4d4d8',
+        nodeTextColor: '#18181b',
+        clusterBkg: '#f9f9fb',
+        clusterBorder: '#e4e4e7',
+        defaultLinkColor: '#71717a',
+        titleColor: '#18181b',
         edgeLabelBackground: '#ffffff',
-        actorBorder: '#cbd5e1',
-        actorBkg: '#f8fafc',
-        actorTextColor: '#0f172a',
-        actorLineColor: '#94a3b8',
-        signalColor: '#475569',
-        signalTextColor: '#0f172a',
+        actorBorder: '#d4d4d8',
+        actorBkg: '#f4f5f7',
+        actorTextColor: '#18181b',
+        actorLineColor: '#a1a1aa',
+        signalColor: '#52525b',
+        signalTextColor: '#18181b',
         labelBoxBkgColor: '#ffffff',
-        labelBoxBorderColor: '#cbd5e1',
-        labelTextColor: '#0f172a',
-        loopTextColor: '#0f172a',
-        noteBorderColor: '#fde68a',
-        noteBkgColor: '#fefce8',
-        noteTextColor: '#854d0e'
+        labelBoxBorderColor: '#d4d4d8',
+        labelTextColor: '#18181b',
+        loopTextColor: '#18181b',
+        noteBorderColor: '#ebd0a2',
+        noteBkgColor: '#fcf8ef',
+        noteTextColor: '#78501c'
       }
     });
   }
@@ -325,16 +331,43 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
       const viewportEl = wrapper.querySelector('.mermaid-viewport');
       const chartSvgEl = viewportEl ? viewportEl.querySelector('svg') : null;
 
-      // 移动端字号防缩水保底：对于较宽的图（如时序图、复杂横向图），保底 min-width，避免强压成蚂蚁字
+      // 全端统一自适应（桌面与手机均零横向拖拽）：窄图保持 1:1 自然尺寸，宽图按 viewBox 完整等比缩进容器；细节由点击全屏高清缩放查看
       if (chartSvgEl) {
         let vbW = 0;
+        let vbH = 0;
         const vbAttr = chartSvgEl.getAttribute('viewBox');
         if (vbAttr) {
           const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
-          if (parts.length === 4) vbW = parts[2];
+          if (parts.length === 4 && Number.isFinite(parts[2]) && parts[2] > 0) {
+            vbW = parts[2];
+            vbH = Number.isFinite(parts[3]) && parts[3] > 0 ? parts[3] : 0;
+          }
         }
-        if (window.innerWidth <= 768 && vbW > 450) {
-          chartSvgEl.style.minWidth = Math.min(vbW, 600) + 'px';
+        if (vbW <= 0) {
+          const attrW = parseFloat(chartSvgEl.getAttribute('width') || '');
+          const attrH = parseFloat(chartSvgEl.getAttribute('height') || '');
+          if (Number.isFinite(attrW) && attrW > 0 && Number.isFinite(attrH) && attrH > 0) {
+            vbW = attrW;
+            vbH = attrH;
+            chartSvgEl.setAttribute('viewBox', `0 0 ${vbW} ${vbH}`);
+          }
+        }
+        chartSvgEl.removeAttribute('height');
+        chartSvgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        chartSvgEl.style.minWidth = '0';
+        if (vbW > 0) {
+          chartSvgEl.setAttribute('width', String(Math.ceil(vbW)));
+          chartSvgEl.style.width = `min(${Math.ceil(vbW)}px, 100%)`;
+          chartSvgEl.style.maxWidth = '100%';
+          chartSvgEl.style.height = 'auto';
+          if (vbH > 0) {
+            chartSvgEl.style.aspectRatio = `${vbW} / ${vbH}`;
+          }
+        } else {
+          chartSvgEl.setAttribute('width', '100%');
+          chartSvgEl.style.width = '100%';
+          chartSvgEl.style.maxWidth = '100%';
+          chartSvgEl.style.height = 'auto';
         }
       }
 
@@ -351,11 +384,10 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
         });
       }
 
-      // 绑定矢量 SVG 复制按钮
+      // 绑定矢量 SVG 复制按钮（复用微触控防抖，确保移动端轻点即刻生效）
       const copySvgBtn = wrapper.querySelector('.mermaid-copy-svg-btn');
       if (copySvgBtn) {
-        copySvgBtn.addEventListener('click', async (e) => {
-          e.stopPropagation();
+        bindMermaidActionBtn(copySvgBtn, async () => {
           const curSvg = viewportEl ? viewportEl.querySelector('svg') : null;
           if (!curSvg) return;
           const ok = await copyTextToClipboard(curSvg.outerHTML);

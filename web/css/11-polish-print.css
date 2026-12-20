@@ -4,7 +4,7 @@
    标题锚点 / 搜索定位高亮 / PDF 原生内嵌阅读器 / TTS 禁用态隐藏 / 专业打印排版
    ========================================================================== */
 
-/* 1. 顶部 2px 极简阅读进度条 */
+/* 1. 顶部 2px 极简阅读进度条（桌面端精准对齐悬浮画布宽度，不横穿侧栏） */
 .reading-progress-bar {
   position: absolute;
   left: 0;
@@ -14,8 +14,33 @@
   background: transparent;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s ease, left 0.24s cubic-bezier(0.2, 0, 0, 1), right 0.24s cubic-bezier(0.2, 0, 0, 1);
   z-index: 105;
+}
+
+@media (min-width: 901px) {
+  .reading-progress-bar {
+    left: calc(var(--sidebar-width) + 16px);
+    right: calc(var(--toc-width) + 28px);
+    bottom: -1px;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+
+  body.sidebar-collapsed .reading-progress-bar,
+  body.is-share-mode:not(.is-share-folder) .reading-progress-bar {
+    left: 28px;
+  }
+
+  body.toc-collapsed .reading-progress-bar {
+    right: 28px;
+  }
+}
+
+@media (max-width: 1120px) and (min-width: 901px) {
+  .reading-progress-bar {
+    right: 28px;
+  }
 }
 
 .reading-progress-bar.is-visible {

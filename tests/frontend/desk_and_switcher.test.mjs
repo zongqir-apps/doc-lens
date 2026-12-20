@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import {
   LINEAR_SPINE_PALETTE,
   getRepoAccent,
+  getRepoIconName,
+  getSpecialDocKind,
   groupLibraryRepos,
   isDocVeryFresh,
   isMetaDocName,
@@ -14,8 +16,11 @@ import {
   isUtilityRepo,
   matchesRepoQuery,
   parseRepoDisplay,
-  shouldUseGlobalDesk
+  shouldUseGlobalDesk,
+  sortTreeChildrenWithMetaFirst
 } from '../../web/js/modules/repo-meta.js';
+import { mergeRecentReadsLists } from '../../web/js/modules/user-state.js';
+import { extractDocExcerpt } from '../../web/js/modules/utils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
@@ -63,6 +68,37 @@ test('repo-meta grouping, utility separation, accent determinism, and freshness 
   const autoAccent = getRepoAccent({ ID: 'world_lens' });
   assert.ok(LINEAR_SPINE_PALETTE.includes(autoAccent));
   assert.equal(autoAccent, getRepoAccent({ ID: 'world_lens' }));
+  assert.equal(getRepoIconName({ ID: 'world_lens', Name: '世界透视 (World Lens)', Group: '认知与财富' }), 'globe');
+  assert.equal(getRepoIconName({ ID: 'finance_lens', Name: '金融透视 (Finance Lens)', Group: '认知与财富' }), 'landmark');
+  assert.equal(getRepoIconName({ ID: 'money_mechanics', Name: '搞钱认知 (Money Mechanics)', Group: '认知与财富' }), 'trending-up');
+  assert.equal(getRepoIconName({ ID: 'reliability', Name: '系统可靠性 (Reliability)', Group: '工程与架构' }), 'activity');
+  assert.equal(getRepoIconName({ ID: 'product', Name: '产品工程 (Product)', Group: '工程与架构' }), 'layers');
+  assert.equal(getRepoIconName({ ID: 'evolution', Name: '架构演进 (Evolution)', Group: '工程与架构' }), 'git-branch');
+  assert.equal(getRepoIconName({ ID: 'xdr', Name: '网络安全 (Security & XDR)', Group: '工程与架构' }), 'shield-check');
+  assert.equal(getRepoIconName({ ID: 'career', Name: '职业发展 (Career)', Group: '实战与专题' }), 'compass');
+  assert.equal(getRepoIconName({ ID: 'research_flow', Name: '专题调研 (Research Flow)', Group: '实战与专题' }), 'telescope');
+  assert.equal(getRepoIconName({ ID: 'all-code', Role: 'utility' }), 'folder');
+  assert.equal(getRepoIconName({ ID: 'misc', Name: '随笔' }), 'book-open');
+
+  const nineRepoIds = ['world_lens', 'finance_lens', 'money_mechanics', 'reliability', 'product', 'evolution', 'xdr', 'career', 'research_flow'];
+  const nineAccents = nineRepoIds.map((ID) => getRepoAccent({ ID }));
+  assert.equal(new Set(nineAccents).size, 9, 'all 9 semantic repos should receive distinct non-colliding accents');
+
+  assert.equal(getSpecialDocKind('README.md'), 'readme');
+  assert.equal(getSpecialDocKind('dir/readme.markdown'), 'readme');
+  assert.equal(getSpecialDocKind('AGENTS.md'), 'agents');
+  assert.equal(getSpecialDocKind('sub/CLAUDE.md'), 'agents');
+  assert.equal(getSpecialDocKind('2026-note.md'), '');
+
+  const sorted = sortTreeChildrenWithMetaFirst([
+    { name: 'chapters', is_dir: true },
+    { name: 'AGENTS.md', is_dir: false },
+    { name: '01-intro.md', is_dir: false },
+    { name: 'README.md', is_dir: false }
+  ]);
+  assert.deepEqual(sorted.ordered.map((x) => x.name), ['README.md', 'AGENTS.md', 'chapters', '01-intro.md']);
+  assert.equal(sorted.specialCount, 2);
+  assert.equal(sorted.hasNormalAfter, true);
 
   assert.equal(isMetaDocName('README.md'), true);
   assert.equal(isMetaDocName('dir/AGENTS.md'), true);
@@ -100,4 +136,38 @@ test('cross-repo redesign guards: no home-repo-pills, no hardcoded world_lens, F
   const switcherCss = fs.readFileSync(path.join(repoRoot, 'web/css/13a-workspace-switcher.css'), 'utf8');
   assert.ok(switcherCss.includes('body.is-home-view .fab-container'), '13a-workspace-switcher.css must hide mobile FAB on home views');
   assert.ok(switcherCss.includes(':root[data-theme="dark"]'), '13a-workspace-switcher.css must scope dark tokens under :root[data-theme="dark"]');
+
+  const deskSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/desk.js'), 'utf8');
+  assert.ok(deskSrc.includes('is-global-desk-view') && deskSrc.includes('desk-columns'), 'desk.js must enable auto-collapsed sidebar and asymmetric desk columns');
+  assert.ok(dashSrc.includes('monograph-toc-spread') && dashSrc.includes('monographFilterInput') && dashSrc.includes('monograph-ch-toggle'), 'dashboard.js must render two-column TOC spread, inline filter, and in-place chapter expand');
+});
+
+test('extractDocExcerpt strips frontmatter, headings, code fences, and formatting cleanly and preserves excerpt on merge', () => {
+  const md = [
+    '---',
+    'title: 信用周期',
+    'tags: [macro]',
+    '---',
+    '# 信用周期与流动性拐点',
+    '',
+    '```python',
+    'pulse = 1 + 1',
+    '```',
+    '',
+    '当名义增长与**真实利率**剪刀差收窄，真正重塑[估值中枢](https://example.com)的往往不是静态利率，而是广义信用扩张斜率的边际拐点。'
+  ].join('\n');
+
+  const excerpt = extractDocExcerpt(md, 42);
+  assert.equal(excerpt.includes('title:'), false);
+  assert.equal(excerpt.includes('pulse ='), false);
+  assert.equal(excerpt.includes('**'), false);
+  assert.equal(excerpt.includes('https://'), false);
+  assert.ok(excerpt.startsWith('当名义增长与真实利率剪刀差收窄'));
+  assert.ok(excerpt.endsWith('…'));
+
+  const merged = mergeRecentReadsLists(
+    [{ path: '/fin/a.md', name: 'a.md', timestamp: 300 }],
+    [{ path: '/fin/a.md', name: 'a.md', excerpt: '首段摘录内容', timestamp: 200 }]
+  );
+  assert.equal(merged[0].excerpt, '首段摘录内容');
 });

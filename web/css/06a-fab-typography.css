@@ -55,14 +55,15 @@
   transform: scale(0.92);
 }
 
-/* 📖 目录大纲小球：沉稳科技深蓝 */
+/* 目录大纲悬浮球：Craft 柔和晴蓝 */
 .fab-toc-btn {
-  background: linear-gradient(135deg, #1d4ed8, #2563eb);
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.4);
+  background: var(--accent-color);
+  box-shadow: 0 4px 16px var(--accent-glow);
 }
 
 .fab-toc-btn:hover {
-  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.55);
+  background: var(--accent-hover);
+  box-shadow: 0 6px 20px var(--accent-glow);
 }
 
 .btn-mobile-mindmap {
@@ -237,8 +238,8 @@
   right: auto;
   width: min(296px, calc(100vw - 20px));
   background-color: var(--bg-surface-elevated);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
   box-shadow: var(--shadow-lg);
   padding: 14px;
   z-index: var(--z-popover);
@@ -415,17 +416,20 @@
   color: var(--accent-color);
 }
 
-/* 字体样式切换生效规则 */
+/* 字体样式切换全局生效规则（覆盖正文、侧栏、大纲、顶栏与 Mermaid 图表） */
+:root[data-font-style="wenkai"],
 [data-font-style="wenkai"] body,
 [data-font-style="wenkai"] .markdown-body {
   --font-sans: "LXGW WenKai GB Screen", "PingFang SC", "Microsoft YaHei", serif;
 }
 
+:root[data-font-style="puhuiti"],
 [data-font-style="puhuiti"] body,
 [data-font-style="puhuiti"] .markdown-body {
   --font-sans: "AlibabaPuHuiTi", "Alibaba PuHuiTi", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
+:root[data-font-style="serif"],
 [data-font-style="serif"] body,
 [data-font-style="serif"] .markdown-body {
   --font-sans: "Source Han Serif CN VF", "Noto Serif CJK SC", "Songti SC", "SimSun", serif;

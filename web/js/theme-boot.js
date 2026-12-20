@@ -7,7 +7,7 @@
     document.documentElement.setAttribute('data-theme', resolved);
     document.documentElement.setAttribute('data-theme-mode', mode);
     var m = document.getElementById('metaThemeColor');
-    if (m) m.setAttribute('content', resolved === 'dark' ? '#141518' : '#f3f3f2');
+    if (m) m.setAttribute('content', resolved === 'dark' ? '#121316' : '#f2f3f5');
     var w = localStorage.getItem('doc_lens_reading_width') || 'standard';
     document.documentElement.setAttribute('data-reading-width', (w === 'narrow' || w === 'wide') ? w : 'standard');
   } catch (e) {}

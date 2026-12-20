@@ -568,6 +568,11 @@ test('UI audit regression guards: dark selector scoping, mobile Share Hub, mindm
 
   const tocCss = fs.readFileSync(path.join(repoRoot, 'web/css/05a-toc-modals.css'), 'utf8');
   assert.ok(tocCss.includes('.toc-item > .toc-link.active'), '05a-toc-modals.css must override h2/h3 link specificity for active state');
+  assert.ok(tocCss.includes('.toc-item::before') && tocCss.includes('.toc-item:has(> .toc-link.active)::before'), '05a-toc-modals.css must draw active TOC indicator via straight .toc-item::before rail bar');
+  assert.equal(/\.toc-link\s*\{[^}]*border-left:\s*2px\s+solid/s.test(tocCss), false, '05a-toc-modals.css must not combine rounded .toc-link with 2px border-left');
+
+  const fabFontCss = fs.readFileSync(path.join(repoRoot, 'web/css/06a-fab-typography.css'), 'utf8');
+  assert.ok(fabFontCss.includes(':root[data-font-style="puhuiti"]') && fabFontCss.includes('--font-sans: "AlibabaPuHuiTi"'), '06a-fab-typography.css must apply selected DocLens font globally via --font-sans on :root/body');
 
   const shareReaderSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/share-reader.js'), 'utf8');
   assert.equal(shareReaderSrc.includes('setTimeout(() => scrollToAnchor(anchor), 30)'), false, 'share-reader.js must not reference undeclared anchor');
@@ -609,10 +614,11 @@ test('mobile PWA Layer 2 guards: offline header, podcast sheet, TOC active, gest
   assert.ok(/\.article-container\s*\{[^}]*overflow-x:\s*clip\s*!important;[^}]*overflow-y:\s*visible\s*!important;/s.test(respCss), '06b-responsive-skeleton.css must use overflow-x: clip and overflow-y: visible on .article-container to avoid nested scroll trap');
   const lightboxSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/mermaid-lightbox.js'), 'utf8');
   assert.ok(lightboxSrc.includes('Math.max(targetScale, 0.15)') && !lightboxSrc.includes('Math.max(targetScale, 0.35)'), 'mermaid-lightbox.js must allow initial fit scale down to 0.15 on narrow portrait viewports');
+  assert.ok(lightboxSrc.includes('mermaidLightboxBar') && lightboxSrc.includes('renderLightboxActionBar'), 'mermaid-lightbox.js must render bottom floating media action bar inside fullscreen lightbox');
   assert.equal(/body\.mobile-header-hidden:not\(\.modal-open\)\s+\.reading-progress-bar\s*\{[^}]*position:\s*fixed/s.test(mobileV2Css), false, '10-pwa-mobile-v2.css must not use position: fixed for .reading-progress-bar inside backdrop-filter .header');
 });
 
-test('editorial breakout layout: pure geometry 3 width presets, large-screen auto font scaling & zero theme surface overrides', () => {
+test('unified reading column layout: pure geometry 3 width presets (700/780/960px), large-screen auto font scaling & zero breakout jitter', () => {
   assert.equal(normalizeReadingWidth('narrow'), 'narrow');
   assert.equal(normalizeReadingWidth('standard'), 'standard');
   assert.equal(normalizeReadingWidth('wide'), 'wide');
@@ -634,14 +640,23 @@ test('editorial breakout layout: pure geometry 3 width presets, large-screen aut
   const breakoutCss = fs.readFileSync(path.join(repoRoot, 'web/css/15-reading-breakout.css'), 'utf8');
   assert.ok(breakoutCss.includes('container-name: reader-stage;'), '15-reading-breakout.css must declare reader-stage inline-size container');
   assert.equal(/background(?:-color)?\s*:|box-shadow\s*:|border(?:-color|-radius)?\s*:/i.test(breakoutCss), false, '15-reading-breakout.css must remain pure geometry with zero theme background/border/shadow overrides');
+  assert.ok(breakoutCss.includes('--reading-column-max: 700px;') && breakoutCss.includes('--reading-column-max: 780px;') && breakoutCss.includes('--reading-column-max: 960px;'), '15-reading-breakout.css must define unified 700/780/960px column presets');
   assert.ok(breakoutCss.includes('@container reader-stage (min-width: 1280px)') && breakoutCss.includes('@container reader-stage (min-width: 1680px)'), '15-reading-breakout.css must define large-screen adaptive font size tiers');
-  assert.ok(breakoutCss.includes('.markdown-body > .mermaid-wrapper') && breakoutCss.includes('.code-block-wrapper.is-wide-code') && breakoutCss.includes('p.md-figure-p'), '15-reading-breakout.css must break out diagrams, wide code blocks, and standalone figures');
-  assert.ok(breakoutCss.includes('width: fit-content;') && breakoutCss.includes('min-width: min(var(--reading-prose-width), 100%);'), '15-reading-breakout.css must use smart fit-content breakout on .table-scroll-wrap');
+  assert.equal(breakoutCss.includes('width: fit-content;'), false, '15-reading-breakout.css must not greedily break out tables with fit-content');
+  assert.equal(breakoutCss.includes('.markdown-body > .mermaid-wrapper'), false, '15-reading-breakout.css must keep mermaid diagrams aligned to unified reading column');
   assert.ok(breakoutCss.includes('container-type: normal !important;'), '15-reading-breakout.css must reset container-type in @media print');
+
+  const mediaCss = fs.readFileSync(path.join(repoRoot, 'web/css/04b-markdown-code-media.css'), 'utf8');
+  assert.equal(/\.mermaid-wrapper:hover\s*\{[^}]*border-color:\s*var\(--border-focus/s.test(mediaCss), false, '04b-markdown-code-media.css must use calm neutral hover border on .mermaid-wrapper');
 
   const mdSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/markdown.js'), 'utf8');
   assert.ok(mdSrc.includes("parentP.classList.add('md-figure-p')"), 'markdown.js must tag standalone image paragraphs with md-figure-p');
 
   const codeSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/markdown-code.js'), 'utf8');
   assert.ok(codeSrc.includes("wrapper.classList.add('is-wide-code')"), 'markdown-code.js must tag wide code blocks with is-wide-code');
+  assert.ok(codeSrc.includes('const shouldCollapse = Boolean(defaultCollapsed);'), 'markdown-code.js must collapse all markdown code blocks by default when defaultCollapsed is true');
+
+  const mermaidSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/mermaid.js'), 'utf8');
+  assert.ok(mermaidSrc.includes('useMaxWidth: true') && mermaidSrc.includes('chartSvgEl.style.width = `min(${Math.ceil(vbW)}px, 100%)`;'), 'mermaid.js must scale wide diagrams smoothly to fit all viewports without horizontal drag');
+  assert.equal(mermaidSrc.includes('Math.min(vbW, 600)'), false, 'mermaid.js must not force 600px horizontal overflow min-width on mobile viewports');
 });

@@ -9,7 +9,7 @@ import { scheduleDirectoryPrefetch } from './prefetch.js';
 import { closeMobileSidebar, switchSidebarTab } from './preferences.js';
 import { cacheDirectoryOffline } from './pwa-offline.js';
 import { prefetchDocument, routeTo } from './reader.js';
-import { parseRepoDisplay } from './repo-meta.js';
+import { getSpecialDocKind, parseRepoDisplay, sortTreeChildrenWithMetaFirst } from './repo-meta.js';
 import { openShareModal } from './share-admin.js';
 import { filterSharedTree } from './share-reader.js';
 import { el, state } from './state.js';
@@ -347,6 +347,19 @@ function renderHighlightedText(text, query) {
   return out;
 }
 
+function appendSortedTreeChildren(children, targetEl, routePrefix, forceExpand, highlightQuery) {
+  const { ordered, specialCount, hasNormalAfter } = sortTreeChildrenWithMetaFirst(children);
+  const frag = document.createDocumentFragment();
+  ordered.forEach((child, idx) => {
+    const elNode = createLazyTreeNodeElement(child, routePrefix, forceExpand, highlightQuery);
+    if (hasNormalAfter && idx === specialCount - 1) {
+      elNode.classList.add('tree-special-boundary');
+    }
+    frag.appendChild(elNode);
+  });
+  targetEl.appendChild(frag);
+}
+
 // 核心优化：按需惰性渲染（Lazy Mounting on Demand）
 // 首屏仅创建直属第一级节点，展开目录时才动态挂载子级，使 DOM 节点从 14 万个暴降到 50 个！
 export function renderFileTree(rootNode, container, forceExpand = false, highlightQuery = '') {
@@ -358,11 +371,7 @@ export function renderFileTree(rootNode, container, forceExpand = false, highlig
   if (state.currentRepo && !state.expandedDirs) {
     state.expandedDirs = getExpandedDirs(state.currentRepo.ID);
   }
-  const fragment = document.createDocumentFragment();
-  rootNode.children.forEach(child => {
-    fragment.appendChild(createLazyTreeNodeElement(child, state.currentRepo.RoutePrefix, forceExpand, highlightQuery));
-  });
-  container.appendChild(fragment);
+  appendSortedTreeChildren(rootNode.children, container, state.currentRepo.RoutePrefix, forceExpand, highlightQuery);
 
   if (state.currentPath && !highlightQuery) {
     expandPathToNode(state.currentPath);
@@ -471,11 +480,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
     const hasChildren = node.children && node.children.length > 0;
 
     if (isExpanded && hasChildren) {
-      const frag = document.createDocumentFragment();
-      node.children.forEach(c => {
-        frag.appendChild(createLazyTreeNodeElement(c, routePrefix, forceExpand, highlightQuery));
-      });
-      childrenContainer.appendChild(frag);
+      appendSortedTreeChildren(node.children, childrenContainer, routePrefix, forceExpand, highlightQuery);
     }
 
     const toggleDir = () => {
@@ -491,11 +496,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
 
       const isCurrentlyOpen = childrenContainer.style.display !== 'none';
       if (!isCurrentlyOpen && childrenContainer.dataset.rendered !== 'true') {
-        const frag = document.createDocumentFragment();
-        node.children.forEach(c => {
-          frag.appendChild(createLazyTreeNodeElement(c, routePrefix, false, ''));
-        });
-        childrenContainer.appendChild(frag);
+        appendSortedTreeChildren(node.children, childrenContainer, routePrefix, false, '');
         childrenContainer.dataset.rendered = 'true';
       }
 
@@ -532,9 +533,12 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
       }
     });
   } else {
-    // 文件节点：真正可点击与直达的链接
+    // 文件节点：普通 Markdown 省去图标拓宽标题；README / AGENTS(CLAUDE) 独享置顶图标与微标
     item = document.createElement('a');
-    item.className = 'tree-item-row tree-file-row';
+    const isMdFile = ['.md', '.markdown'].includes(node.ext);
+    const specialKind = getSpecialDocKind(node.name);
+    const specialCls = specialKind ? ` is-special-doc is-special-${specialKind}` : '';
+    item.className = `tree-item-row tree-file-row${isMdFile ? ' is-md-file' : ''}${specialCls}`;
     item.dataset.path = node.path;
     item.dataset.name = node.name || '';
     item.dataset.fullRoute = fullRoute;
@@ -542,10 +546,21 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
     item.href = fullRoute;
     item.setAttribute('role', 'treeitem');
 
+    const t = window.t || ((k) => k);
+    let leadingIconHtml = isMdFile ? '' : `<span class="tree-item-icon">${iconSvg}</span>`;
+    let specialBadgeHtml = '';
+    if (specialKind === 'readme') {
+      leadingIconHtml = `<span class="tree-item-icon tree-special-icon">${icon('book-open', { size: 13.5, strokeWidth: 2 })}</span>`;
+      specialBadgeHtml = `<span class="tree-special-badge is-readme">${escapeHtml(t('metaDocs.readmeBadge'))}</span>`;
+    } else if (specialKind === 'agents') {
+      leadingIconHtml = `<span class="tree-item-icon tree-special-icon">${icon('bot', { size: 13.5, strokeWidth: 2 })}</span>`;
+      specialBadgeHtml = `<span class="tree-special-badge is-agents">${escapeHtml(t('metaDocs.agentsBadge'))}</span>`;
+    }
+
     item.innerHTML = `
-      <span class="tree-chevron-spacer"></span>
-      <span class="tree-item-icon">${iconSvg}</span>
+      ${leadingIconHtml}
       <span class="tree-item-label" title="${escapeHtml(node.name)}">${renderHighlightedText(node.name, highlightQuery)}</span>
+      ${specialBadgeHtml}
     `;
 
     wrapper.appendChild(item);

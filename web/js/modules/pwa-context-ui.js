@@ -39,7 +39,6 @@ const MOBILE_LONG_PRESS_SELECTOR = [
   '.welcome-recent-card',
   '.recent-item-card[data-ctx-type]',
   '.markdown-body img',
-  '.mermaid-wrapper',
   '.code-block-wrapper',
   '.markdown-body h1[id]',
   '.markdown-body h2[id]',
@@ -498,7 +497,7 @@ export function initPwaContextMenus() {
       return;
     }
     if (isEditableTarget(e.target)) return;
-    if (e.target.closest('.tree-dir-action-btn, .unfav-btn, .code-copy-btn, .code-toggle-btn, .fab-container')) return;
+    if (e.target.closest('.tree-dir-action-btn, .unfav-btn, .code-copy-btn, .code-toggle-btn, .mermaid-toolbar, .mermaid-tool-btn, .fab-container')) return;
     const selText = window.getSelection ? window.getSelection().toString().trim() : '';
     if (selText.length > 0) return;
 

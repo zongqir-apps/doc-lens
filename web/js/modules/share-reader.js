@@ -352,12 +352,13 @@ function renderSharedColumnTree(rootNode, container, activeSubpath) {
     } else {
       const item = document.createElement('a');
       const isActive = node.subpath === activeSubpath;
-      item.className = `tree-item-row tree-file-row ${isActive ? 'shared-chapter-active' : ''}`;
+      const isMdFile = ['.md', '.markdown'].includes(node.ext);
+      item.className = `tree-item-row tree-file-row${isMdFile ? ' is-md-file' : ''} ${isActive ? 'shared-chapter-active' : ''}`.trim();
       item.setAttribute('data-subpath', node.subpath);
       item.href = '#' + encodeURIComponent(node.subpath);
 
       let iconSvg = SVG_ICONS.text;
-      if (['.md', '.markdown'].includes(node.ext)) iconSvg = SVG_ICONS.markdown;
+      if (isMdFile) iconSvg = SVG_ICONS.markdown;
       else if (node.ext === '.pdf') iconSvg = SVG_ICONS.pdf;
       else if (['.html', '.htm'].includes(node.ext)) iconSvg = SVG_ICONS.html;
       else iconSvg = SVG_ICONS.code;
@@ -365,7 +366,7 @@ function renderSharedColumnTree(rootNode, container, activeSubpath) {
       const displayName = /^(readme|index)\.md$/i.test(node.name) ? '专栏总览 / 序言' : cleanDocTitle(node.name);
 
       item.innerHTML = `
-        <span class="tree-item-icon">${iconSvg}</span>
+        ${isMdFile ? '' : `<span class="tree-item-icon">${iconSvg}</span>`}
         <span class="tree-item-label" title="${escapeHtml(node.name)}">${escapeHtml(displayName)}</span>
       `;
 

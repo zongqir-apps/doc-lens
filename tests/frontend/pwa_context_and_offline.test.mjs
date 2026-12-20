@@ -189,6 +189,12 @@ test('PWA v3 structural guards: Shift escape hatch, mobile selection dock, FAB t
   assert.ok(ctxUiSrc.includes('if (e.shiftKey)'), 'desktop contextmenu must allow Shift + Right-click escape hatch');
   assert.ok(ctxUiSrc.includes('registerFabLongPressHandler'), 'FAB long-press must open quick tools sheet');
   assert.ok(ctxUiSrc.includes('registerFabOpenTocHandler'), 'FAB click must refresh TOC quick bar for discoverability');
+  assert.equal(ctxUiSrc.includes("'.mermaid-wrapper'"), false, 'mobile long-press must not hijack .mermaid-wrapper which already has inline toolbar and tap-to-zoom');
+  assert.ok(ctxUiSrc.includes('.mermaid-toolbar') && ctxUiSrc.includes('.mermaid-tool-btn'), 'mobile long-press must exclude mermaid toolbar controls');
+
+  const ctxActionsSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/pwa-context-actions.js'), 'utf8');
+  assert.ok(ctxActionsSrc.includes("querySelector('.mermaid-viewport svg')"), 'pwa-context-actions.js must query .mermaid-viewport svg rather than toolbar icon svg');
+  assert.equal(ctxActionsSrc.includes("target.el?.querySelector('svg')"), false, 'pwa-context-actions.js must not select bare svg inside .mermaid-wrapper');
 
   const selSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/pwa-selection.js'), 'utf8');
   assert.ok(selSrc.includes('is-mobile-dock'), 'pwa-selection.js must switch to bottom dock on mobile touch devices');

@@ -7,13 +7,20 @@
   display: flex;
   overflow: hidden;
   position: relative;
+  background-color: var(--bg-app);
 }
 
-/* 左侧文件树侧边栏 (Desktop Collapsible & Resizable) */
+@media (min-width: 901px) {
+  .main-layout {
+    padding: 2px 12px 12px 0;
+  }
+}
+
+/* 左侧文件树侧边栏 (Craft / 滴答清单无硬边轻导航) */
 .sidebar {
   width: var(--sidebar-width);
-  background-color: var(--bg-sidebar, var(--bg-surface));
-  border-right: 1px solid var(--border-default);
+  background-color: var(--bg-sidebar, var(--bg-app));
+  border-right: none;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -29,7 +36,8 @@
 /* 电脑端折叠状态 (平滑收起至 0) */
 @media (min-width: 901px) {
   .sidebar.is-collapsed,
-  body.is-share-mode .sidebar.is-collapsed {
+  body.is-share-mode .sidebar.is-collapsed,
+  body.is-global-desk-view:not(.desk-sidebar-peek) .sidebar {
     width: 0 !important;
     min-width: 0 !important;
     padding-left: 0 !important;
@@ -42,10 +50,65 @@
     visibility: hidden;
   }
 
+  body.is-global-desk-view .toc-sidebar,
+  body.is-global-desk-view .desktop-toc-float-btn,
+  body.is-global-desk-view .desktop-sidebar-float-btn {
+    display: none !important;
+  }
+
   .sidebar-header,
   .sidebar-scrollable-content {
     min-width: calc(var(--sidebar-width) - 20px);
   }
+
+  /* 桌面端顶栏已内置一步切库器，隐去左侧栏重复的库名下拉行，释放约 44px 顶部高度 */
+  #repoDropdownContainer {
+    display: none;
+  }
+}
+
+/* 左侧目录与右侧大纲统一采用极细悬停隐身滚动条 */
+.sidebar-scrollable-content,
+.toc-sidebar {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.sidebar-scrollable-content:hover,
+.toc-sidebar:hover {
+  scrollbar-color: rgba(24, 24, 27, 0.16) transparent;
+}
+
+:root[data-theme="dark"] .sidebar-scrollable-content:hover,
+:root[data-theme="dark"] .toc-sidebar:hover {
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.sidebar-scrollable-content::-webkit-scrollbar,
+.toc-sidebar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.sidebar-scrollable-content::-webkit-scrollbar-track,
+.toc-sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scrollable-content::-webkit-scrollbar-thumb,
+.toc-sidebar::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 99px;
+}
+
+.sidebar-scrollable-content:hover::-webkit-scrollbar-thumb,
+.toc-sidebar:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(24, 24, 27, 0.16);
+}
+
+:root[data-theme="dark"] .sidebar-scrollable-content:hover::-webkit-scrollbar-thumb,
+:root[data-theme="dark"] .toc-sidebar:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.16);
 }
 
 /* 左右拉伸调整宽度导轨把手 (Left Sidebar Resizer) */
@@ -197,11 +260,11 @@ body.is-resizing-sidebar .sidebar {
 }
 
 .sidebar-header {
-  padding: 12px 14px 8px;
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 4px 10px 6px;
+  border-bottom: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
   flex-shrink: 0;
 }
 
@@ -486,14 +549,25 @@ body.is-resizing-sidebar .sidebar {
 
 .search-input {
   width: 100%;
-  padding: 8px 30px 8px 32px;
-  border-radius: var(--radius-sm);
-  background-color: var(--bg-subtle);
-  border: 1px solid var(--border-default);
+  height: 31px;
+  padding: 0 28px 0 30px;
+  border-radius: 8px;
+  background-color: var(--bg-surface-hover);
+  border: 1px solid transparent;
+  box-shadow: none;
   color: var(--text-primary);
-  font-size: 13px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
   outline: none;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-input:hover {
+  background-color: var(--bg-surface-active);
 }
 
 .search-input:focus {
@@ -516,5 +590,82 @@ body.is-resizing-sidebar .sidebar {
   justify-content: center;
   font-size: 11px;
   border-radius: var(--radius-full);
+}
+
+/* ==========================================================================
+   侧边栏顶栏分段导航 (Linear / Craft Segmented Nav Tabs)
+   ========================================================================== */
+.sidebar-nav-tabs {
+  display: flex;
+  background-color: var(--bg-surface-hover);
+  padding: 3px;
+  border-radius: 9px;
+  border: none;
+  gap: 2px;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.nav-tab-item {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: var(--font-sans);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nav-tab-item:hover {
+  color: var(--text-primary);
+  background-color: transparent;
+}
+
+.nav-tab-item.active {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
+}
+
+:root[data-theme="dark"] .nav-tab-item.active {
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.nav-tab-item svg {
+  flex-shrink: 0;
+  stroke: currentColor;
+  stroke-width: 2;
+  transition: stroke var(--transition-fast);
+}
+
+.nav-tab-item.active svg {
+  stroke: var(--accent-color);
+}
+
+.nav-tab-item .tab-badge {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--accent-subtle);
+  color: var(--accent-color);
+  line-height: 1.3;
 }
 

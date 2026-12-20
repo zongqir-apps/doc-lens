@@ -1,4 +1,7 @@
+import { icon } from './icons.js';
 import { openModal } from './preferences.js';
+import { canUseNativeShare, shareViaSystem, showPwaToast } from './pwa.js';
+import { copyTextToClipboard, escapeHtml, safeDecodeURIComponent } from './utils.js';
 
 // ==========================================================================
 // 全屏架构图 / 图片高清视窗（基于 @panzoom/panzoom 4.6 统一 Pointer Events 缩放与拖拽）
@@ -9,6 +12,173 @@ let contentHeight = 0;
 let eventsInitialized = false;
 let lightboxOpenSeq = 0;
 let lightboxFitTimer = null;
+let activeLightboxMedia = null;
+
+function triggerLightboxBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename || 'download';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 1500);
+}
+
+function getActiveLightboxSvgMarkup() {
+  const canvas = document.getElementById('mermaidCanvas');
+  const svg = canvas ? canvas.querySelector('svg') : null;
+  if (!svg) return '';
+  return new XMLSerializer().serializeToString(svg);
+}
+
+async function handleLightboxAction(actionId) {
+  if (!activeLightboxMedia) return;
+  const t = window.t || ((k) => k);
+  const { kind, src, alt } = activeLightboxMedia;
+
+  if (actionId === 'copy') {
+    if (kind === 'mermaid') {
+      const raw = getActiveLightboxSvgMarkup();
+      if (!raw) return;
+      const ok = await copyTextToClipboard(raw);
+      showPwaToast(ok ? t('pwa.ctxSvgCopiedToast') : t('pwa.copyFailToast'));
+      return;
+    }
+    if (kind === 'image' && src) {
+      try {
+        if (typeof ClipboardItem === 'function' && navigator.clipboard && typeof navigator.clipboard.write === 'function') {
+          const res = await fetch(src, { credentials: 'same-origin' });
+          if (res.ok) {
+            let blob = await res.blob();
+            if (blob.type !== 'image/png' && typeof createImageBitmap === 'function') {
+              try {
+                const bitmap = await createImageBitmap(blob);
+                const c = document.createElement('canvas');
+                c.width = bitmap.width;
+                c.height = bitmap.height;
+                const ctx = c.getContext('2d');
+                if (ctx) {
+                  ctx.drawImage(bitmap, 0, 0);
+                  const pngBlob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+                  if (pngBlob) blob = pngBlob;
+                }
+              } catch (_) {}
+            }
+            await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
+            showPwaToast(t('pwa.ctxImageCopiedToast'));
+            return;
+          }
+        }
+      } catch (_) {}
+      const absUrl = new URL(src, window.location.href).href;
+      const ok = await copyTextToClipboard(absUrl);
+      showPwaToast(ok ? t('pwa.ctxImageLinkCopiedToast') : t('pwa.copyFailToast'));
+    }
+    return;
+  }
+
+  if (actionId === 'download') {
+    if (kind === 'mermaid') {
+      const raw = getActiveLightboxSvgMarkup();
+      if (!raw) return;
+      triggerLightboxBlobDownload(new Blob([raw], { type: 'image/svg+xml;charset=utf-8' }), 'diagram.svg');
+      showPwaToast(t('pwa.ctxDownloadStartedToast'));
+      return;
+    }
+    if (kind === 'image' && src) {
+      try {
+        const res = await fetch(src, { credentials: 'same-origin' });
+        if (res.ok) {
+          const blob = await res.blob();
+          const fname = safeDecodeURIComponent(src.split('?')[0].split('#')[0].split('/').pop() || 'image.png');
+          triggerLightboxBlobDownload(blob, fname);
+          showPwaToast(t('pwa.ctxDownloadStartedToast'));
+          return;
+        }
+      } catch (_) {}
+      window.open(src, '_blank', 'noopener,noreferrer');
+    }
+    return;
+  }
+
+  if (actionId === 'share') {
+    try {
+      if (kind === 'mermaid') {
+        const raw = getActiveLightboxSvgMarkup();
+        if (!raw) return;
+        const file = new File([raw], 'diagram.svg', { type: 'image/svg+xml' });
+        const res = await shareViaSystem({ title: document.title, files: [file], url: window.location.href });
+        if (res && res.ok) showPwaToast(t('pwa.nativeShareDoneToast'));
+        return;
+      }
+      if (kind === 'image' && src) {
+        const absUrl = new URL(src, window.location.href).href;
+        let files = null;
+        try {
+          const resp = await fetch(src, { credentials: 'same-origin' });
+          if (resp.ok) {
+            const blob = await resp.blob();
+            const fname = safeDecodeURIComponent(src.split('?')[0].split('/').pop() || 'image.png');
+            files = [new File([blob], fname, { type: blob.type || 'image/png' })];
+          }
+        } catch (_) {}
+        const res = await shareViaSystem({ title: alt || document.title, url: absUrl, files });
+        if (res && res.ok) showPwaToast(t('pwa.nativeShareDoneToast'));
+      }
+    } catch (_) {}
+  }
+}
+
+function renderLightboxActionBar(kind) {
+  const body = document.getElementById('mermaidModalBody');
+  if (!body) return;
+  let bar = document.getElementById('mermaidLightboxBar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'mermaidLightboxBar';
+    bar.className = 'mermaid-lightbox-bar';
+    bar.setAttribute('role', 'toolbar');
+    const stopEvent = (e) => e.stopPropagation();
+    bar.addEventListener('pointerdown', stopEvent);
+    bar.addEventListener('touchstart', stopEvent, { passive: true });
+    bar.addEventListener('dblclick', stopEvent);
+    bar.addEventListener('wheel', stopEvent, { passive: true });
+    bar.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const btn = e.target.closest('.mermaid-lb-btn');
+      if (!btn) return;
+      const action = btn.getAttribute('data-lb-action');
+      if (action) handleLightboxAction(action);
+    });
+    body.appendChild(bar);
+  }
+
+  const t = window.t || ((k) => k);
+  const isMermaid = kind === 'mermaid';
+  const copyLabel = isMermaid ? t('pwa.ctxCopySvg') : t('pwa.ctxCopyImage');
+  const dlLabel = isMermaid ? t('pwa.ctxDownloadSvg') : t('pwa.ctxDownloadImage');
+  const showShare = canUseNativeShare();
+
+  bar.innerHTML = `
+    <button type="button" class="mermaid-lb-btn" data-lb-action="copy">
+      ${icon('copy', { size: 14, strokeWidth: 2 })}
+      <span>${escapeHtml(copyLabel)}</span>
+    </button>
+    <button type="button" class="mermaid-lb-btn" data-lb-action="download">
+      ${icon('download', { size: 14, strokeWidth: 2 })}
+      <span>${escapeHtml(dlLabel)}</span>
+    </button>
+    ${showShare ? `
+    <button type="button" class="mermaid-lb-btn" data-lb-action="share">
+      ${icon('send', { size: 14, strokeWidth: 2 })}
+      <span>${escapeHtml(t('pwa.ctxNativeShare'))}</span>
+    </button>` : ''}
+  `;
+}
 
 function updateZoomLabel(scale) {
   const label = document.getElementById('mermaidZoomLabel');
@@ -52,9 +222,10 @@ function fitLightboxContent(isInitial = false) {
   const vH = viewport.clientHeight;
   if (vW <= 0 || vH <= 0) return;
 
-  const padding = 36;
+  const padding = 32;
+  const bottomReserve = 64;
   const availableW = Math.max(vW - padding * 2, 100);
-  const availableH = Math.max(vH - padding * 2, 100);
+  const availableH = Math.max(vH - padding - bottomReserve, 100);
 
   let targetScale = Math.min(availableW / contentWidth, availableH / contentHeight);
   if (isInitial) {
@@ -66,9 +237,10 @@ function fitLightboxContent(isInitial = false) {
   }
   targetScale = Math.max(0.15, Math.min(6.0, targetScale));
 
-  // Panzoom 采用 scale(s) translate(tx, ty) 且 origin: 0 0，故平移坐标需除以目标缩放倍率
+  // Panzoom 采用 scale(s) translate(tx, ty) 且 origin: 0 0，留出底部操作栏净空居中
+  const visualCenterY = (vH - bottomReserve + padding) / 2;
   const panX = (vW - contentWidth * targetScale) / (2 * targetScale);
-  const panY = (vH - contentHeight * targetScale) / (2 * targetScale);
+  const panY = (visualCenterY - (contentHeight * targetScale) / 2) / targetScale;
 
   pz.zoom(targetScale, { animate: !isInitial, force: true });
   pz.pan(panX, panY, { animate: !isInitial, force: true });
@@ -91,6 +263,8 @@ export function openMermaidLightbox(rawSvgString) {
   const svg = canvas.querySelector('svg');
   if (!svg) return;
 
+  activeLightboxMedia = { kind: 'mermaid' };
+  renderLightboxActionBar('mermaid');
   openModal(modal);
   ensurePanzoomInstance();
 
@@ -114,6 +288,8 @@ export function openMermaidLightbox(rawSvgString) {
 
   svg.style.maxWidth = 'none';
   svg.style.maxHeight = 'none';
+  svg.style.minWidth = '';
+  svg.style.aspectRatio = '';
   svg.style.width = `${vbW}px`;
   svg.style.height = `${vbH}px`;
   svg.setAttribute('width', String(vbW));
@@ -163,6 +339,8 @@ export function openImageLightbox(src, alt = '') {
     fitLightboxContent(true);
   };
 
+  activeLightboxMedia = { kind: 'image', src, alt };
+  renderLightboxActionBar('image');
   openModal(modal);
   ensurePanzoomInstance();
   if (img.complete && img.naturalWidth > 0) {

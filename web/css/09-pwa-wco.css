@@ -72,7 +72,7 @@ textarea {
 
 @media (display-mode: window-controls-overlay) {
   .header {
-    background-color: #ffffff;
+    background-color: var(--bg-app);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     box-shadow: none;
@@ -85,7 +85,7 @@ textarea {
   }
 
   [data-theme="dark"] .header {
-    background-color: #141519;
+    background-color: var(--bg-app);
   }
 
   .header button,
@@ -104,7 +104,7 @@ textarea {
 }
 
 :root.is-wco .header {
-  background-color: #ffffff;
+  background-color: var(--bg-app);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
@@ -118,7 +118,7 @@ textarea {
 
 [data-theme="dark"]:root.is-wco .header,
 :root.is-wco[data-theme="dark"] .header {
-  background-color: #141519;
+  background-color: var(--bg-app);
 }
 
 :root.is-wco .header button,

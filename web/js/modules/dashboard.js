@@ -1,18 +1,50 @@
-import { fetchRecentDocs } from './api.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { openMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
-import { getRepoAccent, isMetaDocName, parseRepoDisplay } from './repo-meta.js';
+import { getRepoAccent, getRepoIconName, getSpecialDocKind, isMetaDocName, parseRepoDisplay } from './repo-meta.js';
 import { openQuickSearchModal } from './search.js';
 import { el, state } from './state.js';
 import { buildHomeToc } from './toc.js';
-import { expandPathToNode, extractRecentDocsFromTree, findRepoForRoute } from './tree.js';
+import { expandPathToNode, findRepoForRoute } from './tree.js';
 import { getSavedScrollPos } from './user-state.js';
 import { cleanDocTitle, escapeHtml, formatTimeAgo, joinRoute, safeDecodeURIComponent } from './utils.js';
 import { isGlobalDeskEnabled, syncWorkspaceSwitcherUI } from './workspace-switcher.js';
 
-let recentDashboardSeq = 0;
+const INITIAL_CHAPTER_DOCS = 6;
+
+function formatCompactDocDate(modTimeSec) {
+  const ts = Number(modTimeSec) || 0;
+  if (ts <= 0) return '';
+  const d = new Date(ts * 1000);
+  if (Number.isNaN(d.getTime())) return '';
+  const nowYear = new Date().getFullYear();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y === nowYear ? `${m}.${day}` : `${String(y).slice(-2)}.${m}.${day}`;
+}
+
+function extractRootSpecialDocs(treeData, cleanPrefix) {
+  if (!treeData || !Array.isArray(treeData.children)) return [];
+  const readmes = [];
+  const agents = [];
+  for (const child of treeData.children) {
+    if (!child || child.is_dir) continue;
+    const kind = getSpecialDocKind(child.name);
+    if (!kind) continue;
+    const item = {
+      kind,
+      name: child.name,
+      baseLabel: String(child.name || '').replace(/\.[^.]+$/, '').toUpperCase(),
+      path: child.path,
+      fullRoute: joinRoute(cleanPrefix, child.path)
+    };
+    if (kind === 'readme') readmes.push(item);
+    else if (kind === 'agents') agents.push(item);
+  }
+  return [...readmes, ...agents];
+}
 
 function extractChaptersFromTree(treeData, cleanPrefix) {
   if (!treeData || !treeData.children) return [];
@@ -22,17 +54,17 @@ function extractChaptersFromTree(treeData, cleanPrefix) {
   function collectDocs(node) {
     let docs = [];
     if (!node || !node.children) return docs;
-    node.children.forEach(c => {
+    node.children.forEach((c) => {
       if (!c.is_dir) {
         if (/\.(md|markdown|mdown|html|txt|pdf)$/i.test(c.name)) {
           const fullRoute = joinRoute(cleanPrefix, c.path);
           docs.push({
-            name: c.name.replace(/\.(md|markdown|mdown|html)$/i, ''),
+            name: cleanDocTitle(c.name),
             rawName: c.name,
             path: c.path,
-            fullRoute: fullRoute,
-            modTime: c.mod_time,
-            size: c.size,
+            fullRoute,
+            modTime: c.mod_time || 0,
+            size: c.size || 0,
             ext: c.ext || ''
           });
         }
@@ -43,88 +75,45 @@ function extractChaptersFromTree(treeData, cleanPrefix) {
     return docs;
   }
 
-  treeData.children.forEach(node => {
+  treeData.children.forEach((node) => {
     if (node.is_dir) {
-      const subDirs = (node.children || []).filter(c => c.is_dir);
+      const subDirs = (node.children || []).filter((c) => c.is_dir);
       if (subDirs.length > 0 && (node.name === '专题' || node.name === 'chapters' || node.name === 'docs')) {
-        subDirs.forEach(sub => {
-          chapters.push({ name: sub.name, path: sub.path, docs: collectDocs(sub) });
+        subDirs.forEach((sub) => {
+          const docs = collectDocs(sub);
+          if (docs.length > 0) chapters.push({ name: sub.name, path: sub.path, docs });
         });
       } else {
-        chapters.push({ name: node.name, path: node.path, docs: collectDocs(node) });
+        const docs = collectDocs(node);
+        if (docs.length > 0) chapters.push({ name: node.name, path: node.path, docs });
       }
     }
   });
 
-  const rootDocs = (treeData.children || []).filter(c => !c.is_dir && /\.(md|markdown|mdown|html|pdf)$/i.test(c.name));
-  if (rootDocs.length > 0) {
+  const rootDocs = (treeData.children || [])
+    .filter((c) => !c.is_dir && /\.(md|markdown|mdown|html|pdf)$/i.test(c.name))
+    .filter((c) => !isMetaDocName(c.name));
+  const fallbackRootDocs = rootDocs.length > 0
+    ? rootDocs
+    : (treeData.children || []).filter((c) => !c.is_dir && /\.(md|markdown|mdown|html|pdf)$/i.test(c.name));
+
+  if (fallbackRootDocs.length > 0) {
     chapters.unshift({
       name: t('dashboard.rootDocsChapter'),
       path: '',
-      docs: rootDocs.map(c => ({
-        name: c.name.replace(/\.(md|markdown|mdown|html)$/i, ''),
+      docs: fallbackRootDocs.map((c) => ({
+        name: cleanDocTitle(c.name),
         rawName: c.name,
         path: c.path,
         fullRoute: joinRoute(cleanPrefix, c.path),
-        modTime: c.mod_time,
-        size: c.size,
+        modTime: c.mod_time || 0,
+        size: c.size || 0,
         ext: c.ext || ''
       }))
     });
   }
 
   return chapters;
-}
-
-function filterNonMetaDocs(list) {
-  if (!Array.isArray(list) || list.length === 0) return [];
-  const filtered = list.filter((item) => !isMetaDocName(item?.rawName || item?.name || item?.path));
-  return filtered.length > 0 ? filtered : list;
-}
-
-async function fetchRecentDocsForDashboard(repoID) {
-  const seq = ++recentDashboardSeq;
-  try {
-    const rawFiles = await fetchRecentDocs(repoID, 24);
-    const files = filterNonMetaDocs(rawFiles).slice(0, 12);
-    if (seq !== recentDashboardSeq || state.currentDoc || (state.currentRepo && state.currentRepo.ID !== repoID)) return;
-    if (!files || files.length === 0) return;
-    const grid = document.getElementById('welcomeRecentGrid');
-    if (!grid) return;
-    const filterInput = document.getElementById('recentFilterInput');
-    if (filterInput && filterInput.value.trim()) return;
-
-    const nowSec = Math.floor(Date.now() / 1000);
-    let html = '';
-    files.forEach(f => {
-      const timeAgo = formatTimeAgo(f.mod_time * 1000);
-      const isVeryRecent = (nowSec - f.mod_time) < 86400 * 2;
-      const cleanName = f.name.replace(/\.(md|markdown|mdown|html)$/i, '');
-      const dirPath = f.path.split('/').slice(0, -1).join('/') || '/';
-      const docIcon = /\.pdf$/i.test(f.name) ? SVG_ICONS.pdf : SVG_ICONS.markdown;
-      html += `
-        <a href="${escapeHtml(f.full_route)}" class="welcome-recent-card" data-name="${escapeHtml(cleanName.toLowerCase())}" data-path="${escapeHtml(f.full_route)}">
-          <div class="recent-card-top">
-            <span class="recent-card-icon">${docIcon}</span>
-            <span class="recent-card-time ${isVeryRecent ? 'is-new' : ''}">
-              ${isVeryRecent ? '<span class="recent-new-dot"></span>' : ''}${escapeHtml(timeAgo)}
-            </span>
-          </div>
-          <div class="recent-card-title" title="${escapeHtml(cleanName)}">${escapeHtml(cleanName)}</div>
-          <div class="recent-card-path" title="${escapeHtml(dirPath)}"><span class="inline-meta-svg">${SVG_ICONS.folder}</span>${escapeHtml(dirPath)}</div>
-        </a>
-      `;
-    });
-    grid.innerHTML = html;
-
-    grid.querySelectorAll('.welcome-recent-card').forEach(item => {
-      item.addEventListener('click', (e) => {
-        e.preventDefault();
-        const p = item.getAttribute('data-path');
-        if (p) routeTo(p);
-      });
-    });
-  } catch (e) {}
 }
 
 export function renderWelcomeDashboard() {
@@ -138,6 +127,7 @@ export function renderWelcomeDashboard() {
   }
   if (typeof document !== 'undefined' && document.body?.classList) {
     document.body.classList.add('is-home-view');
+    document.body.classList.remove('is-global-desk-view', 'desk-sidebar-peek');
   }
   if (el.articleHeader) el.articleHeader.style.display = 'none';
   if (el.docPagination) el.docPagination.style.display = 'none';
@@ -151,6 +141,7 @@ export function renderWelcomeDashboard() {
   const currentRepo = state.currentRepo || state.repos[0];
   const disp = parseRepoDisplay(currentRepo);
   const repoAccent = getRepoAccent(currentRepo);
+  const repoIconName = getRepoIconName(currentRepo);
   const repoName = disp.shortName || t('header.repoBreadcrumb');
   const brandName = (typeof document !== 'undefined' && document.querySelector('.brand-name')?.textContent?.trim()) || 'DocLens';
   if (typeof document !== 'undefined') {
@@ -168,29 +159,24 @@ export function renderWelcomeDashboard() {
         </span>
         <span class="breadcrumb-separator">/</span>
       ` : ''}
-      <span class="breadcrumb-item breadcrumb-home" id="breadcrumbHomeBtn" title="${escapeHtml(repoName)}" role="button" tabindex="0">
-        ${icon('home', { size: 13 })}
+      <span class="breadcrumb-current" id="breadcrumbHomeBtn" title="${escapeHtml(repoName)}" role="button" tabindex="0">
         <span>${escapeHtml(repoName)}</span>
       </span>
-      <span class="breadcrumb-separator">/</span>
-      <span class="breadcrumb-current">${escapeHtml(t('dashboard.breadcrumb'))}</span>
     `;
     document.getElementById('breadcrumbDeskBtn')?.addEventListener('click', () => routeTo('/', true));
-    const homeBtn = document.getElementById('breadcrumbHomeBtn');
-    if (homeBtn) {
-      homeBtn.addEventListener('click', () => {
-        if (el.contentArea) el.contentArea.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-    }
+    document.getElementById('breadcrumbHomeBtn')?.addEventListener('click', () => {
+      if (el.contentArea) el.contentArea.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   }
 
-  // 1. 当前仓库的上次阅读记录
+  // 1. 当前知识库的上次阅读记录
   let allRecent = [];
   try {
     allRecent = JSON.parse(localStorage.getItem('doc_lens_recent_reads') || '[]');
-  } catch (e) {}
+  } catch (_) {}
 
-  const repoRecent = Array.isArray(allRecent) ? allRecent.filter(r => {
+  const repoRecent = Array.isArray(allRecent) ? allRecent.filter((r) => {
+    if (!r || !r.path) return false;
     if (r.repoId) return r.repoId === currentRepo.ID;
     const matched = findRepoForRoute(r.path);
     return matched && matched.ID === currentRepo.ID;
@@ -200,10 +186,10 @@ export function renderWelcomeDashboard() {
   if (!lastRead) {
     const lastActivePath = localStorage.getItem('doc_lens_last_active_' + currentRepo.ID);
     if (lastActivePath && lastActivePath !== '/' && lastActivePath !== cleanPrefix) {
-      const rawName = safeDecodeURIComponent(lastActivePath.split('/').pop() || '').replace(/\.(md|markdown|html)$/i, '');
+      const rawName = safeDecodeURIComponent(lastActivePath.split('/').pop() || '');
       if (rawName) {
         lastRead = {
-          name: rawName,
+          name: cleanDocTitle(rawName),
           path: lastActivePath,
           timestamp: Date.now(),
           repoId: currentRepo.ID
@@ -212,141 +198,121 @@ export function renderWelcomeDashboard() {
     }
   }
 
-  // 2. 提取最近更新文档（优先排除 README / AGENTS 等说明元文件）
-  const recentDocs = filterNonMetaDocs(extractRecentDocsFromTree(state.treeData, cleanPrefix, 24)).slice(0, 12);
-  let recentDocsHtml = '';
-  if (recentDocs.length > 0) {
-    const nowSec = Math.floor(Date.now() / 1000);
-    recentDocs.forEach(d => {
-      const timeAgo = formatTimeAgo(d.modTime * 1000);
-      const isVeryRecent = (nowSec - d.modTime) < 86400 * 2;
-      recentDocsHtml += `
-        <a href="${escapeHtml(d.fullRoute)}" class="welcome-recent-card" data-name="${escapeHtml(d.name.toLowerCase())}" data-path="${escapeHtml(d.fullRoute)}">
-          <div class="recent-card-top">
-            <span class="recent-card-icon">${SVG_ICONS.markdown}</span>
-            <span class="recent-card-time ${isVeryRecent ? 'is-new' : ''}">
-              ${isVeryRecent ? '<span class="recent-new-dot"></span>' : ''}${escapeHtml(timeAgo)}
-            </span>
-          </div>
-          <div class="recent-card-title" title="${escapeHtml(d.name)}">${escapeHtml(d.name)}</div>
-          <div class="recent-card-path" title="${escapeHtml(d.dirPath)}"><span class="inline-meta-svg">${SVG_ICONS.folder}</span>${escapeHtml(d.dirPath)}</div>
-        </a>
-      `;
-    });
-  } else {
-    recentDocsHtml = `<div class="dashboard-empty-grid-hint">${escapeHtml(t('dashboard.recentEmpty'))}</div>`;
-  }
-
-  // 3. 提取知识库章节
+  // 2. 提取章节目录结构与根目录专属元文档（README / AGENTS / CLAUDE）
   const chapters = extractChaptersFromTree(state.treeData, cleanPrefix);
+  const rootSpecialDocs = extractRootSpecialDocs(state.treeData, cleanPrefix);
+  const repoDocCount = Number(currentRepo.doc_count) || chapters.reduce((acc, ch) => acc + ch.docs.length, 0);
+  const latestModTime = Number(currentRepo.latest_mod_time) || 0;
+  const latestTimeLabel = latestModTime > 0 ? formatTimeAgo(latestModTime * 1000) : '';
 
-  // 4. 上次阅读高亮卡片（Linear 克制风格：极细色条 + 深墨标题 + 真实进度条）
-  let lastReadCardHtml = '';
+  const metaPillsHtml = rootSpecialDocs.length > 0 ? `
+    <div class="monograph-meta-pills">
+      ${rootSpecialDocs.map((doc) => {
+        const isReadme = doc.kind === 'readme';
+        const label = isReadme ? t('metaDocs.readmePill') : t('metaDocs.agentsPill', { name: doc.baseLabel });
+        return `
+          <a href="${escapeHtml(doc.fullRoute)}"
+             class="monograph-meta-pill ${isReadme ? 'is-readme' : 'is-agents'}"
+             data-path="${escapeHtml(doc.fullRoute)}"
+             data-ctx-type="file"
+             data-ctx-full-route="${escapeHtml(doc.fullRoute)}"
+             data-ctx-repo-id="${escapeHtml(currentRepo.ID)}"
+             data-ctx-name="${escapeHtml(doc.name)}">
+            ${icon(isReadme ? 'book-open' : 'bot', { size: 13.5, strokeWidth: 2 })}
+            <span>${escapeHtml(label)}</span>
+            ${icon('arrow-right', { size: 11.5, strokeWidth: 2.1, className: 'monograph-meta-pill-arrow' })}
+          </a>
+        `;
+      }).join('')}
+    </div>
+  ` : '';
+
+  // 3. 扉页内联续读条（Craft 柔和单行条）
+  let lastReadStripHtml = '';
   if (lastRead) {
-    const timeAgo = formatTimeAgo(lastRead.timestamp);
-    const dirPath = safeDecodeURIComponent(lastRead.path).split('/').slice(0, -1).join('/') || '/';
     const savedScroll = getSavedScrollPos(lastRead.path);
-    const pct = savedScroll && typeof savedScroll.ratio === 'number' ? Math.round(Math.max(0, Math.min(1, savedScroll.ratio)) * 100) : 0;
+    const pct = savedScroll && typeof savedScroll.ratio === 'number'
+      ? Math.round(Math.max(0, Math.min(1, savedScroll.ratio)) * 100)
+      : 0;
     const showProgress = pct >= 3 && pct <= 99;
-    lastReadCardHtml = `
-      <div class="welcome-last-read-card" id="welcomeLastReadCard" style="--card-accent:${escapeHtml(repoAccent)};">
-        <div class="last-read-header">
-          <span class="last-read-tag">
-            ${SVG_ICONS.clock}
-            <span>${escapeHtml(t('dashboard.lastReadTag', { time: timeAgo }))}</span>
-          </span>
-          <span class="last-read-repo-tag">
-            <span class="desk-micro-dot" style="background-color:${escapeHtml(repoAccent)};"></span>
-            <span>${escapeHtml(disp.shortName)}</span>
-          </span>
+    const cleanLastName = cleanDocTitle(lastRead.name || lastRead.path.split('/').pop() || '');
+    lastReadStripHtml = `
+      <div class="monograph-resume-strip" id="welcomeLastReadCard" role="button" tabindex="0" data-path="${escapeHtml(lastRead.path)}">
+        <div class="monograph-resume-left">
+          <span class="monograph-resume-tag">${escapeHtml(t('desk.resumeLabel'))}</span>
+          <span class="monograph-resume-sep" aria-hidden="true">·</span>
+          <a href="${escapeHtml(lastRead.path)}" class="monograph-resume-title" id="lastReadLink">${escapeHtml(cleanLastName)}</a>
         </div>
-        <div class="last-read-body">
-          <div class="last-read-title-row">
-            <a href="${escapeHtml(lastRead.path)}" class="last-read-title" id="lastReadLink">${escapeHtml(cleanDocTitle(lastRead.name))}</a>
-          </div>
-          <div class="last-read-meta-row">
-            <div class="last-read-path"><span class="inline-meta-svg">${SVG_ICONS.folder}</span>${escapeHtml(dirPath)}</div>
-            ${showProgress ? `
-              <span class="desk-progress-wrap">
-                <span class="desk-progress-pct">${pct}%</span>
-                <span class="desk-progress-track"><span class="desk-progress-fill" style="width:${pct}%;background-color:${escapeHtml(repoAccent)};"></span></span>
-              </span>
-            ` : ''}
-          </div>
-        </div>
-        <div class="last-read-actions">
-          <button class="btn btn-primary" id="continueReadBtn">
-            ${SVG_ICONS.play}
+        <div class="monograph-resume-right">
+          ${showProgress ? `
+            <span class="desk-progress-wrap">
+              <span class="desk-progress-track"><span class="desk-progress-fill" style="width:${pct}%;"></span></span>
+              <span class="desk-progress-pct">${pct}%</span>
+            </span>
+          ` : ''}
+          <button type="button" class="monograph-resume-go" id="continueReadBtn">
             <span>${escapeHtml(t('dashboard.continueRead'))}</span>
-          </button>
-          <button class="btn" id="locateInTreeBtn">
-            ${SVG_ICONS.pin}
-            <span>${escapeHtml(t('dashboard.locateInTree'))}</span>
+            ${icon('arrow-right', { size: 13, strokeWidth: 2.2 })}
           </button>
         </div>
       </div>
     `;
   }
 
-  // 6. 章节卡片网格
+  // 4. 两栏书籍目录页（每章默认 6 篇 + 原地展开全部）
+  const decodedLastPath = lastRead ? safeDecodeURIComponent(lastRead.path) : '';
   let chaptersHtml = '';
   if (chapters.length > 0) {
-    chapters.forEach((ch, idx) => {
-      const decodedLastPath = lastRead ? safeDecodeURIComponent(lastRead.path) : '';
-      const isCurrentChapter = lastRead && ch.path && (decodedLastPath.includes(ch.path) || (Array.isArray(ch.docs) && ch.docs.some(d => safeDecodeURIComponent(d.fullRoute) === decodedLastPath)));
-      let docListHtml = '';
-      ch.docs.slice(0, 6).forEach(doc => {
-        const isDocActive = lastRead && (safeDecodeURIComponent(doc.fullRoute) === decodedLastPath);
-        const bulletIcon = isDocActive ? SVG_ICONS.pin : (/\.pdf$/i.test(doc.rawName) ? SVG_ICONS.pdf : SVG_ICONS.markdown);
-        docListHtml += `
-          <a href="${escapeHtml(doc.fullRoute)}" class="chapter-doc-item ${isDocActive ? 'active-doc' : ''}" data-path="${escapeHtml(doc.fullRoute)}">
-            <span class="chapter-doc-bullet">${bulletIcon}</span>
-            <span class="chapter-doc-name" title="${escapeHtml(doc.name)}">${escapeHtml(doc.name)}</span>
-            ${isDocActive ? `<span class="chapter-doc-badge">${escapeHtml(t('dashboard.lastReadBadge'))}</span>` : ''}
+    chaptersHtml = chapters.map((ch, idx) => {
+      const hasOverflow = ch.docs.length > INITIAL_CHAPTER_DOCS;
+      const rowsHtml = ch.docs.map((doc, dIdx) => {
+        const isDocActive = Boolean(decodedLastPath && safeDecodeURIComponent(doc.fullRoute) === decodedLastPath);
+        const isOverflow = dIdx >= INITIAL_CHAPTER_DOCS;
+        const dateStr = formatCompactDocDate(doc.modTime);
+        const searchHaystack = `${doc.name} ${doc.path} ${ch.name}`.toLowerCase();
+        return `
+          <a href="${escapeHtml(doc.fullRoute)}"
+             class="monograph-toc-row ${isDocActive ? 'is-active' : ''} ${isOverflow ? 'is-overflow' : ''}"
+             data-path="${escapeHtml(doc.fullRoute)}"
+             data-search="${escapeHtml(searchHaystack)}"
+             data-ctx-type="file"
+             data-ctx-full-route="${escapeHtml(doc.fullRoute)}"
+             data-ctx-repo-id="${escapeHtml(currentRepo.ID)}"
+             data-ctx-name="${escapeHtml(doc.rawName || doc.name)}">
+            <span class="monograph-toc-title" title="${escapeHtml(doc.name)}">${escapeHtml(doc.name)}</span>
+            <span class="monograph-toc-right">
+              ${isDocActive
+                ? `<span class="monograph-toc-reading">${escapeHtml(t('dashboard.readingNow'))}</span>`
+                : (dateStr ? `<span class="monograph-toc-date">${escapeHtml(dateStr)}</span>` : '')}
+            </span>
           </a>
         `;
-      });
-      if (ch.docs.length > 6) {
-        docListHtml += `
-          <div class="chapter-more-hint" data-chapter-path="${escapeHtml(ch.path)}">
-            ${escapeHtml(t('dashboard.viewAllDocs', { count: ch.docs.length }))}
-          </div>
-        `;
-      }
+      }).join('');
 
-      chaptersHtml += `
-        <div class="welcome-chapter-card ${isCurrentChapter ? 'is-active-chapter' : ''}" id="chapter-card-${idx}" data-chapter-path="${escapeHtml(ch.path)}">
-          <div class="chapter-card-header">
-            <div class="chapter-card-title-group">
-              <span class="chapter-icon">${SVG_ICONS.folder}</span>
-              <span class="chapter-title" title="${escapeHtml(ch.name)}">${escapeHtml(ch.name)}</span>
-            </div>
-            <div class="chapter-card-meta">
-              ${isCurrentChapter ? `<span class="chapter-reading-badge">${escapeHtml(t('dashboard.lastStayBadge'))}</span>` : ''}
-              <span class="chapter-count-badge">${escapeHtml(t('dashboard.docsCount', { count: ch.docs.length }))}</span>
-            </div>
+      const expandBtnHtml = hasOverflow ? `
+        <button type="button" class="monograph-ch-toggle" data-ch-idx="${idx}" data-total="${ch.docs.length}" aria-expanded="false">
+          <span class="monograph-ch-toggle-text">${escapeHtml(t('dashboard.expandAllDocs', { count: ch.docs.length }))}</span>
+          ${icon('chevron-down', { size: 13, strokeWidth: 2.1, className: 'monograph-ch-toggle-icon' })}
+        </button>
+      ` : '';
+
+      return `
+        <section class="monograph-chapter" id="chapter-card-${idx}" data-chapter-idx="${idx}" data-chapter-path="${escapeHtml(ch.path)}">
+          <div class="monograph-ch-head">
+            <h2 class="monograph-ch-name" title="${escapeHtml(ch.name)}">${escapeHtml(ch.name)}</h2>
+            <span class="monograph-ch-count">${escapeHtml(t('dashboard.docsCount', { count: ch.docs.length }))}</span>
           </div>
-          <div class="chapter-card-docs">
-            ${docListHtml || `<div class="chapter-empty-hint">${escapeHtml(t('dashboard.subLevelHint'))}</div>`}
+          <div class="monograph-toc-list">
+            ${rowsHtml}
           </div>
-          <div class="chapter-card-footer">
-            <button class="btn btn-xs chapter-locate-btn" data-chapter-path="${escapeHtml(ch.path)}">
-              ${SVG_ICONS.chevronRight}
-              <span>${escapeHtml(t('dashboard.locateInTree'))}</span>
-            </button>
-          </div>
-        </div>
+          ${expandBtnHtml}
+        </section>
       `;
-    });
+    }).join('');
   } else {
     chaptersHtml = `<div class="dashboard-empty-grid-hint">${escapeHtml(t('dashboard.chaptersEmpty'))}</div>`;
   }
 
-  const isChaptersCollapsed = localStorage.getItem('doc_lens_chapters_collapsed_' + currentRepo.ID) === '1';
-  const isRecentCollapsed = localStorage.getItem('doc_lens_recent_collapsed_' + currentRepo.ID) === '1';
-
-  // 5. 单刊扉页：Linear 极简刊头 + 上次阅读 + 本刊最近更新 + 章节目录导航（无跨库胶囊墙）
-  const repoDocCount = Number(currentRepo.doc_count) || chapters.reduce((acc, ch) => acc + ch.docs.length, 0);
   const backBtnHtml = multiRepo ? `
     <button type="button" class="monograph-back-btn" id="backToDeskBtn">
       ${icon('arrow-left', { size: 13, strokeWidth: 2.2 })}
@@ -357,130 +323,131 @@ export function renderWelcomeDashboard() {
   el.articleBody.innerHTML = `
     <div class="welcome-dashboard-container monograph-container">
       ${backBtnHtml}
-      <div class="monograph-hero" style="--repo-accent:${escapeHtml(repoAccent)};">
-        <span class="monograph-hero-spine" aria-hidden="true"></span>
-        <div class="monograph-hero-en">${escapeHtml(disp.subtitle)}</div>
-        <h1 class="welcome-title">${escapeHtml(disp.shortName)}</h1>
-        <p class="welcome-desc">${escapeHtml(currentRepo.Description || t('dashboard.defaultDesc'))}</p>
-        <div class="monograph-stats">
-          <span>${escapeHtml(t('dashboard.docsCount', { count: repoDocCount }))}</span>
-          <span aria-hidden="true">·</span>
-          <span>${escapeHtml(t('desk.sectionsCount', { count: chapters.length }))}</span>
-        </div>
-      </div>
-
-      <div class="welcome-section welcome-recent-section" id="homeSectionRecent">
-        ${lastReadCardHtml}
-
-        <div class="welcome-section-header">
-          <div class="welcome-section-title-wrap">
-            <div class="welcome-section-title">
-              ${SVG_ICONS.clock}
-              <span>${escapeHtml(t('dashboard.recentTitle'))}</span>
+      <header class="monograph-titlepage" style="--repo-accent:${escapeHtml(repoAccent)};">
+        <div class="monograph-tp-row">
+          <div class="monograph-hero-top">
+            <span class="monograph-hero-icon" aria-hidden="true">${icon(repoIconName, { size: 20, strokeWidth: 1.9 })}</span>
+            <div class="monograph-hero-titles">
+              <h1 class="welcome-title">${escapeHtml(disp.shortName)}</h1>
+              <p class="welcome-desc">${escapeHtml(currentRepo.Description || t('dashboard.defaultDesc'))}</p>
+              <div class="monograph-stats">
+                <span>${escapeHtml(t('dashboard.docsCount', { count: repoDocCount }))}</span>
+                <span aria-hidden="true">·</span>
+                <span>${escapeHtml(t('desk.sectionsCount', { count: chapters.length }))}</span>
+                ${latestTimeLabel ? `<span aria-hidden="true">·</span><span>${escapeHtml(t('article.updatedAgo', { time: latestTimeLabel }))}</span>` : ''}
+              </div>
+              ${metaPillsHtml}
             </div>
-            <span class="welcome-section-subtitle">${escapeHtml(t('dashboard.recentSub'))}</span>
           </div>
-          <div class="welcome-section-actions">
-            <div class="recent-search-wrap" style="${isRecentCollapsed ? 'display:none;' : ''}" id="recentSearchWrap">
-              ${SVG_ICONS.search}
-              <input type="text" class="recent-filter-input" id="recentFilterInput" placeholder="${escapeHtml(t('dashboard.recentFilterPlaceholder'))}" autocomplete="off">
-              <button type="button" class="recent-clear-filter-btn" id="recentClearFilterBtn" style="display:none;" aria-label="${escapeHtml(t('common.clear'))}" title="${escapeHtml(t('common.clear'))}">${icon('x', { size: 11, strokeWidth: 2.4 })}</button>
-            </div>
-            <span class="recent-live-badge"><span class="live-dot"></span>${escapeHtml(t('dashboard.recentLive'))}</span>
-            <button type="button" class="btn-collapse-chapters" id="toggleRecentBtn">
-              <span id="toggleRecentText">${escapeHtml(isRecentCollapsed ? t('common.expand') : t('common.collapse'))}</span>
-              ${icon('chevron-up', { id: 'toggleRecentIcon', size: 13, strokeWidth: 2.2, style: `transform:${isRecentCollapsed ? 'rotate(180deg)' : 'rotate(0deg)'};transition:transform 0.2s ease;` })}
+
+          <div class="monograph-filter-wrap">
+            ${SVG_ICONS.search}
+            <input type="text" class="monograph-filter-input" id="monographFilterInput" placeholder="${escapeHtml(t('dashboard.filterRepoPlaceholder'))}" autocomplete="off" spellcheck="false">
+            <button type="button" class="monograph-filter-clear" id="monographFilterClearBtn" style="display:none;" aria-label="${escapeHtml(t('common.clear'))}" title="${escapeHtml(t('common.clear'))}">
+              ${icon('x', { size: 11, strokeWidth: 2.4 })}
             </button>
           </div>
         </div>
-        <div class="welcome-chapters-collapsed-bar" id="recentCollapsedBar" style="${isRecentCollapsed ? '' : 'display:none;'}">
-          <span>${escapeHtml(t('dashboard.recentCollapsed', { count: recentDocs.length }))}</span>
-        </div>
-        <div class="welcome-recent-grid ${isRecentCollapsed ? 'is-collapsed' : ''}" id="welcomeRecentGrid">
-          ${recentDocsHtml}
-        </div>
-      </div>
+        ${lastReadStripHtml}
+      </header>
 
-      <div class="welcome-section welcome-chapters-section" id="homeSectionChapters">
-        <div class="welcome-section-header">
-          <div class="welcome-section-title-wrap">
-            <div class="welcome-section-title">
-              ${SVG_ICONS.bookOpen}
-              <span>${escapeHtml(t('dashboard.chaptersTitle'))}</span>
-            </div>
-            <span class="welcome-section-subtitle">${escapeHtml(t('dashboard.chaptersSub', { count: chapters.length }))}</span>
-          </div>
-          <div class="welcome-section-actions">
-            <button type="button" class="btn-collapse-chapters" id="toggleChaptersBtn">
-              <span id="toggleChaptersText">${escapeHtml(isChaptersCollapsed ? t('common.expand') : t('common.collapse'))}</span>
-              ${icon('chevron-up', { id: 'toggleChaptersIcon', size: 13, strokeWidth: 2.2, style: `transform:${isChaptersCollapsed ? 'rotate(180deg)' : 'rotate(0deg)'};transition:transform 0.2s ease;` })}
-            </button>
-          </div>
-        </div>
-        <div class="welcome-chapters-collapsed-bar" id="chaptersCollapsedBar" style="${isChaptersCollapsed ? '' : 'display:none;'}">
-          <span>${escapeHtml(t('dashboard.chaptersCollapsed', { count: chapters.length }))}</span>
-        </div>
-        <div class="welcome-chapters-grid ${isChaptersCollapsed ? 'is-collapsed' : ''}" id="welcomeChaptersGrid">
-          ${chaptersHtml}
-        </div>
+      <div class="monograph-toc-spread" id="homeSectionChapters">
+        ${chaptersHtml}
       </div>
     </div>
   `;
 
-  if (lastRead) {
-    document.getElementById('continueReadBtn')?.addEventListener('click', () => routeTo(lastRead.path));
-    document.getElementById('lastReadLink')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      routeTo(lastRead.path);
-    });
-    document.getElementById('locateInTreeBtn')?.addEventListener('click', () => {
-      expandPathToNode(lastRead.path);
-      if (window.innerWidth <= 900) openMobileSidebar();
-    });
-  }
-
+  // 绑定事件
   document.getElementById('backToDeskBtn')?.addEventListener('click', () => {
     routeTo('/', true);
   });
 
-  document.querySelectorAll('.welcome-recent-card').forEach(item => {
-    item.addEventListener('click', (e) => {
+  if (lastRead) {
+    const openLast = () => routeTo(lastRead.path);
+    const resumeStrip = document.getElementById('welcomeLastReadCard');
+    resumeStrip?.addEventListener('click', (e) => {
+      if (e.target.closest('a, button')) return;
+      openLast();
+    });
+    resumeStrip?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openLast();
+      }
+    });
+    document.getElementById('continueReadBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openLast();
+    });
+    document.getElementById('lastReadLink')?.addEventListener('click', (e) => {
       e.preventDefault();
-      const p = item.getAttribute('data-path');
+      e.stopPropagation();
+      openLast();
+    });
+  }
+
+  // 目录文章与根目录导读/协议胶囊点击
+  document.querySelectorAll('.monograph-toc-row, .monograph-meta-pill').forEach((row) => {
+    row.addEventListener('click', (e) => {
+      e.preventDefault();
+      const p = row.getAttribute('data-path');
       if (p) routeTo(p);
     });
   });
 
-  fetchRecentDocsForDashboard(currentRepo.ID);
+  // 章节原地展开 / 收起
+  document.querySelectorAll('.monograph-ch-toggle').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sec = btn.closest('.monograph-chapter');
+      if (!sec) return;
+      const expanded = sec.classList.toggle('is-expanded');
+      btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      const total = Number(btn.getAttribute('data-total')) || 0;
+      const labelEl = btn.querySelector('.monograph-ch-toggle-text');
+      if (labelEl) {
+        labelEl.textContent = expanded
+          ? t('dashboard.collapseDocs')
+          : t('dashboard.expandAllDocs', { count: total });
+      }
+    });
+  });
 
-  const recentFilterInput = document.getElementById('recentFilterInput');
-  const recentClearFilterBtn = document.getElementById('recentClearFilterBtn');
-  const recentGrid = document.getElementById('welcomeRecentGrid');
+  // 扉页极轻「筛选本刊」实时过滤
+  const filterInput = document.getElementById('monographFilterInput');
+  const filterClear = document.getElementById('monographFilterClearBtn');
+  const spreadEl = document.getElementById('homeSectionChapters');
 
-  if (recentFilterInput && recentGrid) {
-    recentFilterInput.addEventListener('input', (e) => {
+  if (filterInput && spreadEl) {
+    filterInput.addEventListener('input', (e) => {
       const q = e.target.value.trim().toLowerCase();
-      if (recentClearFilterBtn) recentClearFilterBtn.style.display = q ? 'flex' : 'none';
-      const cards = recentGrid.querySelectorAll('.welcome-recent-card');
-      let matchedCount = 0;
-      cards.forEach(card => {
-        const name = card.getAttribute('data-name') || '';
-        const path = (card.getAttribute('data-path') || '').toLowerCase();
-        const isMatch = !q || name.includes(q) || path.includes(q);
-        card.style.display = isMatch ? 'flex' : 'none';
-        if (isMatch) matchedCount++;
+      if (filterClear) filterClear.style.display = q ? 'inline-flex' : 'none';
+      spreadEl.classList.toggle('is-filtering', Boolean(q));
+
+      let totalMatches = 0;
+      spreadEl.querySelectorAll('.monograph-chapter').forEach((sec) => {
+        let chMatches = 0;
+        sec.querySelectorAll('.monograph-toc-row').forEach((row) => {
+          const hay = row.getAttribute('data-search') || '';
+          const match = !q || hay.includes(q);
+          row.style.display = match ? '' : 'none';
+          if (match) chMatches++;
+        });
+        sec.style.display = (!q || chMatches > 0) ? '' : 'none';
+        const toggleBtn = sec.querySelector('.monograph-ch-toggle');
+        if (toggleBtn) toggleBtn.style.display = q ? 'none' : '';
+        totalMatches += chMatches;
       });
 
-      let noMatchEl = document.getElementById('recentNoMatchHint');
-      if (matchedCount === 0 && q) {
+      let noMatchEl = document.getElementById('monographNoMatchHint');
+      if (q && totalMatches === 0) {
         if (!noMatchEl) {
           noMatchEl = document.createElement('div');
-          noMatchEl.id = 'recentNoMatchHint';
+          noMatchEl.id = 'monographNoMatchHint';
           noMatchEl.className = 'dashboard-nomatch-hint';
-          recentGrid.appendChild(noMatchEl);
+          spreadEl.appendChild(noMatchEl);
         }
         noMatchEl.innerHTML = `
-          <span>${escapeHtml(t('dashboard.recentNoMatch', { query: q }))}</span>
+          <span>${escapeHtml(t('dashboard.filterNoMatch', { query: q }))}</span>
           <button type="button" class="btn btn-sm btn-primary" id="openGlobalSearchWithQuery">${escapeHtml(t('dashboard.searchGlobalBtn'))}</button>
         `;
         document.getElementById('openGlobalSearchWithQuery')?.addEventListener('click', () => openQuickSearchModal(q));
@@ -489,68 +456,13 @@ export function renderWelcomeDashboard() {
       }
     });
 
-    recentClearFilterBtn?.addEventListener('click', () => {
-      recentFilterInput.value = '';
-      recentFilterInput.dispatchEvent(new Event('input'));
-      recentFilterInput.focus();
+    filterClear?.addEventListener('click', () => {
+      filterInput.value = '';
+      filterInput.dispatchEvent(new Event('input'));
+      filterInput.focus();
     });
   }
 
-  const toggleRecentBtn = document.getElementById('toggleRecentBtn');
-  const recentCollapsedBar = document.getElementById('recentCollapsedBar');
-  const recentSearchWrap = document.getElementById('recentSearchWrap');
-  const toggleRecentText = document.getElementById('toggleRecentText');
-  const toggleRecentIcon = document.getElementById('toggleRecentIcon');
-
-  const handleToggleRecent = () => {
-    if (!recentGrid) return;
-    const willCollapse = !recentGrid.classList.contains('is-collapsed');
-    recentGrid.classList.toggle('is-collapsed', willCollapse);
-    if (recentCollapsedBar) recentCollapsedBar.style.display = willCollapse ? 'flex' : 'none';
-    if (recentSearchWrap) recentSearchWrap.style.display = willCollapse ? 'none' : 'flex';
-    if (toggleRecentText) toggleRecentText.textContent = willCollapse ? t('common.expand') : t('common.collapse');
-    if (toggleRecentIcon) toggleRecentIcon.style.transform = willCollapse ? 'rotate(180deg)' : 'rotate(0deg)';
-    try { localStorage.setItem('doc_lens_recent_collapsed_' + currentRepo.ID, willCollapse ? '1' : '0'); } catch (_) {}
-  };
-  toggleRecentBtn?.addEventListener('click', handleToggleRecent);
-  recentCollapsedBar?.addEventListener('click', handleToggleRecent);
-
-  const toggleChaptersBtn = document.getElementById('toggleChaptersBtn');
-  const chaptersCollapsedBar = document.getElementById('chaptersCollapsedBar');
-  const chaptersGrid = document.getElementById('welcomeChaptersGrid');
-  const toggleText = document.getElementById('toggleChaptersText');
-  const toggleIcon = document.getElementById('toggleChaptersIcon');
-
-  const handleToggleChapters = () => {
-    if (!chaptersGrid) return;
-    const willCollapse = !chaptersGrid.classList.contains('is-collapsed');
-    chaptersGrid.classList.toggle('is-collapsed', willCollapse);
-    if (chaptersCollapsedBar) chaptersCollapsedBar.style.display = willCollapse ? 'flex' : 'none';
-    if (toggleText) toggleText.textContent = willCollapse ? t('common.expand') : t('common.collapse');
-    if (toggleIcon) toggleIcon.style.transform = willCollapse ? 'rotate(180deg)' : 'rotate(0deg)';
-    try { localStorage.setItem('doc_lens_chapters_collapsed_' + currentRepo.ID, willCollapse ? '1' : '0'); } catch (_) {}
-  };
-  toggleChaptersBtn?.addEventListener('click', handleToggleChapters);
-  chaptersCollapsedBar?.addEventListener('click', handleToggleChapters);
-
-  document.querySelectorAll('.chapter-doc-item').forEach(item => {
-    item.addEventListener('click', (e) => {
-      e.preventDefault();
-      const p = item.getAttribute('data-path');
-      if (p) routeTo(p);
-    });
-  });
-
-  document.querySelectorAll('.chapter-locate-btn, .chapter-more-hint').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const chPath = btn.getAttribute('data-chapter-path');
-      if (chPath) {
-        expandPathToNode(chPath);
-        if (window.innerWidth <= 900) openMobileSidebar();
-      }
-    });
-  });
-
-  buildHomeToc(lastRead, recentDocs, chapters);
+  // 右侧大纲同步本刊章节跳转
+  buildHomeToc(lastRead, [], chapters);
 }

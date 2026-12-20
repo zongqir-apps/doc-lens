@@ -36,21 +36,55 @@
   color: var(--text-primary);
 }
 
+/* 顶栏极简无文字小图标模式：听文章与公开链接收口为紧凑 32x32 图标钮 + 角落微角标 */
+.header-right > .btn-listen-queue,
+.header-right > .btn-shares-hub {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  justify-content: center;
+  position: relative;
+  border-radius: 8px;
+}
+
+.header-right > .btn-listen-queue .btn-text,
+.header-right > .btn-shares-hub .btn-text {
+  display: none;
+}
+
+.header-right > .btn-listen-queue .listen-count-badge,
+.header-right > .btn-shares-hub .shares-count-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 1;
+  border: 1.5px solid var(--bg-app);
+  box-sizing: border-box;
+}
+
 .header-right > .shared-home-btn {
   border-color: var(--border-default);
   background: var(--bg-surface);
 }
 
 .header .quick-search-trigger {
-  height: 32px;
+  height: 30px;
   padding: 0 10px;
+  border-radius: 9px;
   border-color: var(--border-subtle);
-  background-color: var(--bg-subtle);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
 }
 
 .header .quick-search-trigger:hover {
   border-color: var(--border-default);
-  background-color: var(--bg-surface-hover);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
 }
 
 /* 2. 桌面端收起左侧目录树后去重：由顶栏 #menuBtn 单点负责展开，隐藏冗余悬浮胶囊 */
@@ -302,44 +336,55 @@
   overflow: visible;
 }
 
-.markdown-alert-note {
-  box-shadow: inset 3px 0 0 #0284c7;
+/* Alert 左侧笔直语义竖条（改用 ::before 贴边裁剪，彻底消除圆角弯折伪影） */
+.markdown-alert::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  pointer-events: none;
 }
 
-.markdown-alert-tip {
-  box-shadow: inset 3px 0 0 #10b981;
+.markdown-alert-note::before {
+  background-color: #0284c7;
 }
 
-.markdown-alert-important {
-  box-shadow: inset 3px 0 0 #8b5cf6;
+.markdown-alert-tip::before {
+  background-color: #10b981;
 }
 
-.markdown-alert-warning {
-  box-shadow: inset 3px 0 0 #d97706;
+.markdown-alert-important::before {
+  background-color: #8b5cf6;
 }
 
-.markdown-alert-caution {
-  box-shadow: inset 3px 0 0 #dc2626;
+.markdown-alert-warning::before {
+  background-color: #d97706;
 }
 
-[data-theme="dark"] .markdown-alert-note {
-  box-shadow: inset 3px 0 0 rgba(56, 189, 248, 0.75);
+.markdown-alert-caution::before {
+  background-color: #dc2626;
 }
 
-[data-theme="dark"] .markdown-alert-tip {
-  box-shadow: inset 3px 0 0 rgba(74, 222, 128, 0.75);
+:root[data-theme="dark"] .markdown-alert-note::before {
+  background-color: rgba(56, 189, 248, 0.78);
 }
 
-[data-theme="dark"] .markdown-alert-important {
-  box-shadow: inset 3px 0 0 rgba(192, 132, 252, 0.75);
+:root[data-theme="dark"] .markdown-alert-tip::before {
+  background-color: rgba(74, 222, 128, 0.78);
 }
 
-[data-theme="dark"] .markdown-alert-warning {
-  box-shadow: inset 3px 0 0 rgba(251, 191, 36, 0.75);
+:root[data-theme="dark"] .markdown-alert-important::before {
+  background-color: rgba(192, 132, 252, 0.78);
 }
 
-[data-theme="dark"] .markdown-alert-caution {
-  box-shadow: inset 3px 0 0 rgba(248, 113, 113, 0.75);
+:root[data-theme="dark"] .markdown-alert-warning::before {
+  background-color: rgba(251, 191, 36, 0.78);
+}
+
+:root[data-theme="dark"] .markdown-alert-caution::before {
+  background-color: rgba(248, 113, 113, 0.78);
 }
 
 .spin-icon {

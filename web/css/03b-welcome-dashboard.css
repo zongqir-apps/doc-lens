@@ -162,11 +162,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   flex-wrap: wrap;
   gap: 10px;
-  border-bottom: 1px solid var(--border-default);
-  padding-bottom: 10px;
+  border-bottom: none;
+  padding-bottom: 2px;
   width: 100%;
   box-sizing: border-box;
 }
@@ -264,25 +264,23 @@
 
 .welcome-recent-card {
   background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  padding: 13px 15px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   text-decoration: none;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   box-shadow: var(--shadow-sm);
   position: relative;
   overflow: hidden;
 }
 
 .welcome-recent-card:hover {
-  border-color: var(--accent-color);
-  transform: translateY(-2px);
+  border-color: var(--border-default);
   box-shadow: var(--shadow-md);
-  background: var(--bg-surface-hover, var(--bg-subtle));
 }
 
 .recent-card-top {
@@ -440,14 +438,14 @@
 
 .welcome-chapter-card {
   background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 15px;
+  padding: 16px 17px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   box-shadow: var(--shadow-sm);
-  transition: all var(--transition-fast);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
@@ -455,15 +453,14 @@
 }
 
 .welcome-chapter-card:hover {
-  border-color: var(--accent-color);
-  transform: translateY(-2px);
+  border-color: var(--border-default);
   box-shadow: var(--shadow-md);
 }
 
 .welcome-chapter-card.is-active-chapter {
-  border-color: var(--accent-color);
-  background: var(--bg-subtle);
-  box-shadow: 0 0 0 1px var(--accent-color), var(--shadow-sm);
+  border-color: var(--accent-glow);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--accent-subtle), var(--shadow-sm);
 }
 
 .chapter-card-header {
@@ -616,19 +613,24 @@
 .chapter-card-footer {
   margin-top: auto;
   padding-top: 8px;
-  border-top: 1px dashed var(--border-default);
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   justify-content: flex-end;
 }
 
 .chapter-locate-btn {
-  font-size: 11px;
-  padding: 3px 8px;
+  font-size: 11.5px;
+  padding: 3px 9px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
   color: var(--text-muted);
 }
 
 .chapter-locate-btn:hover {
-  color: var(--text-primary);
+  color: var(--accent-color);
+  background: var(--accent-subtle);
+  border-color: transparent;
 }
 
 @media (max-width: 640px) {

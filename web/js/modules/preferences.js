@@ -132,7 +132,7 @@ export function applyTheme(themeOrMode) {
   document.documentElement.setAttribute('data-theme-mode', mode);
   const metaTheme = document.getElementById('metaThemeColor');
   if (metaTheme) {
-    metaTheme.setAttribute('content', resolved === 'dark' ? '#141518' : '#f3f3f2');
+    metaTheme.setAttribute('content', resolved === 'dark' ? '#121316' : '#f2f3f5');
   }
   try {
     localStorage.setItem('doc_lens_theme_mode', mode);
