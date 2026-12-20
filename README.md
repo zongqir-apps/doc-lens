@@ -2,12 +2,13 @@
 
 <p align="center">
   <strong>Modern, Ultra-Lightweight & High-Performance Knowledge Base and Code Projection Engine</strong><br>
-  <em>Single Go Binary · Zero npm/Node.js Dependencies · Strict Read-Only Security · Offline-First PWA · Built-in TTS Podcast Player</em>
+  <em>Single Go Binary · Zero npm/Node.js Dependencies · Cloudflare Pages Static Export · Excerpts & Pen Mode · Offline-First PWA · Built-in TTS</em>
 </p>
 
 <p align="center">
   <a href="README.md"><strong>English</strong></a> |
-  <a href="README_zh.md"><strong>简体中文</strong></a>
+  <a href="README_zh.md"><strong>简体中文</strong></a> |
+  <a href="https://doclens.zongqir.com"><strong>Live Demo</strong></a>
 </p>
 
 <p align="center">
@@ -26,10 +27,10 @@
 Traditional knowledge base setups often introduce heavy runtime stacks, multi-container orchestration, and steep operational overhead.
 
 **DocLens takes an uncompromisingly minimalist and pragmatic approach:**
-- **Single Static Binary**: The entire backend, authentication, file scanning, and native vanilla frontend (HTML/CSS/JS) are packed into a single executable via Go `//go:embed`.
+- **Single Static Binary & Dual Delivery Modes**: The entire backend, authentication, file scanning, and native vanilla frontend (HTML/CSS/JS) are packed into a single executable via Go `//go:embed`. Run it as a self-hosted server or compile any folder into a zero-backend Cloudflare Pages static book (`doc-lens build-pages`) with zero-upload browser local-folder preview.
 - **Direct Filesystem Mapping**: Zero external database. Your Markdown files, folders, and code files are your database. No vendor lock-in.
-- **Beyond Plain Text Reading**: Built-in Neural TTS podcast player with sleep timer & offline cache, Mermaid architecture diagrams, instant mindmaps, and an installable offline-first PWA experience.
-- **Strictly Read-Only By Design**: DocLens never mutates repository files or spawns arbitrary shell runners from the web UI; use the 1-click "Copy for AI" bridge (whole doc or text selection) to continue editing or analysis in your external AI workflow.
+- **Beyond Plain Text Reading**: Built-in lightweight Excerpts & Highlights (with mobile Tap-to-Highlight Pen Mode), Neural TTS podcast player with sleep timer & offline cache, Mermaid architecture diagrams, instant mindmaps, and an installable offline-first PWA experience.
+- **Strictly Read-Only Over Repositories**: DocLens never mutates repository files or spawns arbitrary shell runners from the web UI; use the 1-click "Copy for AI" bridge (whole doc, text selection, or batched excerpts) to continue editing or analysis in your external AI workflow.
 
 ---
 
@@ -46,29 +47,34 @@ Traditional knowledge base setups often introduce heavy runtime stacks, multi-co
 
 ## ✨ Key Features
 
-### 1. 🚀 Extreme Lightweight & Single Binary Delivery
+### 1. 🚀 Extreme Lightweight, Multi-Repo Desk & Dual Delivery
 - **~15MB Idle RAM consumption**, zero CPU overhead when idle, and sub-5ms cold startup.
-- Deploy in seconds by copying a single binary or launching a single Docker container.
-- No database migrations, no Node.js runtime, no `node_modules` dependency hell.
+- **Multi-Repo Global Desk & Monograph Overview**: Groups multiple repositories into a curated shelf with cross-repo resume, fresh updates feed, 1-step top-bar workspace switcher, and promoted `README` / `AGENTS` hero pills.
+- **Self-Hosted or Pure Static Book**: Deploy via a single binary / Docker container, or run `doc-lens build-pages` to export any folder into a zero-backend Cloudflare Pages site (complete with clean-URL OG/SEO HTML shells and zero-upload browser local-folder preview).
 
 ### 2. 🎧 Listen to Articles (TTS) & Playlist Queue
 - **Neural Voice Narration**: Turn technical articles and deep-dive research into podcasts with natural voice synthesis (Finance narrator, Documentary tone, Conversational voices).
 - **Listen Later Queue**: Drawer-style playlist queue to save and auto-play articles back-to-back during commutes or bedtime.
 - **Floating Audio Dock**: Background playback bar with playback rate control (0.75x - 2.0x), quick navigation, and mp3 download.
 
-### 3. 🎨 Mermaid Architecture Diagrams & Instant Mindmaps
-- **Mermaid Vector Diagrams**: Renders Mermaid flowcharts, sequence diagrams, and state graphs with fullscreen lightbox zoom/pan and one-click SVG copy.
+### 3. 🎨 Neutral Typography, Diagrams & Instant Mindmaps
+- **Neutral Light & Graphite Dark Themes**: Balanced dual palettes with unified reading columns (`700px` / `780px` / `960px`), currency-safe KaTeX math, straight-bar GitHub Alerts, and one-click switcher for system fonts, Alibaba PuHuiTi, LXGW WenKai, and Source Han Serif.
+- **Mermaid Vector Diagrams**: Renders Mermaid flowcharts, sequence diagrams, and state graphs with adaptive fit and a fullscreen zoom/pan lightbox featuring a floating bottom action bar (`Copy / Download / Share`).
 - **Instant Mindmaps**: Generate visual hierarchical outline mindmaps for any article with a single click.
-- **Curated Typography**: Built-in one-click switcher for system fonts, Alibaba PuHuiTi, LXGW WenKai, and Source Han Serif.
 
-### 4. 📱 Native-Grade Offline-First PWA & Podcast Experience
+### 4. 📱 Native-Grade Offline-First PWA & Touch Ergonomics
 - **Installable App Shell & Instant Update Detection**: Dynamic Service Worker versioning (`/sw.js` + `/api/version`) notices server rebuilds immediately on tab resume and lets you refresh in one tap.
 - **Offline Shelf & One-Click Folder Caching**: Cache entire columns/directories and TTS audio tracks offline (with Range 206 seeking support) and inspect storage usage in the Offline Shelf.
-- **Mobile-First Ergonomics**: Native 5-tab bottom bar (`Dirs / Read / Search / Listen / Offline`), left/right swipe chapter navigation, expandable full-screen podcast sheet with sleep timer, and a floating text-selection toolbar (`Copy Quote / Search / Copy for AI`).
+- **Clean Ghost Header & Touch-First Reading**: Compact ghost top header (6-icon mobile ceiling, zero bottom tab bar clutter), draggable edge-snapping TOC & Pen FABs, left/right swipe chapter navigation, expandable full-screen podcast sheet with sleep timer, anti-popup reading lock, desktop WCO unified titlebar + context menus, and floating text-selection toolbar (`Excerpt / Copy Quote / Search / Copy for AI`).
 
-### 5. 🛡️ Secure Read-Only Sharing & Long-Lived Sessions
-- **Read-Only Public Sharing**: Generate unique tokenized links (`/s/:id`) for single docs or full folder columns with configurable expiration and optional passcodes.
-- **Strict Isolation & Zero Write Surface**: Shared links isolate guests to the shared doc/folder only; DocLens itself keeps a minimal read-only surface with zero remote shell execution.
+### 5. ✍️ Lightweight Excerpts, Highlights & Mobile Pen Mode
+- **4-Mode Adaptive Storage**: Syncs across devices via `/api/annotations` in self-hosted mode, and works out of the box via browser `localStorage` (with Markdown export and JSON backup/import) in Cloudflare Pages static and local-folder modes.
+- **Persistent Highlights & 5-Level Locator**: Save quotes in 4 restrained styles (`amber / blue / green / wavy underline`) with inline notes, 3-tier scope mirroring (`Global Desk / Publication / Current Doc`) in the right rail & mobile drawer, and a resilient 5-level text/heading locator for jumping back even after edits.
+- **Mobile Tap-to-Highlight Pen Mode**: Toggle the pen FAB on mobile to suppress OS selection / Chrome Touch-to-Search popups, tap individual sentences to highlight, and drag start/end handles to fine-tune boundaries.
+
+### 6. 🛡️ Secure Read-Only Sharing & Session Hardening
+- **Read-Only Public Sharing**: Generate unique tokenized links (`/s/:id`) for single docs or full folder columns with configurable expiration, multi-channel origin switchers, optional passcodes, and HttpOnly passcode cookies (no plaintext password left in URLs).
+- **Strict Isolation & Zero Write Surface**: Shared links isolate guests to the shared doc/folder only; DocLens itself keeps a minimal read-only surface over repositories with zero remote shell execution.
 - **180-Day Safe Session**: Salted bcrypt password verification and HttpOnly session cookies.
 
 ---
@@ -168,6 +174,24 @@ go build -o bin/doc-lens .
 
 ---
 
+### Option 4: Zero-Backend Cloudflare Pages Static Book (`build-pages`)
+
+Export any Markdown/code folder (single-book or `zh-CN/` + `en-US/` multi-locale) into a pure-static bundle with zero server runtime:
+
+```bash
+# Build static showcase bundle
+./bin/doc-lens build-pages \
+  --dir ./demo-book \
+  --out ./dist-pages \
+  --title "My Handbook" \
+  --site-url "https://doclens.zongqir.com"
+
+# Deploy directly to Cloudflare Pages
+npx wrangler pages deploy ./dist-pages --project-name my-book
+```
+
+---
+
 ## ⚙️ Configuration (`config.yaml`)
 
 ```yaml
@@ -185,9 +209,14 @@ repositories:
     path: "./docs"               # Path to your local Markdown repository
     route_prefix: "/docs"        # Web route prefix
     description: "Core Architecture & Engineering Notes"
+    # group: "Engineering"         # Optional Global Desk shelf group
+    # role: "library"              # Optional: "library" (default) | "utility" (demoted file browser)
+    # accent: "#356ae6"            # Optional #RRGGBB spine color override
     ignore_dirs:
       - ".git"
       - "node_modules"
+    # include_dirs:                # Optional scoped opt-in for globally restricted dir names (e.g. "vault")
+    #   - "vault"                  # Dotfiles, nested ignored dirs, and explicit ignore_dirs stay blocked
 
 audio_cache_max_mb: 200          # LRU cap for generated TTS audio cache
 
