@@ -68,14 +68,15 @@ func TestAnnotationsCRUDPersistenceAndRelink(t *testing.T) {
 		t.Fatalf("query filter mismatch: %+v", got)
 	}
 
-	// Update note
+	// Update note & style
 	newNote := "已补充案例"
-	updated, err := am.Update(item1.ID, AnnotationPatch{Note: &newNote})
+	newStyle := "underline"
+	updated, err := am.Update(item1.ID, AnnotationPatch{Note: &newNote, Style: &newStyle})
 	if err != nil {
 		t.Fatalf("Update failed: %v", err)
 	}
-	if updated.Note != newNote {
-		t.Fatalf("expected updated note %q, got %q", newNote, updated.Note)
+	if updated.Note != newNote || updated.Style != "underline" {
+		t.Fatalf("expected updated note %q & style underline, got %q / %q", newNote, updated.Note, updated.Style)
 	}
 
 	// Relink moved document

@@ -14,7 +14,29 @@ const STATIC_STORE_KEY = 'doc_lens_excerpts_static_v1';
 const LOCAL_PREFIX = 'doc_lens_excerpts_local_';
 const NOTICE_SEEN_PREFIX = 'doc_lens_excerpts_notice_seen_';
 const EXPORT_MARKER_PREFIX = 'doc_lens_excerpts_last_export_';
+const PREFERRED_STYLE_KEY = 'doc_lens_excerpt_style_v1';
 const MAX_LOCAL_EXCERPTS = 1500;
+
+export const EXCERPT_STYLES = ['amber', 'blue', 'green', 'underline'];
+
+export function normalizeExcerptStyle(style) {
+  const s = String(style || '').trim().toLowerCase();
+  return EXCERPT_STYLES.includes(s) ? s : 'amber';
+}
+
+export function getPreferredExcerptStyle(storage = getStorage()) {
+  try {
+    return normalizeExcerptStyle(storage?.getItem(PREFERRED_STYLE_KEY));
+  } catch (_) {
+    return 'amber';
+  }
+}
+
+export function setPreferredExcerptStyle(style, storage = getStorage()) {
+  const norm = normalizeExcerptStyle(style);
+  try { storage?.setItem(PREFERRED_STYLE_KEY, norm); } catch (_) {}
+  return norm;
+}
 
 let cachedMode = '';
 let cachedBucketKey = '';
@@ -129,6 +151,7 @@ export function normalizeExcerptRecord(raw, now = Date.now()) {
     doc_title: String(raw.doc_title || route.split('/').pop() || '').trim().slice(0, 256),
     quote,
     note: String(raw.note || '').trim().slice(0, 4000),
+    style: normalizeExcerptStyle(raw.style),
     prefix: String(raw.prefix || '').trim().slice(0, 128),
     suffix: String(raw.suffix || '').trim().slice(0, 128),
     heading_id: String(raw.heading_id || '').trim().slice(0, 256),

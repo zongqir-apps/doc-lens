@@ -1,12 +1,12 @@
 import { searchDocuments } from './api.js';
-import { showConfirmDialog } from './dialog.js';
 import { clearDocExcerptMarks, clearTransientExcerptFlash, extractSelectionAnchors, locateAndFlashExcerpt, renderDocExcerptMarks } from './excerpt-locator.js';
+import { hideExcerptMarkPopover, openExcerptMarkPopover } from './excerpt-popover.js';
 import {
   buildExcerptsPromptForAi, createExcerpt, deleteExcerpt, filterExcerpts, flushPendingServerOps,
   formatExcerptsAsMarkdown, getAllExcerpts, getDocExcerpts, getExcerptRuntimeMode, getPendingServerOpsCount,
-  getUnbackedLocalCount, importExcerptsFromJsonText, isExcerptsEnabled, loadExcerpts, markLocalExported,
-  relinkExcerptsRoute, resolveSidePanelExcerptContext, serializeExcerptsBackupJson, subscribeExcerpts,
-  summarizeExcerptCounts, updateExcerpt
+  getPreferredExcerptStyle, getUnbackedLocalCount, importExcerptsFromJsonText, isExcerptsEnabled, loadExcerpts,
+  markLocalExported, relinkExcerptsRoute, resolveSidePanelExcerptContext, serializeExcerptsBackupJson,
+  setPreferredExcerptStyle, subscribeExcerpts, summarizeExcerptCounts, updateExcerpt
 } from './excerpts-store.js';
 import { icon } from './icons.js';
 import { closeAllModals, closeModal, openModal } from './preferences.js';
@@ -204,6 +204,7 @@ export async function captureSelectionAsExcerpt(range, fallbackText = '') {
     route,
     rel_path: doc?.rel_path || '',
     doc_title: docTitle,
+    style: getPreferredExcerptStyle(),
     ...anchors
   });
   if (!res) return false;
@@ -267,7 +268,7 @@ function renderExcerptCardHtml(item, { showDocMeta = false, showRepoPill = true,
     : (item.note ? `<div class="excerpt-note-box">${escapeHtml(item.note)}</div>` : '');
 
   return `
-    <div class="excerpt-card" data-excerpt-id="${escapeHtml(item.id)}">
+    <div class="excerpt-card" data-excerpt-id="${escapeHtml(item.id)}" data-excerpt-style="${escapeHtml(item.style || 'amber')}">
       ${metaHeader}
       ${showDocMeta && headingChip ? `<div class="excerpt-sub-heading">${headingChip}</div>` : ''}
       <blockquote class="excerpt-quote-text">${escapeHtml(item.quote)}</blockquote>
@@ -343,14 +344,8 @@ function bindExcerptCardEvents(container) {
       const ok = await copyTextToClipboard(prompt);
       showPwaToast(ok ? t('excerpts.copiedAiToast') : t('pwa.copyFailToast'));
     } else if (action === 'delete' && item) {
-      const confirmed = await showConfirmDialog({
-        title: t('excerpts.deleteConfirmTitle'),
-        message: t('excerpts.deleteConfirmMsg'),
-        confirmText: t('common.delete'),
-        danger: true
-      });
-      if (!confirmed) return;
       if (editingExcerptId === item.id) editingExcerptId = '';
+      hideExcerptMarkPopover();
       await deleteExcerpt(item.id);
       showPwaToast(t('excerpts.deletedToast'));
     }
@@ -554,7 +549,7 @@ function syncCurrentDocExcerptMarks(force = false) {
     return;
   }
   const docItems = getDocExcerpts(state.currentPath);
-  const sig = `${state.currentPath}|${docItems.map((x) => `${x.id}:${x.updated_at || x.created_at}`).join(',')}`;
+  const sig = `${state.currentPath}|${docItems.map((x) => `${x.id}:${x.style || 'amber'}:${x.updated_at || x.created_at}`).join(',')}`;
   const hasAnyMarkInDom = !!root.querySelector('mark.excerpt-saved-mark');
   if (!force && sig === lastMarksSignature && (docItems.length === 0 || hasAnyMarkInDom)) {
     return;
@@ -589,21 +584,27 @@ function focusExcerptInSidePanel(excerptId) {
   });
 }
 
+function setDisplay(id, val) {
+  const n = document.getElementById(id);
+  if (n) n.style.display = val;
+}
+
+function setCountBadge(id, count) {
+  const n = document.getElementById(id);
+  if (!n) return;
+  n.textContent = String(count);
+  n.style.display = count > 0 ? 'inline-flex' : 'none';
+}
+
 export function renderAllExcerptViews() {
   const enabled = isExcerptsEnabled();
-  const headerBtn = document.getElementById('excerptsHubBtn');
-  const headerBadge = document.getElementById('excerptsCountBadge');
-  const tocTabs = document.getElementById('tocModeTabs');
-  const tocFallbackTitle = document.getElementById('tocFallbackTitle');
-  const mobileTocTabs = document.getElementById('mobileTocModeTabs');
-  const mobileTocFallbackTitle = document.getElementById('mobileTocFallbackTitle');
-
-  if (headerBtn) headerBtn.style.display = enabled ? 'inline-flex' : 'none';
-  if (tocTabs) tocTabs.style.display = enabled ? 'inline-flex' : 'none';
-  if (tocFallbackTitle) tocFallbackTitle.style.display = enabled ? 'none' : 'inline-flex';
-  if (mobileTocTabs) mobileTocTabs.style.display = enabled ? 'inline-flex' : 'none';
-  if (mobileTocFallbackTitle) mobileTocFallbackTitle.style.display = enabled ? 'none' : 'inline-flex';
-
+  const show = enabled ? 'inline-flex' : 'none';
+  const hide = enabled ? 'none' : 'inline-flex';
+  setDisplay('excerptsHubBtn', show);
+  setDisplay('tocModeTabs', show);
+  setDisplay('tocFallbackTitle', hide);
+  setDisplay('mobileTocModeTabs', show);
+  setDisplay('mobileTocFallbackTitle', hide);
   if (!enabled) {
     syncCurrentDocExcerptMarks(true);
     return;
@@ -611,33 +612,12 @@ export function renderAllExcerptViews() {
 
   const all = getAllExcerpts();
   const panelCtx = resolveSidePanelExcerptContext(all);
-  const sideCount = panelCtx.items.length;
+  setCountBadge('excerptsCountBadge', all.length);
+  setCountBadge('tocExcerptsCount', panelCtx.items.length);
+  setCountBadge('mobileTocExcerptsCount', panelCtx.items.length);
 
-  if (headerBadge) {
-    headerBadge.textContent = String(all.length);
-    headerBadge.style.display = all.length > 0 ? 'inline-flex' : 'none';
-  }
-  const desktopDocCount = document.getElementById('tocExcerptsCount');
-  if (desktopDocCount) {
-    desktopDocCount.textContent = String(sideCount);
-    desktopDocCount.style.display = sideCount > 0 ? 'inline-flex' : 'none';
-  }
-  const mobileDocCount = document.getElementById('mobileTocExcerptsCount');
-  if (mobileDocCount) {
-    mobileDocCount.textContent = String(sideCount);
-    mobileDocCount.style.display = sideCount > 0 ? 'inline-flex' : 'none';
-  }
-
-  renderDocPanelInto(
-    document.getElementById('tocExcerptsList'),
-    document.getElementById('tocExcerptsFooter'),
-    panelCtx
-  );
-  renderDocPanelInto(
-    document.getElementById('mobileTocExcerptsList'),
-    document.getElementById('mobileTocExcerptsFooter'),
-    panelCtx
-  );
+  renderDocPanelInto(document.getElementById('tocExcerptsList'), document.getElementById('tocExcerptsFooter'), panelCtx);
+  renderDocPanelInto(document.getElementById('mobileTocExcerptsList'), document.getElementById('mobileTocExcerptsFooter'), panelCtx);
   renderExcerptsHubContent();
   syncCurrentDocExcerptMarks(false);
 }
@@ -653,6 +633,7 @@ export async function openExcerptsHub() {
 }
 
 export function notifyExcerptsDocChanged() {
+  hideExcerptMarkPopover();
   clearTransientExcerptFlash();
   clearExcerptFallbackBanner();
   lastMarksSignature = '';
@@ -729,7 +710,7 @@ export function initExcerptsFeature() {
     }
   });
 
-  // 点击正文已划线的高亮摘录，直接联动侧栏定位并展开对应卡片
+  // 点击正文已划线的高亮摘录，在原位弹出一排轻量操作浮层（换样式 / 批注 / 给 AI / 直接删除）
   if (el.articleBody && el.articleBody.dataset.excerptMarkClickBound !== '1') {
     el.articleBody.dataset.excerptMarkClickBound = '1';
     el.articleBody.addEventListener('click', (e) => {
@@ -738,7 +719,39 @@ export function initExcerptsFeature() {
       const mark = e.target.closest('mark.excerpt-saved-mark[data-excerpt-id]');
       if (!mark) return;
       const id = mark.getAttribute('data-excerpt-id');
-      if (id) focusExcerptInSidePanel(id);
+      const item = getAllExcerpts().find((x) => x.id === id);
+      if (!item) return;
+      openExcerptMarkPopover(mark, item, {
+        onStyle: async (target, nextStyle) => {
+          setPreferredExcerptStyle(nextStyle);
+          const root = el.articleBody?.querySelector('.markdown-body');
+          root?.querySelectorAll(`mark.excerpt-saved-mark[data-excerpt-id="${CSS.escape(target.id)}"]`).forEach((m) => {
+            m.dataset.excerptStyle = nextStyle;
+          });
+          await updateExcerpt(target.id, { style: nextStyle });
+        },
+        onNote: (target) => {
+          editingExcerptId = target.id;
+          focusExcerptInSidePanel(target.id);
+          renderAllExcerptViews();
+          setTimeout(() => {
+            const ta = document.querySelector(`textarea[data-note-input="${CSS.escape(target.id)}"]`);
+            if (ta) {
+              ta.focus();
+              ta.setSelectionRange(ta.value.length, ta.value.length);
+            }
+          }, 50);
+        },
+        onAi: async (target) => {
+          const ok = await copyTextToClipboard(buildExcerptsPromptForAi([target], target.doc_title || ''));
+          showPwaToast(ok ? t('excerpts.copiedAiToast') : t('pwa.copyFailToast'));
+        },
+        onDelete: async (target) => {
+          if (editingExcerptId === target.id) editingExcerptId = '';
+          await deleteExcerpt(target.id);
+          showPwaToast(t('excerpts.deletedToast'));
+        }
+      });
     });
   }
 

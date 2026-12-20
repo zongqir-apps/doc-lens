@@ -490,7 +490,7 @@ export function clearDocExcerptMarks(rootEl) {
   });
 }
 
-function wrapTextRangePersistent(segments, start, end, excerptId, titleHint = '') {
+function wrapTextRangePersistent(segments, start, end, excerptId, style = 'amber', titleHint = '') {
   let wrappedCount = 0;
   for (const seg of segments) {
     if (seg.end <= start || seg.start >= end) continue;
@@ -509,6 +509,7 @@ function wrapTextRangePersistent(segments, start, end, excerptId, titleHint = ''
     const mark = document.createElement('mark');
     mark.className = 'excerpt-saved-mark';
     mark.dataset.excerptId = excerptId;
+    mark.dataset.excerptStyle = style || 'amber';
     if (titleHint) mark.title = titleHint;
     mark.textContent = raw.slice(localStart, localEnd);
     frag.appendChild(mark);
@@ -533,7 +534,7 @@ export function renderDocExcerptMarks(docExcerpts, rootEl, titleHint = '') {
     const { segments, fullText } = collectVisibleTextSegments(rootEl);
     const hit = findBestFlatMatch(fullText, ex.quote, ex.prefix, ex.suffix);
     if (!hit) continue;
-    if (wrapTextRangePersistent(segments, hit.start, hit.end, ex.id, titleHint) > 0) {
+    if (wrapTextRangePersistent(segments, hit.start, hit.end, ex.id, ex.style || 'amber', titleHint) > 0) {
       rendered++;
     }
   }

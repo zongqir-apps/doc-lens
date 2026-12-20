@@ -43,6 +43,7 @@ type AnnotationItem struct {
 	DocTitle    string  `json:"doc_title,omitempty"`
 	Quote       string  `json:"quote"`
 	Note        string  `json:"note,omitempty"`
+	Style       string  `json:"style,omitempty"`
 	Prefix      string  `json:"prefix,omitempty"`
 	Suffix      string  `json:"suffix,omitempty"`
 	HeadingID   string  `json:"heading_id,omitempty"`
@@ -61,6 +62,7 @@ type annotationStoreFile struct {
 
 type AnnotationPatch struct {
 	Note        *string  `json:"note,omitempty"`
+	Style       *string  `json:"style,omitempty"`
 	Quote       *string  `json:"quote,omitempty"`
 	Prefix      *string  `json:"prefix,omitempty"`
 	Suffix      *string  `json:"suffix,omitempty"`
@@ -126,6 +128,15 @@ func clampScrollRatio(v float64) float64 {
 	return v
 }
 
+func normalizeAnnotationStyle(s string) string {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "blue", "green", "underline":
+		return strings.ToLower(strings.TrimSpace(s))
+	default:
+		return "amber"
+	}
+}
+
 func sanitizeAnnotationItem(in AnnotationItem, now int64) (AnnotationItem, bool) {
 	out := AnnotationItem{
 		ID:          strings.TrimSpace(in.ID),
@@ -136,6 +147,7 @@ func sanitizeAnnotationItem(in AnnotationItem, now int64) (AnnotationItem, bool)
 		DocTitle:    clampUserStr(in.DocTitle, maxAnnotationTitleLen),
 		Quote:       clampUserStr(in.Quote, maxAnnotationQuoteLen),
 		Note:        clampUserStr(in.Note, maxAnnotationNoteLen),
+		Style:       normalizeAnnotationStyle(in.Style),
 		Prefix:      clampUserStr(in.Prefix, maxAnnotationCtxLen),
 		Suffix:      clampUserStr(in.Suffix, maxAnnotationCtxLen),
 		HeadingID:   clampUserStr(in.HeadingID, maxAnnotationTitleLen),
@@ -317,6 +329,9 @@ func (am *AnnotationManager) Update(id string, patch AnnotationPatch) (Annotatio
 	cur := am.items[idx]
 	if patch.Note != nil {
 		cur.Note = clampUserStr(*patch.Note, maxAnnotationNoteLen)
+	}
+	if patch.Style != nil {
+		cur.Style = normalizeAnnotationStyle(*patch.Style)
 	}
 	if patch.Quote != nil {
 		q := clampUserStr(*patch.Quote, maxAnnotationQuoteLen)

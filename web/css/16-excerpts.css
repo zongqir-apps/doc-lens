@@ -550,7 +550,23 @@
   box-shadow: 0 0 0 2px var(--accent-subtle);
 }
 
-/* 正文已摘录持久高亮划线（柔和暖珀底纹 + 下划线，不干扰阅读排版） */
+.excerpt-card[data-excerpt-style="amber"] .excerpt-quote-text {
+  border-left-color: rgba(217, 119, 6, 0.72);
+}
+
+.excerpt-card[data-excerpt-style="blue"] .excerpt-quote-text {
+  border-left-color: var(--accent-color);
+}
+
+.excerpt-card[data-excerpt-style="green"] .excerpt-quote-text {
+  border-left-color: var(--success-color);
+}
+
+.excerpt-card[data-excerpt-style="underline"] .excerpt-quote-text {
+  border-left-color: #e11d48;
+}
+
+/* 正文已摘录持久高亮划线（4 种克制风格，适配浅色与石墨暗室） */
 mark.excerpt-saved-mark {
   background: rgba(245, 158, 11, 0.16);
   color: inherit;
@@ -566,6 +582,39 @@ mark.excerpt-saved-mark:hover {
   border-bottom-color: rgba(217, 119, 6, 0.85);
 }
 
+mark.excerpt-saved-mark[data-excerpt-style="blue"] {
+  background: color-mix(in srgb, var(--accent-color) 13%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--accent-color) 62%, transparent);
+}
+
+mark.excerpt-saved-mark[data-excerpt-style="blue"]:hover {
+  background: color-mix(in srgb, var(--accent-color) 23%, transparent);
+  border-bottom-color: var(--accent-color);
+}
+
+mark.excerpt-saved-mark[data-excerpt-style="green"] {
+  background: color-mix(in srgb, var(--success-color) 15%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--success-color) 62%, transparent);
+}
+
+mark.excerpt-saved-mark[data-excerpt-style="green"]:hover {
+  background: color-mix(in srgb, var(--success-color) 26%, transparent);
+  border-bottom-color: var(--success-color);
+}
+
+mark.excerpt-saved-mark[data-excerpt-style="underline"] {
+  background: transparent;
+  border-bottom: none;
+  text-decoration: underline wavy rgba(225, 29, 72, 0.72);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.4px;
+}
+
+mark.excerpt-saved-mark[data-excerpt-style="underline"]:hover {
+  background: rgba(225, 29, 72, 0.08);
+  text-decoration-color: rgba(225, 29, 72, 0.95);
+}
+
 :root[data-theme="dark"] mark.excerpt-saved-mark {
   background: rgba(229, 169, 76, 0.18);
   border-bottom-color: rgba(229, 169, 76, 0.62);
@@ -574,6 +623,79 @@ mark.excerpt-saved-mark:hover {
 :root[data-theme="dark"] mark.excerpt-saved-mark:hover {
   background: rgba(229, 169, 76, 0.3);
   border-bottom-color: rgba(229, 169, 76, 0.9);
+}
+
+:root[data-theme="dark"] mark.excerpt-saved-mark[data-excerpt-style="underline"] {
+  background: transparent;
+  border-bottom: none;
+  text-decoration-color: rgba(251, 113, 133, 0.8);
+}
+
+/* 正文已划线点击后的紧凑一排浮层操作条 */
+.excerpt-mark-popover {
+  align-items: center;
+  gap: 2px;
+}
+
+.excerpt-swatch-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 4px;
+}
+
+.excerpt-style-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  padding: 0;
+  cursor: pointer;
+  position: relative;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.excerpt-style-swatch:hover {
+  transform: scale(1.14);
+}
+
+.excerpt-style-swatch.active {
+  box-shadow: 0 0 0 2px var(--bg-surface-elevated), 0 0 0 3.5px var(--text-primary);
+}
+
+.excerpt-style-swatch.is-style-amber {
+  background: #f59e0b;
+}
+
+.excerpt-style-swatch.is-style-blue {
+  background: var(--accent-color);
+}
+
+.excerpt-style-swatch.is-style-green {
+  background: var(--success-color);
+}
+
+.excerpt-style-swatch.is-style-underline {
+  background: transparent;
+  border: 1.5px solid #e11d48;
+  box-shadow: inset 0 -3px 0 #e11d48;
+}
+
+.excerpt-style-swatch.is-style-underline.active {
+  box-shadow: inset 0 -3px 0 #e11d48, 0 0 0 2px var(--bg-surface-elevated), 0 0 0 3.5px var(--text-primary);
+}
+
+.excerpt-pop-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-default);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+
+.excerpt-mark-popover .sel-act-btn.sel-act-danger:hover {
+  color: var(--danger-color);
+  background: color-mix(in srgb, var(--danger-color) 12%, transparent);
 }
 
 mark.excerpt-saved-mark.is-flash-active {

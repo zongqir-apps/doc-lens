@@ -16,21 +16,25 @@ import {
 import {
   buildExcerptsPromptForAi,
   createExcerpt,
+  EXCERPT_STYLES,
   filterExcerpts,
   flushPendingServerOps,
   formatExcerptsAsMarkdown,
   getAllExcerpts,
   getExcerptRuntimeMode,
   getPendingServerOpsCount,
+  getPreferredExcerptStyle,
   getUnbackedLocalCount,
   importExcerptsFromJsonText,
   isExcerptsEnabled,
   markLocalExported,
+  normalizeExcerptStyle,
   relinkExcerptsRoute,
   resetExcerptsStoreMemoryForTests,
   resolveSidePanelExcerptContext,
   resolveStorageBucketKey,
   serializeExcerptsBackupJson,
+  setPreferredExcerptStyle,
   summarizeExcerptCounts
 } from '../../web/js/modules/excerpts-store.js';
 import { state } from '../../web/js/modules/state.js';
@@ -237,13 +241,22 @@ test('server mode queues offline writes and flushes pending ops once online', as
   }
 });
 
-test('excerpts UI guards: checks .open modal class, copies Markdown directly, and exports mark helpers', () => {
+test('excerpts UI guards: checks .open modal class, one-click delete without confirm, and highlight styles', () => {
   const dir = path.dirname(fileURLToPath(import.meta.url));
   const uiSrc = fs.readFileSync(path.resolve(dir, '../../web/js/modules/excerpts-ui.js'), 'utf8');
   assert.equal(uiSrc.includes("classList.contains('show')"), false, 'excerptsHubModal must check .open, never .show');
   assert.ok(uiSrc.includes("classList.contains('open')"), 'excerptsHubModal must check .open');
+  assert.equal(uiSrc.includes('showConfirmDialog'), false, 'deleting an excerpt must not prompt a second confirmation modal');
   assert.equal(typeof renderDocExcerptMarks, 'function');
   assert.equal(typeof clearDocExcerptMarks, 'function');
+
+  assert.deepEqual(EXCERPT_STYLES, ['amber', 'blue', 'green', 'underline']);
+  assert.equal(normalizeExcerptStyle('BLUE'), 'blue');
+  assert.equal(normalizeExcerptStyle('invalid'), 'amber');
+  const mem = createMemoryStorage();
+  assert.equal(getPreferredExcerptStyle(mem), 'amber');
+  setPreferredExcerptStyle('underline', mem);
+  assert.equal(getPreferredExcerptStyle(mem), 'underline');
 });
 
 test('syncMetaThemeColor dims WCO theme-color while modal-open and restores on close', () => {
