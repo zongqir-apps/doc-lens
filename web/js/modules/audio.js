@@ -16,6 +16,7 @@ import { icon } from './icons.js';
 import { cacheListenQueueOffline } from './pwa-offline.js';
 import { postMessageToSW, showPwaToast } from './pwa.js';
 import { audioSleepState, audioState, el, offlineCachedAudioUrls, state } from './state.js';
+import { versionedAssetUrl } from './utils.js';
 
 let playSeq = 0;
 let playAbortCtrl = null;
@@ -337,8 +338,8 @@ function updateMediaSession(title) {
       artist: 'DocLens',
       album: window.t ? window.t('audio.queueTitle') : '稍后听',
       artwork: [
-        { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }
+        { src: versionedAssetUrl('/icons/icon-192.png'), sizes: '192x192', type: 'image/png' },
+        { src: versionedAssetUrl('/icons/icon-512.png'), sizes: '512x512', type: 'image/png' }
       ]
     });
   }

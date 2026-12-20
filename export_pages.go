@@ -380,6 +380,11 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 	if err := writeFileAtomic(filepath.Join(absOut, "sw.js"), bundle.swJS); err != nil {
 		return nil, err
 	}
+	if len(bundle.manifestJSON) > 0 {
+		if err := writeFileAtomic(filepath.Join(absOut, "manifest.webmanifest"), bundle.manifestJSON); err != nil {
+			return nil, err
+		}
+	}
 	if err := customizeStaticManifestWeb(absOut, siteTitle, siteSubtitle, baseLang); err != nil {
 		return nil, err
 	}

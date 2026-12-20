@@ -137,11 +137,13 @@ func (w *rotatingLogWriter) Close() error {
 	return nil
 }
 
-var indexAssetVersionRe = regexp.MustCompile(`(href|src)="(\/(?:css\/[^"?]+|js\/[^"?]+|favicon\.svg|favicon\.ico|manifest\.webmanifest))(?:\?v=[^"]*)?"`)
+var indexAssetVersionRe = regexp.MustCompile(`(href|src)="(\/(?:css\/[^"?]+|js\/[^"?]+|icons\/[^"?]+|favicon\.svg|favicon\.ico|manifest\.webmanifest))(?:\?v=[^"]*)?"`)
+var manifestIconVersionRe = regexp.MustCompile(`"(\/icons\/[^"?]+)(?:\?v=[^"]*)?"`)
 
 type webAssetBundle struct {
 	indexHTML        []byte
 	swJS             []byte
+	manifestJSON     []byte
 	appVersion       string
 	hashes           map[string]string
 	importMapCSPHash string
@@ -164,8 +166,9 @@ func collectCoreWebAssets(webFS fs.FS) ([]string, map[string]string) {
 		}
 		isCSS := strings.HasPrefix(path, "css/") && strings.HasSuffix(path, ".css")
 		isJS := strings.HasPrefix(path, "js/") && strings.HasSuffix(path, ".js")
+		isIcon := strings.HasPrefix(path, "icons/") && (strings.HasSuffix(path, ".png") || strings.HasSuffix(path, ".svg"))
 		isRootCore := path == "index.html" || path == "sw.js" || path == "manifest.webmanifest" || path == "favicon.svg" || path == "favicon.ico"
-		if !isCSS && !isJS && !isRootCore {
+		if !isCSS && !isJS && !isIcon && !isRootCore {
 			return nil
 		}
 		data, rErr := fs.ReadFile(webFS, path)
@@ -242,6 +245,24 @@ func buildWebAssetBundle(webFS fs.FS) (*webAssetBundle, error) {
 		importMapTag = sb.String()
 	}
 
+	// 自动为 manifest.webmanifest 中的所有 /icons/* 注入内容哈希 ?v=，彻底击穿浏览器与 Cloudflare CDN 的旧图标缓存
+	var manifestBytes []byte
+	if rawManifest, mErr := fs.ReadFile(webFS, "manifest.webmanifest"); mErr == nil {
+		manifestBytes = manifestIconVersionRe.ReplaceAllFunc(rawManifest, func(match []byte) []byte {
+			sub := manifestIconVersionRe.FindSubmatch(match)
+			if len(sub) != 2 {
+				return match
+			}
+			assetPath := string(sub[1])
+			if h, ok := hashes[assetPath]; ok {
+				return []byte(fmt.Sprintf(`"%s?v=%s"`, assetPath, h))
+			}
+			return match
+		})
+		sum := sha256.Sum256(manifestBytes)
+		hashes["/manifest.webmanifest"] = hex.EncodeToString(sum[:4])
+	}
+
 	out := indexAssetVersionRe.ReplaceAllFunc(rawHTML, func(match []byte) []byte {
 		sub := indexAssetVersionRe.FindSubmatch(match)
 		if len(sub) != 3 {
@@ -257,7 +278,7 @@ func buildWebAssetBundle(webFS fs.FS) (*webAssetBundle, error) {
 
 	lazyAssetHashes := make(map[string]string)
 	for assetPath, hash := range hashes {
-		if isLazyVendorAsset(strings.TrimPrefix(assetPath, "/")) {
+		if isLazyVendorAsset(strings.TrimPrefix(assetPath, "/")) || strings.HasPrefix(assetPath, "/icons/") {
 			lazyAssetHashes[assetPath] = hash
 		}
 	}
@@ -268,9 +289,13 @@ func buildWebAssetBundle(webFS fs.FS) (*webAssetBundle, error) {
 	htmlStr = strings.ReplaceAll(htmlStr, "<!--__DOCLENS_IMPORTMAP__-->", importMapTag)
 
 	// 构建 Service Worker 预缓存清单：自动涵盖全部模块化 CSS/JS，新增模块永不漏缓存
-	precacheList := []string{"/", "/manifest.webmanifest", "/icons/icon-192.png"}
+	icon192 := "/icons/icon-192.png"
+	if h, ok := hashes[icon192]; ok {
+		icon192 = fmt.Sprintf("%s?v=%s", icon192, h)
+	}
+	precacheList := []string{"/", "/manifest.webmanifest", icon192}
 	for _, rel := range versionFiles {
-		if rel == "index.html" || rel == "sw.js" || rel == "manifest.webmanifest" || rel == "favicon.svg" || rel == "favicon.ico" {
+		if rel == "index.html" || rel == "sw.js" || rel == "manifest.webmanifest" || rel == "favicon.svg" || rel == "favicon.ico" || strings.HasPrefix(rel, "icons/") {
 			continue
 		}
 		assetPath := "/" + rel
@@ -292,6 +317,7 @@ func buildWebAssetBundle(webFS fs.FS) (*webAssetBundle, error) {
 	return &webAssetBundle{
 		indexHTML:        []byte(htmlStr),
 		swJS:             swBytes,
+		manifestJSON:     manifestBytes,
 		appVersion:       appVersion,
 		hashes:           hashes,
 		importMapCSPHash: importMapCSPHash,
@@ -411,6 +437,30 @@ func (a *App) routes() http.Handler {
 		_, _ = w.Write(bundle.swJS)
 	})
 
+	mux.HandleFunc("/manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache, must-revalidate")
+		w.Header().Set("CDN-Cache-Control", "no-store")
+		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
+		if h, ok := bundle.hashes["/manifest.webmanifest"]; ok {
+			etag := fmt.Sprintf(`"a_%s"`, h)
+			w.Header().Set("ETag", etag)
+			if etagMatches(r.Header.Get("If-None-Match"), etag) {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		_, _ = w.Write(bundle.manifestJSON)
+	})
+
 	serveStaticAsset := func(w http.ResponseWriter, r *http.Request, path string) {
 		rel := strings.TrimPrefix(path, "/")
 		if rel == "" {
@@ -446,9 +496,9 @@ func (a *App) routes() http.Handler {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else if strings.HasSuffix(path, ".webmanifest") {
 			w.Header().Set("Cache-Control", "no-cache, must-revalidate")
-		} else if strings.HasPrefix(path, "/js/") || strings.HasPrefix(path, "/css/") {
+		} else if strings.HasPrefix(path, "/js/") || strings.HasPrefix(path, "/css/") || strings.HasPrefix(path, "/icons/") {
 			w.Header().Set("Cache-Control", "no-cache, must-revalidate")
-		} else if strings.HasPrefix(path, "/icons/") || r.URL.RawQuery != "" {
+		} else if r.URL.RawQuery != "" {
 			w.Header().Set("Cache-Control", "public, max-age=604800")
 		} else {
 			w.Header().Set("Cache-Control", "public, max-age=3600, must-revalidate")

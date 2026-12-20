@@ -366,12 +366,28 @@ func TestPWA_ManifestServiceWorkerAndVersionAPI(t *testing.T) {
 	if manifest.Display != "standalone" || len(manifest.DisplayOverride) == 0 || manifest.DisplayOverride[0] != "window-controls-overlay" || len(manifest.Icons) < 3 || manifest.ShareTarget.Action == "" {
 		t.Fatalf("unexpected manifest content: %+v", manifest)
 	}
+	for _, ic := range manifest.Icons {
+		if !strings.Contains(ic.Src, "?v=") {
+			t.Fatalf("manifest icon %q must carry ?v= content hash to bust browser/CDN cache", ic.Src)
+		}
+		wVerIcon := httptest.NewRecorder()
+		h.ServeHTTP(wVerIcon, httptest.NewRequest("GET", ic.Src, nil))
+		if wVerIcon.Code != http.StatusOK {
+			t.Fatalf("expected 200 for versioned icon %s, got %d", ic.Src, wVerIcon.Code)
+		}
+		if !strings.Contains(wVerIcon.Header().Get("Cache-Control"), "immutable") {
+			t.Fatalf("expected immutable Cache-Control for versioned icon %s, got %q", ic.Src, wVerIcon.Header().Get("Cache-Control"))
+		}
+	}
 
-	// 4. iOS apple-touch-icon.png 必须为真实 PNG 文件
+	// 4. iOS apple-touch-icon.png 必须为真实 PNG 文件，且无 ?v= 时禁止下发 7 天陈旧强缓存
 	wIcon := httptest.NewRecorder()
 	h.ServeHTTP(wIcon, httptest.NewRequest("GET", "/icons/apple-touch-icon.png", nil))
 	if wIcon.Code != http.StatusOK {
 		t.Fatalf("expected 200 for apple-touch-icon.png, got %d", wIcon.Code)
+	}
+	if !strings.Contains(wIcon.Header().Get("Cache-Control"), "no-cache") {
+		t.Fatalf("expected no-cache for unversioned /icons/apple-touch-icon.png, got %q", wIcon.Header().Get("Cache-Control"))
 	}
 	iconBytes := wIcon.Body.Bytes()
 	if len(iconBytes) < 8 || string(iconBytes[:4]) != "\x89PNG" {
