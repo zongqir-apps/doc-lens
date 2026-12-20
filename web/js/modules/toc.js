@@ -571,6 +571,69 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
   }
 }
 
+export function buildDeskToc(hasResume, groups = []) {
+  if (!el.tocList || !el.mobileTocList) return;
+  const t = window.t || ((k) => k);
+  el.tocList.innerHTML = '';
+  el.mobileTocList.innerHTML = '';
+  if (el.tocLevelCtrl) el.tocLevelCtrl.style.display = 'none';
+  if (el.mobileTocLevelCtrl) el.mobileTocLevelCtrl.style.display = 'none';
+
+  const desktopFrag = document.createDocumentFragment();
+  const mobileFrag = document.createDocumentFragment();
+  const spyTargets = [];
+
+  const addEntry = (text, targetId, level = '1', iconName = '') => {
+    const tag = level === '1' ? 'h2' : 'h3';
+    const iconHtml = iconName ? `<span class="toc-icon" style="margin-right:6px;display:inline-flex;align-items:center;vertical-align:-1px;">${icon(iconName, { size: 12 })}</span>` : '';
+    const scrollTarget = () => {
+      const node = document.getElementById(targetId);
+      if (node) node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    const li = document.createElement('li');
+    li.className = `toc-item ${tag}`;
+    li.setAttribute('data-level', level);
+    const a = document.createElement('a');
+    a.className = 'toc-link';
+    a.href = `#${targetId}`;
+    a.innerHTML = `${iconHtml}<span>${escapeHtml(text)}</span>`;
+    a.addEventListener('click', (e) => { e.preventDefault(); scrollTarget(); });
+    li.appendChild(a);
+    desktopFrag.appendChild(li);
+
+    const mLi = document.createElement('li');
+    mLi.className = `mobile-toc-item ${tag}`;
+    mLi.setAttribute('data-level', level);
+    const mA = document.createElement('a');
+    mA.className = 'mobile-toc-link';
+    mA.href = `#${targetId}`;
+    mA.innerHTML = `${iconHtml}<span>${escapeHtml(text)}</span>`;
+    mA.addEventListener('click', (e) => { e.preventDefault(); closeModal(el.mobileTocModal); scrollTarget(); });
+    mLi.appendChild(mA);
+    mobileFrag.appendChild(mLi);
+
+    const elTarget = document.getElementById(targetId);
+    if (elTarget) spyTargets.push(elTarget);
+  };
+
+  if (hasResume) addEntry(t('dashboard.continueRead'), 'deskResumeCard', '1', 'play');
+  addEntry(t('desk.freshTitle'), 'deskFreshSection', '1', 'clock');
+  addEntry(t('desk.shelfTitle'), 'deskShelfSection', '1', 'book-open');
+  groups.forEach((g, idx) => {
+    if (g?.name) addEntry(g.name, `desk-group-${idx}`, '2', 'folder');
+  });
+
+  el.tocList.appendChild(desktopFrag);
+  el.mobileTocList.appendChild(mobileFrag);
+  if (spyTargets.length > 0) {
+    setupScrollSpy(spyTargets);
+  } else if (scrollSpyObserver) {
+    scrollSpyObserver.disconnect();
+    scrollSpyObserver = null;
+  }
+}
+
 function setupScrollSpy(headings) {
   if (scrollSpyObserver) {
     scrollSpyObserver.disconnect();

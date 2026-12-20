@@ -37,6 +37,9 @@
   <link rel="stylesheet" href="/css/10-pwa-mobile-v2.css">
   <link rel="stylesheet" href="/css/11-polish-print.css">
   <link rel="stylesheet" href="/css/12-ui-refinement.css">
+  <link rel="stylesheet" href="/css/13a-workspace-switcher.css">
+  <link rel="stylesheet" href="/css/13b-global-desk.css">
+  <link rel="stylesheet" href="/css/13c-monograph-overview.css">
   <script data-cfasync="false" defer src="/js/markdown-it.min.js"></script>
   <script data-cfasync="false" defer src="/js/markdown-it-task-lists.min.js"></script>
   <script data-cfasync="false" defer src="/js/purify.min.js"></script>
@@ -61,6 +64,12 @@
         <span class="brand-name">DocLens</span>
         <span class="shared-reader-badge" id="sharedBadge" style="display:none;" data-i18n="header.sharedBadge">分享</span>
       </a>
+      <span class="header-ctx-sep" id="workspaceCtxSep" aria-hidden="true" style="display:none;">/</span>
+      <button type="button" class="workspace-ctx-btn" id="workspaceSwitcherBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="切换知识库" title="切换知识库空间" data-i18n-aria="switcher.triggerAria" data-i18n-title="switcher.triggerTitle" style="display:none;">
+        <span class="workspace-ctx-dot" id="workspaceCtxDot" aria-hidden="true"></span>
+        <span class="workspace-ctx-label" id="workspaceCtxLabel" data-i18n="desk.shortTitle">书桌</span>
+        <i data-lucide="chevron-down" width="13" height="13" stroke-width="2.2" class="workspace-ctx-chevron"></i>
+      </button>
     </div>
 
     <div class="header-center">
@@ -1194,6 +1203,27 @@
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- 全局一步知识库切换器 (Desktop Popover / Mobile Bottom Sheet) -->
+  <div class="modal-overlay workspace-switcher-overlay" id="workspaceSwitcherModal">
+    <div class="modal-card bottom-sheet-card workspace-switcher-card" role="dialog" aria-modal="true" aria-label="切换知识库" data-i18n-aria="switcher.dialogAria">
+      <div class="drag-handle"></div>
+      <div class="ws-header">
+        <div class="ws-search-wrap">
+          <i data-lucide="search" width="15" height="15" class="ws-search-icon"></i>
+          <input type="text" id="workspaceSwitcherInput" class="ws-search-input" placeholder="过滤刊物名或主题..." autocomplete="off" spellcheck="false" data-i18n-placeholder="switcher.searchPlaceholder">
+          <button type="button" id="workspaceSwitcherClearBtn" class="ws-search-clear" style="display:none;" aria-label="清空" data-i18n-aria="common.clear">
+            <i data-lucide="x" width="12" height="12" stroke-width="2.2"></i>
+          </button>
+        </div>
+        <button type="button" class="btn btn-icon-only close-modal-btn ws-close-btn" aria-label="关闭" data-i18n-aria="common.close">
+          <i data-lucide="x" width="16" height="16"></i>
+        </button>
+      </div>
+      <div class="ws-list" id="workspaceSwitcherList" role="listbox"></div>
+      <div class="ws-footer" id="workspaceSwitcherFooter" style="display:none;"></div>
     </div>
   </div>
 

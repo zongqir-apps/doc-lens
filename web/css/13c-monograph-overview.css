@@ -1,0 +1,152 @@
+/* 5. Monograph Overview (/<repo>) Linear Refinement */
+.monograph-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 0;
+  margin-bottom: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.monograph-back-btn:hover {
+  color: var(--text-primary);
+}
+
+.monograph-hero {
+  position: relative;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  padding: 18px 20px 16px;
+  margin-bottom: 22px;
+  box-shadow: var(--desk-card-shadow);
+  overflow: hidden;
+}
+
+.monograph-hero-spine {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background-color: var(--repo-accent, var(--accent-color));
+}
+
+.monograph-hero-en {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.monograph-hero .welcome-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+  margin: 0 0 6px;
+}
+
+.monograph-hero .welcome-desc {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+  margin: 0;
+}
+
+.monograph-stats {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--desk-hairline);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Calm Linear styling for single-repo last-read card */
+.welcome-last-read-card::before {
+  width: 3px;
+  background-color: var(--card-accent, var(--accent-color));
+}
+
+.welcome-last-read-card:hover {
+  border-color: var(--border-hover);
+}
+
+.last-read-tag {
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.last-read-repo-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.last-read-title {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.last-read-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.last-read-path {
+  padding-left: 0;
+}
+
+.search-item-repo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.search-item-repo-badge.is-jump {
+  background: var(--accent-subtle);
+  color: var(--accent-color);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .desk-container {
+    gap: 20px;
+    padding-top: 2px;
+  }
+
+  .desk-resume-card {
+    padding: 13px 13px 12px 16px;
+  }
+
+  .desk-resume-title {
+    font-size: 15px;
+  }
+
+  .desk-feed-row {
+    padding: 10px 12px;
+  }
+}

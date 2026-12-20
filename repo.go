@@ -247,6 +247,93 @@ func PruneTreeNode(root *TreeNode, dirPath string, maxDepth int) (*TreeNode, boo
 	return clone(target, 0), true
 }
 
+type RepoSummary struct {
+	RepoConfig
+	DocCount      int   `json:"doc_count"`
+	LatestModTime int64 `json:"latest_mod_time"`
+}
+
+var metaDocFilenames = map[string]struct{}{
+	"readme.md":       {},
+	"agents.md":       {},
+	"claude.md":       {},
+	"summary.md":      {},
+	"index.md":        {},
+	"changelog.md":    {},
+	"license.md":      {},
+	"contributing.md": {},
+	"todo.md":         {},
+}
+
+func isMetaDocFilename(name string) bool {
+	_, ok := metaDocFilenames[strings.ToLower(strings.TrimSpace(name))]
+	return ok
+}
+
+func isUtilityRepoRole(role string) bool {
+	return strings.EqualFold(strings.TrimSpace(role), "utility")
+}
+
+func isSummaryDocExt(ext string) bool {
+	switch strings.ToLower(ext) {
+	case ".md", ".markdown", ".mdown", ".pdf", ".html":
+		return true
+	default:
+		return false
+	}
+}
+
+// GetRepoSummaries returns repository metadata enriched with cached document counts and latest activity.
+// Utility repositories (e.g. physical root supersets) are skipped to avoid scanning multi-MB trees on hot paths.
+func (rm *RepoManager) GetRepoSummaries() []RepoSummary {
+	out := make([]RepoSummary, 0, len(rm.repos))
+	for _, repo := range rm.repos {
+		summary := RepoSummary{RepoConfig: repo}
+		if isUtilityRepoRole(repo.Role) {
+			out = append(out, summary)
+			continue
+		}
+		cached, err := rm.GetCachedTree(repo.ID, false)
+		if err != nil || cached == nil || cached.Root == nil {
+			out = append(out, summary)
+			continue
+		}
+		var docCount int
+		var maxNonMeta int64
+		var maxAny int64
+		var walk func(n *TreeNode)
+		walk = func(n *TreeNode) {
+			if n == nil {
+				return
+			}
+			if !n.IsDir {
+				if isSummaryDocExt(n.Ext) {
+					docCount++
+					if n.ModTime > maxAny {
+						maxAny = n.ModTime
+					}
+					if !isMetaDocFilename(n.Name) && n.ModTime > maxNonMeta {
+						maxNonMeta = n.ModTime
+					}
+				}
+				return
+			}
+			for _, child := range n.Children {
+				walk(child)
+			}
+		}
+		walk(cached.Root)
+		summary.DocCount = docCount
+		if maxNonMeta > 0 {
+			summary.LatestModTime = maxNonMeta
+		} else {
+			summary.LatestModTime = maxAny
+		}
+		out = append(out, summary)
+	}
+	return out
+}
+
 type RecentFileInfo struct {
 	Name      string `json:"name"`
 	Path      string `json:"path"`
@@ -824,53 +911,106 @@ func (rm *RepoManager) scanDirectory(realRoot, relPath string, currentDepth, max
 	return node, nil
 }
 
-// GetRecentFiles 提取当前仓库（或指定仓库）最近修改/生成的 Markdown 文档
+// GetRecentFiles 提取当前仓库（或 repoID=="all" 时跨全部非 utility 仓库去重）最近修改/生成的 Markdown 文档
 func (rm *RepoManager) GetRecentFiles(repoID string, limit int) ([]RecentFileInfo, error) {
 	if limit <= 0 {
 		limit = 10
 	}
 
-	tree, err := rm.GetTree(repoID, false)
-	if err != nil {
-		return nil, err
+	type recentCandidate struct {
+		node *TreeNode
+		repo *RepoConfig
 	}
 
-	repo, err := rm.GetRepoByID(repoID)
-	if err != nil {
-		return nil, err
-	}
-
-	cleanPrefix := "/" + strings.Trim(repo.RoutePrefix, "/")
-
-	var allFiles []*TreeNode
-	var collectFiles func(n *TreeNode)
-	collectFiles = func(n *TreeNode) {
-		if n == nil {
-			return
-		}
-		if !n.IsDir {
-			if n.Ext == ".md" || n.Ext == ".markdown" || n.Ext == ".mdown" {
-				allFiles = append(allFiles, n)
+	var targetRepos []*RepoConfig
+	if repoID == "all" {
+		for i := range rm.repos {
+			if !isUtilityRepoRole(rm.repos[i].Role) {
+				targetRepos = append(targetRepos, &rm.repos[i])
 			}
-			return
 		}
-		for _, child := range n.Children {
-			collectFiles(child)
+		if len(targetRepos) == 0 {
+			for i := range rm.repos {
+				targetRepos = append(targetRepos, &rm.repos[i])
+			}
 		}
+		// 按物理根路径深度降序排序，跨库去重时专属子仓优先于父级聚合仓
+		sort.SliceStable(targetRepos, func(i, j int) bool {
+			return len(resolveCanonicalDir(targetRepos[i].Path)) > len(resolveCanonicalDir(targetRepos[j].Path))
+		})
+	} else {
+		repo, err := rm.GetRepoByID(repoID)
+		if err != nil {
+			return nil, err
+		}
+		targetRepos = append(targetRepos, repo)
 	}
-	collectFiles(tree)
+
+	seenRealPaths := make(map[string]struct{})
+	var nonMetaFiles []recentCandidate
+	var metaFiles []recentCandidate
+
+	for _, repo := range targetRepos {
+		cached, err := rm.GetCachedTree(repo.ID, false)
+		if err != nil {
+			if repoID == "all" {
+				continue
+			}
+			return nil, err
+		}
+		if cached == nil || cached.Root == nil {
+			continue
+		}
+
+		var collectFiles func(n *TreeNode)
+		collectFiles = func(n *TreeNode) {
+			if n == nil {
+				return
+			}
+			if !n.IsDir {
+				ext := strings.ToLower(n.Ext)
+				if ext == ".md" || ext == ".markdown" || ext == ".mdown" {
+					if repoID == "all" {
+						realKey := filepath.Clean(filepath.Join(repo.Path, filepath.FromSlash(n.Path)))
+						if _, dup := seenRealPaths[realKey]; dup {
+							return
+						}
+						seenRealPaths[realKey] = struct{}{}
+						if isMetaDocFilename(n.Name) {
+							metaFiles = append(metaFiles, recentCandidate{node: n, repo: repo})
+							return
+						}
+					}
+					nonMetaFiles = append(nonMetaFiles, recentCandidate{node: n, repo: repo})
+				}
+				return
+			}
+			for _, child := range n.Children {
+				collectFiles(child)
+			}
+		}
+		collectFiles(cached.Root)
+	}
+
+	chosen := nonMetaFiles
+	if len(chosen) == 0 {
+		chosen = metaFiles
+	}
 
 	// 按修改时间降序排序
-	sort.Slice(allFiles, func(i, j int) bool {
-		return allFiles[i].ModTime > allFiles[j].ModTime
+	sort.Slice(chosen, func(i, j int) bool {
+		return chosen[i].node.ModTime > chosen[j].node.ModTime
 	})
 
-	if len(allFiles) > limit {
-		allFiles = allFiles[:limit]
+	if len(chosen) > limit {
+		chosen = chosen[:limit]
 	}
 
-	results := make([]RecentFileInfo, 0, len(allFiles))
-	for _, f := range allFiles {
+	results := make([]RecentFileInfo, 0, len(chosen))
+	for _, item := range chosen {
+		f := item.node
+		repo := item.repo
+		cleanPrefix := "/" + strings.Trim(repo.RoutePrefix, "/")
 		cleanRel := strings.TrimPrefix(f.Path, "/")
 		fullRoute := cleanPrefix + "/" + cleanRel
 		if cleanPrefix == "/" {

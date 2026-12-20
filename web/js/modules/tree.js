@@ -9,10 +9,12 @@ import { scheduleDirectoryPrefetch } from './prefetch.js';
 import { closeMobileSidebar, switchSidebarTab } from './preferences.js';
 import { cacheDirectoryOffline } from './pwa-offline.js';
 import { prefetchDocument, routeTo } from './reader.js';
+import { parseRepoDisplay } from './repo-meta.js';
 import { openShareModal } from './share-admin.js';
 import { filterSharedTree } from './share-reader.js';
 import { el, state } from './state.js';
 import { escapeHtml, joinRoute, safeDecodeURIComponent } from './utils.js';
+import { renderSidebarRepoDropdownList } from './workspace-switcher.js';
 
 export { checkAuth, handleLoginSubmit };
 
@@ -50,31 +52,16 @@ function populateRepoSelect() {
 export function renderRepoDropdownMenu() {
   const menuList = document.getElementById('repoMenuList');
   if (!menuList) return;
-  menuList.innerHTML = '';
-  state.repos.forEach(r => {
-    const isCur = state.currentRepo && state.currentRepo.ID === r.ID;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `repo-menu-item ${isCur ? 'active' : ''}`;
-    btn.innerHTML = `
-      <div class="repo-item-main">
-        <span class="repo-item-icon">
-          ${icon('book', { size: 14 })}
-        </span>
-        <span class="repo-item-name">${escapeHtml(r.Name)}</span>
-        <span class="repo-item-prefix">${escapeHtml(r.RoutePrefix || '')}</span>
-      </div>
-      ${isCur ? `<span class="repo-item-check">${icon('check', { size: 13, strokeWidth: 2.5 })}</span>` : ''}
-    `;
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
+  renderSidebarRepoDropdownList(menuList, {
+    onSelectDesk: () => {
       closeRepoDropdown();
-      if (!state.currentRepo || state.currentRepo.ID !== r.ID) {
-        selectRepo(r.ID, false);
-        routeTo(joinRoute(r.RoutePrefix, ''), true);
-      }
-    });
-    menuList.appendChild(btn);
+      routeTo('/', true);
+    },
+    onSelectRepo: (r) => {
+      closeRepoDropdown();
+      selectRepo(r.ID, false, { silentDashboard: true });
+      routeTo(joinRoute(r.RoutePrefix, ''), true);
+    }
   });
 }
 
@@ -167,7 +154,7 @@ export async function selectRepo(repoID, restoreLastActive = true, options = {})
   // 切换知识库时，目录树重置为纯净收拢缩进状态
   state.expandedDirs = new Set();
   const titleEl = document.getElementById('currentRepoName');
-  if (titleEl) titleEl.textContent = repo.Name;
+  if (titleEl) titleEl.textContent = parseRepoDisplay(repo).shortName;
   renderRepoDropdownMenu();
 
   try {
@@ -191,7 +178,7 @@ export async function selectRepo(repoID, restoreLastActive = true, options = {})
     }
   }
 
-  if (!state.currentDoc || window.location.pathname === '/' || window.location.pathname === (repo.RoutePrefix || '')) {
+  if (!options?.silentDashboard && !state.isGlobalDesk && (!state.currentDoc || window.location.pathname === '/' || window.location.pathname === (repo.RoutePrefix || ''))) {
     renderWelcomeDashboard();
   }
 
@@ -268,7 +255,7 @@ export async function loadTree(repoID, forceRefresh = false) {
       renderFileTree(state.treeData, el.fileTree);
     }
     renderDocPagination();
-    if (!state.currentDoc) {
+    if (!state.currentDoc && !state.isGlobalDesk) {
       renderWelcomeDashboard();
     }
   };

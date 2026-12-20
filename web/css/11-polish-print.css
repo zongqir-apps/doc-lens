@@ -391,44 +391,7 @@ mark.doc-search-hit.is-primary-hit {
   100% { box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35); }
 }
 
-/* 7. 精简主页多仓横向胶囊与通用线性图标微件 */
-.home-repo-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.home-repo-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border-default);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.home-repo-pill:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
-}
-
-.home-repo-pill.active {
-  border-color: var(--accent-color);
-  background: var(--accent-subtle);
-  color: var(--accent-color);
-  font-weight: 600;
-}
-
-.inline-meta-svg {
+/* 7. 通用线性图标微件 */.inline-meta-svg {
   display: inline-flex;
   align-items: center;
   vertical-align: -2px;

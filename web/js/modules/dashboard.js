@@ -1,15 +1,16 @@
-import { fetchRecentDocs, isMultiLocaleStaticBook } from './api.js';
+import { fetchRecentDocs } from './api.js';
 import { icon, SVG_ICONS } from './icons.js';
-import { isLocalFolderActive } from './local-dir-provider.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { openMobileSidebar } from './preferences.js';
-import { pushAppHistory } from './pwa.js';
 import { routeTo } from './reader.js';
+import { getRepoAccent, isMetaDocName, parseRepoDisplay } from './repo-meta.js';
 import { openQuickSearchModal } from './search.js';
 import { el, state } from './state.js';
 import { buildHomeToc } from './toc.js';
-import { expandPathToNode, extractRecentDocsFromTree, findRepoForRoute, selectRepo } from './tree.js';
+import { expandPathToNode, extractRecentDocsFromTree, findRepoForRoute } from './tree.js';
+import { getSavedScrollPos } from './user-state.js';
 import { cleanDocTitle, escapeHtml, formatTimeAgo, joinRoute, safeDecodeURIComponent } from './utils.js';
+import { isGlobalDeskEnabled, syncWorkspaceSwitcherUI } from './workspace-switcher.js';
 
 let recentDashboardSeq = 0;
 
@@ -75,10 +76,17 @@ function extractChaptersFromTree(treeData, cleanPrefix) {
   return chapters;
 }
 
+function filterNonMetaDocs(list) {
+  if (!Array.isArray(list) || list.length === 0) return [];
+  const filtered = list.filter((item) => !isMetaDocName(item?.rawName || item?.name || item?.path));
+  return filtered.length > 0 ? filtered : list;
+}
+
 async function fetchRecentDocsForDashboard(repoID) {
   const seq = ++recentDashboardSeq;
   try {
-    const files = await fetchRecentDocs(repoID, 12);
+    const rawFiles = await fetchRecentDocs(repoID, 24);
+    const files = filterNonMetaDocs(rawFiles).slice(0, 12);
     if (seq !== recentDashboardSeq || state.currentDoc || (state.currentRepo && state.currentRepo.ID !== repoID)) return;
     if (!files || files.length === 0) return;
     const grid = document.getElementById('welcomeRecentGrid');
@@ -120,28 +128,46 @@ async function fetchRecentDocsForDashboard(repoID) {
 }
 
 export function renderWelcomeDashboard() {
+  state.isGlobalDesk = false;
   state.currentDoc = null;
   state.prevDoc = null;
   state.nextDoc = null;
-  if (el.articleContainer) el.articleContainer.classList.add('is-dashboard');
+  if (el.articleContainer) {
+    el.articleContainer.classList.add('is-dashboard');
+    el.articleContainer.classList.remove('is-global-desk');
+  }
+  if (typeof document !== 'undefined' && document.body?.classList) {
+    document.body.classList.add('is-home-view');
+  }
   if (el.articleHeader) el.articleHeader.style.display = 'none';
   if (el.docPagination) el.docPagination.style.display = 'none';
   const progressBar = document.getElementById('readingProgressBar');
   if (progressBar) progressBar.classList.remove('is-visible');
   renderListenCurrentDocCard();
+  syncWorkspaceSwitcherUI();
   if (!state.repos || state.repos.length === 0) return;
 
   const t = window.t || ((k) => k);
   const currentRepo = state.currentRepo || state.repos[0];
-  const repoName = currentRepo ? currentRepo.Name : t('header.repoBreadcrumb');
+  const disp = parseRepoDisplay(currentRepo);
+  const repoAccent = getRepoAccent(currentRepo);
+  const repoName = disp.shortName || t('header.repoBreadcrumb');
   const brandName = (typeof document !== 'undefined' && document.querySelector('.brand-name')?.textContent?.trim()) || 'DocLens';
   if (typeof document !== 'undefined') {
     document.title = currentRepo?.Description ? `${repoName} - ${currentRepo.Description}` : `${repoName} - ${brandName}`;
   }
   const cleanPrefix = '/' + (currentRepo.RoutePrefix || '').replace(/^\/+|\/+$/g, '');
+  const multiRepo = isGlobalDeskEnabled();
 
   if (el.headerBreadcrumbs) {
     el.headerBreadcrumbs.innerHTML = `
+      ${multiRepo ? `
+        <span class="breadcrumb-item breadcrumb-desk" id="breadcrumbDeskBtn" role="button" tabindex="0">
+          ${icon('layout-grid', { size: 13 })}
+          <span>${escapeHtml(t('desk.shortTitle'))}</span>
+        </span>
+        <span class="breadcrumb-separator">/</span>
+      ` : ''}
       <span class="breadcrumb-item breadcrumb-home" id="breadcrumbHomeBtn" title="${escapeHtml(repoName)}" role="button" tabindex="0">
         ${icon('home', { size: 13 })}
         <span>${escapeHtml(repoName)}</span>
@@ -149,6 +175,7 @@ export function renderWelcomeDashboard() {
       <span class="breadcrumb-separator">/</span>
       <span class="breadcrumb-current">${escapeHtml(t('dashboard.breadcrumb'))}</span>
     `;
+    document.getElementById('breadcrumbDeskBtn')?.addEventListener('click', () => routeTo('/', true));
     const homeBtn = document.getElementById('breadcrumbHomeBtn');
     if (homeBtn) {
       homeBtn.addEventListener('click', () => {
@@ -185,8 +212,8 @@ export function renderWelcomeDashboard() {
     }
   }
 
-  // 2. 提取最近更新文档
-  const recentDocs = extractRecentDocsFromTree(state.treeData, cleanPrefix, 12);
+  // 2. 提取最近更新文档（优先排除 README / AGENTS 等说明元文件）
+  const recentDocs = filterNonMetaDocs(extractRecentDocsFromTree(state.treeData, cleanPrefix, 24)).slice(0, 12);
   let recentDocsHtml = '';
   if (recentDocs.length > 0) {
     const nowSec = Math.floor(Date.now() / 1000);
@@ -213,26 +240,39 @@ export function renderWelcomeDashboard() {
   // 3. 提取知识库章节
   const chapters = extractChaptersFromTree(state.treeData, cleanPrefix);
 
-  // 4. 上次阅读高亮卡片
+  // 4. 上次阅读高亮卡片（Linear 克制风格：极细色条 + 深墨标题 + 真实进度条）
   let lastReadCardHtml = '';
   if (lastRead) {
     const timeAgo = formatTimeAgo(lastRead.timestamp);
     const dirPath = safeDecodeURIComponent(lastRead.path).split('/').slice(0, -1).join('/') || '/';
+    const savedScroll = getSavedScrollPos(lastRead.path);
+    const pct = savedScroll && typeof savedScroll.ratio === 'number' ? Math.round(Math.max(0, Math.min(1, savedScroll.ratio)) * 100) : 0;
+    const showProgress = pct >= 3 && pct <= 99;
     lastReadCardHtml = `
-      <div class="welcome-last-read-card" id="welcomeLastReadCard">
+      <div class="welcome-last-read-card" id="welcomeLastReadCard" style="--card-accent:${escapeHtml(repoAccent)};">
         <div class="last-read-header">
           <span class="last-read-tag">
             ${SVG_ICONS.clock}
             <span>${escapeHtml(t('dashboard.lastReadTag', { time: timeAgo }))}</span>
           </span>
-          <span class="last-read-repo-tag">${escapeHtml(currentRepo.Name)}</span>
+          <span class="last-read-repo-tag">
+            <span class="desk-micro-dot" style="background-color:${escapeHtml(repoAccent)};"></span>
+            <span>${escapeHtml(disp.shortName)}</span>
+          </span>
         </div>
         <div class="last-read-body">
           <div class="last-read-title-row">
-            <span class="last-read-doc-icon">${SVG_ICONS.markdown}</span>
             <a href="${escapeHtml(lastRead.path)}" class="last-read-title" id="lastReadLink">${escapeHtml(cleanDocTitle(lastRead.name))}</a>
           </div>
-          <div class="last-read-path"><span class="inline-meta-svg">${SVG_ICONS.folder}</span>${escapeHtml(dirPath)}</div>
+          <div class="last-read-meta-row">
+            <div class="last-read-path"><span class="inline-meta-svg">${SVG_ICONS.folder}</span>${escapeHtml(dirPath)}</div>
+            ${showProgress ? `
+              <span class="desk-progress-wrap">
+                <span class="desk-progress-pct">${pct}%</span>
+                <span class="desk-progress-track"><span class="desk-progress-fill" style="width:${pct}%;background-color:${escapeHtml(repoAccent)};"></span></span>
+              </span>
+            ` : ''}
+          </div>
         </div>
         <div class="last-read-actions">
           <button class="btn btn-primary" id="continueReadBtn">
@@ -244,20 +284,6 @@ export function renderWelcomeDashboard() {
             <span>${escapeHtml(t('dashboard.locateInTree'))}</span>
           </button>
         </div>
-      </div>
-    `;
-  }
-
-  // 5. 紧凑横向仓库切换条（仅多仓时显示，替代冗长的集群树与宿主机路径暴露）
-  let repoPillsHtml = '';
-  const showRepoPills = state.repos.length > 1 && !isMultiLocaleStaticBook() && !isLocalFolderActive() && !state.staticManifest?.single_book;
-  if (showRepoPills) {
-    repoPillsHtml = `
-      <div class="home-repo-pills" role="tablist" aria-label="${escapeHtml(t('sidebar.switchRepoSpace'))}">
-        ${state.repos.map(r => {
-          const isCur = r.ID === currentRepo.ID;
-          return `<button type="button" class="home-repo-pill ${isCur ? 'active' : ''}" data-repoid="${escapeHtml(r.ID)}" aria-selected="${isCur ? 'true' : 'false'}">${SVG_ICONS.bookOpen}<span>${escapeHtml(r.Name)}</span></button>`;
-        }).join('')}
       </div>
     `;
   }
@@ -319,14 +345,28 @@ export function renderWelcomeDashboard() {
   const isChaptersCollapsed = localStorage.getItem('doc_lens_chapters_collapsed_' + currentRepo.ID) === '1';
   const isRecentCollapsed = localStorage.getItem('doc_lens_recent_collapsed_' + currentRepo.ID) === '1';
 
-  // 7. 精简纯净阅读主页：仅保留 导读+紧凑多仓切换 / 最近阅读与更新 / 章节目录导航
+  // 5. 单刊扉页：Linear 极简刊头 + 上次阅读 + 本刊最近更新 + 章节目录导航（无跨库胶囊墙）
+  const repoDocCount = Number(currentRepo.doc_count) || chapters.reduce((acc, ch) => acc + ch.docs.length, 0);
+  const backBtnHtml = multiRepo ? `
+    <button type="button" class="monograph-back-btn" id="backToDeskBtn">
+      ${icon('arrow-left', { size: 13, strokeWidth: 2.2 })}
+      <span>${escapeHtml(t('desk.backToDesk'))}</span>
+    </button>
+  ` : '';
+
   el.articleBody.innerHTML = `
-    <div class="welcome-dashboard-container">
-      <div class="welcome-hero-header">
-        <div class="welcome-badge">${escapeHtml(t('dashboard.badge'))}</div>
-        <h1 class="welcome-title">${escapeHtml(currentRepo.Name)}</h1>
+    <div class="welcome-dashboard-container monograph-container">
+      ${backBtnHtml}
+      <div class="monograph-hero" style="--repo-accent:${escapeHtml(repoAccent)};">
+        <span class="monograph-hero-spine" aria-hidden="true"></span>
+        <div class="monograph-hero-en">${escapeHtml(disp.subtitle)}</div>
+        <h1 class="welcome-title">${escapeHtml(disp.shortName)}</h1>
         <p class="welcome-desc">${escapeHtml(currentRepo.Description || t('dashboard.defaultDesc'))}</p>
-        ${repoPillsHtml}
+        <div class="monograph-stats">
+          <span>${escapeHtml(t('dashboard.docsCount', { count: repoDocCount }))}</span>
+          <span aria-hidden="true">·</span>
+          <span>${escapeHtml(t('desk.sectionsCount', { count: chapters.length }))}</span>
+        </div>
       </div>
 
       <div class="welcome-section welcome-recent-section" id="homeSectionRecent">
@@ -399,19 +439,8 @@ export function renderWelcomeDashboard() {
     });
   }
 
-  document.querySelectorAll('.home-repo-pill').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const repoId = btn.getAttribute('data-repoid');
-      if (!repoId || (state.currentRepo && repoId === state.currentRepo.ID)) return;
-      const targetRepo = state.repos.find(r => r.ID === repoId);
-      if (!targetRepo) return;
-      await selectRepo(repoId, false);
-      state.currentDoc = null;
-      state.currentPath = targetRepo.RoutePrefix || '/';
-      pushAppHistory(targetRepo.RoutePrefix || '/');
-      renderWelcomeDashboard();
-      if (el.contentArea) el.contentArea.scrollTo({ top: 0, behavior: 'smooth' });
-    });
+  document.getElementById('backToDeskBtn')?.addEventListener('click', () => {
+    routeTo('/', true);
   });
 
   document.querySelectorAll('.welcome-recent-card').forEach(item => {

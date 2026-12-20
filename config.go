@@ -92,6 +92,9 @@ type RepoConfig struct {
 	Path        string   `yaml:"path" json:"-"`
 	RoutePrefix string   `yaml:"route_prefix"`
 	Description string   `yaml:"description"`
+	Group       string   `yaml:"group,omitempty"`
+	Role        string   `yaml:"role,omitempty"`   // "" | "library" | "utility"
+	Accent      string   `yaml:"accent,omitempty"` // optional #RRGGBB override
 	IgnoreDirs  []string `yaml:"ignore_dirs,omitempty" json:"-"`
 }
 

@@ -15,8 +15,8 @@ import (
 
 func (a *App) handleRepos(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "private, max-age=300, stale-while-revalidate=3600")
-	_ = json.NewEncoder(w).Encode(a.cfg.Repositories)
+	w.Header().Set("Cache-Control", "private, max-age=60, stale-while-revalidate=600")
+	_ = json.NewEncoder(w).Encode(a.rm.GetRepoSummaries())
 }
 
 func etagMatches(ifNoneMatch, etag string) bool {
@@ -147,7 +147,7 @@ func (a *App) handleRecent(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := 10
 	if lStr := r.URL.Query().Get("limit"); lStr != "" {
-		if l, err := strconv.Atoi(lStr); err == nil && l > 0 && l <= 50 {
+		if l, err := strconv.Atoi(lStr); err == nil && l > 0 && l <= 60 {
 			limit = l
 		}
 	}

@@ -123,7 +123,8 @@ export function initSwipeChapterGesture() {
 export function initMobileSheetAndDrawerGestures() {
   const sheets = [
     { overlayId: 'mobileTocModal', scrollSelector: '#mobileTocList' },
-    { overlayId: 'audioPlayerSheet', scrollSelector: '.podcast-sheet-body' }
+    { overlayId: 'audioPlayerSheet', scrollSelector: '.podcast-sheet-body' },
+    { overlayId: 'workspaceSwitcherModal', scrollSelector: '#workspaceSwitcherList' }
   ];
 
   sheets.forEach(({ overlayId, scrollSelector }) => {

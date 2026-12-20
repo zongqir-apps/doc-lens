@@ -2,6 +2,7 @@ import { applyStaticBranding, getActiveLocaleInfo, initRuntimeMode, isMultiLocal
 import { initLucideIcons } from './modules/icons.js';
 import { initAudioPlayer } from './modules/audio.js';
 import { renderWelcomeDashboard } from './modules/dashboard.js';
+import { renderGlobalDesk } from './modules/desk.js';
 import { clearRecentReads, loadRecentCreated, renderFavorites, renderRecentReads } from './modules/favorites.js';
 import { clearLocalFolderSession, isLocalFolderActive, openLocalDirectoryHandle, openLocalFileList } from './modules/local-dir-provider.js';
 import { loadListenQueue } from './modules/listen-queue.js';
@@ -12,6 +13,7 @@ import { initMindmapEvents, openDocMindmap } from './modules/mindmap.js';
 import { applyTheme, applyTtsCapability, bindGlobalKeybindings, closeAllModals, closeMobileSidebar, closeModal, initFabDragAndPosition, initFontPreferences, initI18nListener, initSessionSecurityActions, initSidebarTabs, toggleMobileSidebar } from './modules/preferences.js';
 import { handlePwaShortcutAction, initPwaExperience, replaceAppHistory, showPwaToast, syncPwaNavIndexFromHistory } from './modules/pwa.js';
 import { initReadingProgressTracker, routeTo } from './modules/reader.js';
+import { isUtilityRepo } from './modules/repo-meta.js';
 import { clearModalSearch, onModalSearchInput, onModalSearchKeydown, openQuickSearchModal, switchSearchMode, triggerModalSearch } from './modules/search.js';
 import { copyActiveSharePasscode, copyMainShareUrl, copySafeShareUrl, generateRandomPasscode, getCurrentShareTargetUrl, handleActiveExpireChange, handleActiveRemovePasscode, handleActiveSavePasscode, handleCancelShare, handleStartShare, setShareChannel } from './modules/share-admin.js';
 import { loadAllShares, openSharesHub } from './modules/share-hub.js';
@@ -21,6 +23,7 @@ import { initDesktopSidebar, initDesktopToc, initTocLevelControl, toggleDesktopS
 import { checkAuth, clearSearch, closeRepoDropdown, collapseAllTreeNodes, handleLoginSubmit, loadRepos, loadTree, onSearchInput, selectRepo, toggleRepoDropdown } from './modules/tree.js';
 import { flushPendingScrollSync, syncUserStateFromServer } from './modules/user-state.js';
 import { copyTextToClipboard, safeDecodeURIComponent } from './modules/utils.js';
+import { initWorkspaceSwitcher, isGlobalDeskEnabled, syncWorkspaceSwitcherUI } from './modules/workspace-switcher.js';
 
 async function initApp() {
   try {
@@ -60,6 +63,7 @@ async function initApp() {
   bindGlobalKeybindings();
   initAudioPlayer();
   initFabDragAndPosition();
+  initWorkspaceSwitcher();
 
   // 提前识别访客分享模式，避免 PWA 在访客页注册 SW 或轮询受 CF Access 保护的 / 与 /api/version
   const initPath = window.location.pathname;
@@ -180,6 +184,7 @@ async function initApp() {
     renderFavorites();
     renderRecentReads();
     await loadRepos();
+    syncWorkspaceSwitcherUI();
     if (!state.isStaticMode && state.capabilities?.share !== false) {
       loadAllShares(); // 异步预加载公开链接数据与更新 Header 角标
     }
@@ -195,21 +200,31 @@ async function initApp() {
       }
       await routeTo(initPath, false);
     } else if (state.repos.length > 0) {
-      const localeInfo = isMultiLocaleStaticBook() ? getActiveLocaleInfo() : null;
-      const manifestDefaultRepo = (localeInfo && localeInfo.repo_id) || state.staticManifest?.default_repo || '';
+      const useGlobalDesk = isGlobalDeskEnabled();
       const savedRepoId = isMultiLocaleStaticBook() ? '' : localStorage.getItem('doc_lens_last_repo');
-      const defaultRepo = state.repos.find(r => r.ID === manifestDefaultRepo) || state.repos.find(r => r.ID === savedRepoId) || state.repos.find(r => r.ID === 'world_lens') || state.repos[0];
-      await selectRepo(defaultRepo.ID, true, { replaceHistory: true });
-      const rawDefaultDoc = state.staticManifest?.default_doc || '';
-      const manifestDefaultDoc = (isMultiLocaleStaticBook() && rawDefaultDoc)
-        ? (translateRouteToLocale(rawDefaultDoc, window.i18n?.getLang?.() || '') || rawDefaultDoc)
-        : rawDefaultDoc;
-      if (window.location.pathname === '/' || window.location.pathname === defaultRepo.RoutePrefix) {
-        const lastDoc = localStorage.getItem('doc_lens_last_active_' + defaultRepo.ID);
-        if (!lastDoc && manifestDefaultDoc) {
-          await routeTo(manifestDefaultDoc, false, { replaceState: true });
-        } else if (!lastDoc) {
-          renderWelcomeDashboard();
+      if (useGlobalDesk) {
+        const savedRepo = state.repos.find(r => r.ID === savedRepoId && !isUtilityRepo(r));
+        const bgRepo = savedRepo || state.repos.find(r => !isUtilityRepo(r)) || state.repos[0];
+        state.isGlobalDesk = true;
+        state.currentPath = '/';
+        await selectRepo(bgRepo.ID, false, { silentDashboard: true });
+        renderGlobalDesk();
+      } else {
+        const localeInfo = isMultiLocaleStaticBook() ? getActiveLocaleInfo() : null;
+        const manifestDefaultRepo = (localeInfo && localeInfo.repo_id) || state.staticManifest?.default_repo || '';
+        const defaultRepo = state.repos.find(r => r.ID === manifestDefaultRepo) || state.repos.find(r => r.ID === savedRepoId) || state.repos.find(r => !isUtilityRepo(r)) || state.repos[0];
+        await selectRepo(defaultRepo.ID, true, { replaceHistory: true });
+        const rawDefaultDoc = state.staticManifest?.default_doc || '';
+        const manifestDefaultDoc = (isMultiLocaleStaticBook() && rawDefaultDoc)
+          ? (translateRouteToLocale(rawDefaultDoc, window.i18n?.getLang?.() || '') || rawDefaultDoc)
+          : rawDefaultDoc;
+        if (window.location.pathname === '/' || window.location.pathname === defaultRepo.RoutePrefix) {
+          const lastDoc = localStorage.getItem('doc_lens_last_active_' + defaultRepo.ID);
+          if (!lastDoc && manifestDefaultDoc) {
+            await routeTo(manifestDefaultDoc, false, { replaceState: true });
+          } else if (!lastDoc) {
+            renderWelcomeDashboard();
+          }
         }
       }
     }
@@ -345,6 +360,15 @@ function bindDOMElements() {
 
   el.sharedBadge = document.getElementById('sharedBadge');
   el.sharedHomeBtn = document.getElementById('sharedHomeBtn');
+  el.workspaceCtxSep = document.getElementById('workspaceCtxSep');
+  el.workspaceSwitcherBtn = document.getElementById('workspaceSwitcherBtn');
+  el.workspaceCtxDot = document.getElementById('workspaceCtxDot');
+  el.workspaceCtxLabel = document.getElementById('workspaceCtxLabel');
+  el.workspaceSwitcherModal = document.getElementById('workspaceSwitcherModal');
+  el.workspaceSwitcherInput = document.getElementById('workspaceSwitcherInput');
+  el.workspaceSwitcherClearBtn = document.getElementById('workspaceSwitcherClearBtn');
+  el.workspaceSwitcherList = document.getElementById('workspaceSwitcherList');
+  el.workspaceSwitcherFooter = document.getElementById('workspaceSwitcherFooter');
   el.openLocalFolderBtn = document.getElementById('openLocalFolderBtn');
   el.exitLocalFolderBtn = document.getElementById('exitLocalFolderBtn');
   el.langQuickToggleBtn = document.getElementById('langQuickToggleBtn');
@@ -631,7 +655,11 @@ function bindDOMElements() {
     el.searchTabContent.addEventListener('click', () => switchSearchMode('content'));
   }
   if (el.modalSearchScope) {
-    el.modalSearchScope.addEventListener('change', () => triggerModalSearch(true));
+    el.modalSearchScope.addEventListener('change', () => {
+      state.searchModalScope = el.modalSearchScope.value === '' ? '' : 'all';
+      try { localStorage.setItem('doc_lens_search_scope', state.searchModalScope); } catch (_) {}
+      triggerModalSearch(true);
+    });
   }
   if (el.modalSearchResults) {
     el.modalSearchResults.addEventListener('touchmove', () => {

@@ -1,3 +1,4 @@
+import { isMetaDocName, isUtilityRepo } from './repo-meta.js';
 import { safeDecodeURIComponent } from './utils.js';
 
 const STATIC_DATA_BASE = '/static-data';
@@ -132,6 +133,39 @@ function collectRecentFromTree(treeRoot, repo, limit = 30) {
 
 export async function getStaticRecent(repoID, limit = 30, fetchImpl = null, signal = null) {
   const maxItems = Math.max(1, Math.min(100, Number(limit) || 30));
+  if (repoID === 'all') {
+    const cacheKey = '__all__';
+    if (recentCache.has(cacheKey)) {
+      checkAborted(signal);
+      return recentCache.get(cacheKey).slice(0, maxItems);
+    }
+    const repos = await getStaticRepos(fetchImpl, signal);
+    const libRepos = repos.filter((r) => !isUtilityRepo(r));
+    const targets = libRepos.length > 0 ? libRepos : repos;
+    const nonMeta = [];
+    const meta = [];
+    const seenRoutes = new Set();
+    for (const repo of targets) {
+      checkAborted(signal);
+      let list = [];
+      try {
+        list = await getStaticRecent(repo.ID, 40, fetchImpl, signal);
+      } catch (err) {
+        if (err && err.name === 'AbortError') throw err;
+        continue;
+      }
+      for (const item of list) {
+        if (!item || !item.full_route || seenRoutes.has(item.full_route)) continue;
+        seenRoutes.add(item.full_route);
+        if (isMetaDocName(item.name || item.path)) meta.push(item);
+        else nonMeta.push(item);
+      }
+    }
+    const chosen = nonMeta.length > 0 ? nonMeta : meta;
+    chosen.sort((a, b) => (b.mod_time || 0) - (a.mod_time || 0));
+    recentCache.set(cacheKey, chosen);
+    return chosen.slice(0, maxItems);
+  }
   if (recentCache.has(repoID)) {
     checkAborted(signal);
     return recentCache.get(repoID).slice(0, maxItems);

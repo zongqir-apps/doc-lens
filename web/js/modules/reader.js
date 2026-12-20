@@ -1,5 +1,6 @@
 import { fetchDocumentContent } from './api.js';
 import { renderWelcomeDashboard } from './dashboard.js';
+import { renderGlobalDesk } from './desk.js';
 import {
   clearMemoryDocCache,
   DOC_REVALIDATE_MS,
@@ -22,12 +23,14 @@ import { cancelBackgroundPrefetch, scheduleSiblingDirectoryPrefetch } from './pr
 import { openMobileSidebar } from './preferences.js';
 import { cacheCurrentDocOffline } from './pwa-offline.js';
 import { pushAppHistory, replaceAppHistory, showPwaToast, updatePwaBackBtnVisibility } from './pwa.js';
+import { parseRepoDisplay } from './repo-meta.js';
 import { clearSearchHighlights, highlightAndScrollToSearchMatch } from './search.js';
 import { openShareModal } from './share-admin.js';
 import { el, state } from './state.js';
 import { expandPathToNode, findRepoForRoute, getExpandedDirs, loadTree, renderRepoDropdownMenu, restoreSidebarScroll } from './tree.js';
 import { getSavedScrollPos, saveDocScrollPos } from './user-state.js';
 import { cleanDocTitle, copyTextToClipboard, escapeHtml, estimateReadingStats, formatStorageBytes, formatTimeAgo, joinRoute, safeDecodeURIComponent } from './utils.js';
+import { isGlobalDeskEnabled, syncWorkspaceSwitcherUI } from './workspace-switcher.js';
 
 export { clearMemoryDocCache, getMemoryDocEntry, putMemoryDocCache, touchMemoryDocCheckedAt };
 
@@ -278,13 +281,24 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
     state.docAbortController = null;
   }
 
+  if (decodedPath === '/' && isGlobalDeskEnabled()) {
+    document.querySelectorAll('.tree-item-row.active').forEach(r => r.classList.remove('active'));
+    state.isGlobalDesk = true;
+    state.currentDoc = null;
+    renderRepoDropdownMenu();
+    renderRecentReads();
+    renderFavorites();
+    renderGlobalDesk();
+    resetDocScroll();
+    return;
+  }
+
   const targetRepo = findRepoForRoute(decodedPath);
   if (targetRepo && (!state.currentRepo || state.currentRepo.ID !== targetRepo.ID)) {
     state.currentRepo = targetRepo;
     state.expandedDirs = getExpandedDirs(targetRepo.ID);
     const titleEl = document.getElementById('currentRepoName');
-    if (titleEl) titleEl.textContent = targetRepo.Name;
-    renderRepoDropdownMenu();
+    if (titleEl) titleEl.textContent = parseRepoDisplay(targetRepo).shortName;
     // 关键优化：目录树并行异步加载，绝不阻塞正文读取
     loadTree(targetRepo.ID);
     loadRecentCreated(targetRepo.ID);
@@ -292,13 +306,23 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
 
   const cleanPrefix = targetRepo ? '/' + (targetRepo.RoutePrefix || '').replace(/^\/+|\/+$/g, '') : '/';
   if (decodedPath === '/' || decodedPath === cleanPrefix) {
+    state.isGlobalDesk = false;
     document.querySelectorAll('.tree-item-row.active').forEach(r => r.classList.remove('active'));
+    renderRepoDropdownMenu();
     renderRecentReads();
     renderFavorites();
     renderWelcomeDashboard();
     resetDocScroll();
     return;
   }
+
+  state.isGlobalDesk = false;
+  if (typeof document !== 'undefined' && document.body?.classList) {
+    document.body.classList.remove('is-home-view');
+  }
+  if (el.articleContainer) el.articleContainer.classList.remove('is-global-desk');
+  renderRepoDropdownMenu();
+  syncWorkspaceSwitcherUI();
 
   if (targetRepo) {
     try {
@@ -617,10 +641,20 @@ function updateBreadcrumbs(doc) {
   if (!el.headerBreadcrumbs) return;
   const t = window.t || ((k) => k);
   const parts = (doc.rel_path || '').split('/').filter(Boolean);
-  const repoName = doc.repo_name || (state.currentRepo ? state.currentRepo.Name : t('header.repoBreadcrumb'));
+  const repoObj = state.currentRepo || (doc.repo_id ? state.repos.find((r) => r.ID === doc.repo_id) : null);
+  const rawRepoName = doc.repo_name || (repoObj ? repoObj.Name : t('header.repoBreadcrumb'));
+  const repoName = parseRepoDisplay({ Name: rawRepoName, ID: doc.repo_id || repoObj?.ID, RoutePrefix: doc.repo_prefix || repoObj?.RoutePrefix }).shortName;
   const cleanPrefix = '/' + (state.currentRepo?.RoutePrefix || doc.repo_prefix || '').replace(/^\/+|\/+$/g, '');
+  const multiRepo = isGlobalDeskEnabled();
 
   let html = `
+    ${multiRepo ? `
+      <span class="breadcrumb-item breadcrumb-desk" id="breadcrumbDeskBtn" title="${escapeHtml(t('desk.backToDesk'))}" role="button" tabindex="0">
+        ${icon('layout-grid', { size: 13 })}
+        <span>${escapeHtml(t('desk.shortTitle'))}</span>
+      </span>
+      <span class="breadcrumb-separator">/</span>
+    ` : ''}
     <span class="breadcrumb-item breadcrumb-home" id="breadcrumbHomeBtn" title="${escapeHtml(t('article.breadcrumbHomeTitle', { repo: repoName }))}" role="button" tabindex="0">
       ${icon('home', { size: 13 })}
       <span>${escapeHtml(repoName)}</span>
@@ -638,6 +672,18 @@ function updateBreadcrumbs(doc) {
   });
 
   el.headerBreadcrumbs.innerHTML = html;
+
+  const deskBtn = document.getElementById('breadcrumbDeskBtn');
+  if (deskBtn) {
+    const goDesk = (e) => {
+      e.preventDefault();
+      routeTo('/', true);
+    };
+    deskBtn.addEventListener('click', goDesk);
+    deskBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') goDesk(e);
+    });
+  }
 
   const homeBtn = document.getElementById('breadcrumbHomeBtn');
   if (homeBtn) {

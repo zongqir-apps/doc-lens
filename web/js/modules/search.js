@@ -3,6 +3,7 @@ import { icon, SVG_ICONS } from './icons.js';
 import { isLocalFolderActive } from './local-dir-provider.js';
 import { closeAllModals, closeMobileSidebar, closeModal, openModal } from './preferences.js';
 import { routeTo } from './reader.js';
+import { getRepoAccent, matchesRepoQuery, parseRepoDisplay } from './repo-meta.js';
 import { el, state } from './state.js';
 import { extractRecentDocsFromTree } from './tree.js';
 import { escapeHtml, formatTimeAgo, joinRoute } from './utils.js';
@@ -35,9 +36,16 @@ export function openQuickSearchModal(initialQuery = '') {
   if (el.modalSearchScope) {
     const hideScope = !state.repos || state.repos.length <= 1 || isMultiLocaleStaticBook() || isLocalFolderActive() || !!state.staticManifest?.single_book;
     el.modalSearchScope.style.display = hideScope ? 'none' : '';
-    if (!hideScope && state.currentRepo && !el.modalSearchScope.value && el.modalSearchScope.options?.[0]) {
-      const t = window.t || ((k) => k);
-      el.modalSearchScope.options[0].textContent = t('search.scopeCurrentPrefix', { name: state.currentRepo.Name });
+    if (!hideScope) {
+      const savedScope = state.searchModalScope === '' ? '' : 'all';
+      el.modalSearchScope.value = savedScope;
+      if (state.currentRepo && el.modalSearchScope.options) {
+        const t = window.t || ((k) => k);
+        const curOpt = Array.from(el.modalSearchScope.options).find((o) => o.value === '');
+        if (curOpt) {
+          curOpt.textContent = t('search.scopeCurrentPrefix', { name: parseRepoDisplay(state.currentRepo).shortName });
+        }
+      }
     }
   }
 
@@ -145,7 +153,32 @@ export async function triggerModalSearch(immediate = false) {
       signal: controller ? controller.signal : null
     });
     if (seq !== modalSearchSeq) return;
-    state.searchModalResults = Array.isArray(data) ? data : [];
+    let combined = Array.isArray(data) ? data : [];
+    if (mode === 'title' && repoParam === 'all' && Array.isArray(state.repos) && state.repos.length > 1) {
+      const t = window.t || ((k) => k);
+      const repoJumps = state.repos
+        .filter((r) => matchesRepoQuery(r, q))
+        .slice(0, 3)
+        .map((r) => {
+          const disp = parseRepoDisplay(r);
+          return {
+            is_repo_jump: true,
+            repo_id: r.ID,
+            repo_name: disp.shortName,
+            repo_accent: getRepoAccent(r),
+            path: r.RoutePrefix || '/',
+            full_route: joinRoute(r.RoutePrefix || '', '') || '/',
+            title: disp.shortName,
+            snippet: r.Description || disp.subtitle || '',
+            ext: '',
+            jump_label: t('desk.enterPublicationShort')
+          };
+        });
+      if (repoJumps.length > 0) {
+        combined = [...repoJumps, ...combined];
+      }
+    }
+    state.searchModalResults = combined;
     state.searchModalSelectedIndex = state.searchModalResults.length > 0 ? 0 : -1;
     renderSearchResults(state.searchModalResults, q);
   } catch (err) {
@@ -172,20 +205,33 @@ function renderSearchEmptyState() {
   if (!el.modalSearchResults) return;
   if (el.modalSearchCount) el.modalSearchCount.style.display = 'none';
 
+  const scopeVal = el.modalSearchScope ? el.modalSearchScope.value : '';
+  const useGlobalRecent = scopeVal === 'all' && Array.isArray(state.globalRecentCache) && state.globalRecentCache.length > 0;
   const cleanPrefix = joinRoute(state.currentRepo ? state.currentRepo.RoutePrefix || '' : '', '');
-  const recentDocs = extractRecentDocsFromTree(state.treeData, cleanPrefix, 7);
+  const recentDocs = useGlobalRecent ? state.globalRecentCache.slice(0, 7) : extractRecentDocsFromTree(state.treeData, cleanPrefix, 7);
 
   if (recentDocs.length > 0) {
-    const recentItems = recentDocs.map(d => ({
-      repo_id: state.currentRepo?.ID || '',
-      repo_name: state.currentRepo?.Name || '',
-      path: d.path,
-      full_route: d.fullRoute,
-      title: d.name,
-      ext: '.md',
-      mod_time: d.modTime,
-      snippet: formatTimeAgo(d.modTime * 1000)
-    }));
+    const recentItems = useGlobalRecent
+      ? recentDocs.map((d) => ({
+          repo_id: d.repo_id || '',
+          repo_name: parseRepoDisplay({ Name: d.repo_name, ID: d.repo_id }).shortName,
+          path: d.path,
+          full_route: d.full_route,
+          title: (d.name || '').replace(/\.(md|markdown|mdown)$/i, ''),
+          ext: '.md',
+          mod_time: d.mod_time,
+          snippet: formatTimeAgo((d.mod_time || 0) * 1000)
+        }))
+      : recentDocs.map(d => ({
+          repo_id: state.currentRepo?.ID || '',
+          repo_name: parseRepoDisplay(state.currentRepo).shortName,
+          path: d.path,
+          full_route: d.fullRoute,
+          title: d.name,
+          ext: '.md',
+          mod_time: d.modTime,
+          snippet: formatTimeAgo(d.modTime * 1000)
+        }));
 
     state.searchModalResults = recentItems;
     state.searchModalSelectedIndex = 0;
@@ -314,14 +360,23 @@ function renderSearchResults(items, query) {
       iconSvg = SVG_ICONS.code;
     }
 
+    const isJump = !!item.is_repo_jump;
+    const repoObj = item.repo_id ? (state.repos || []).find((r) => r.ID === item.repo_id) : null;
+    const repoShort = repoObj ? parseRepoDisplay(repoObj).shortName : (item.repo_name ? parseRepoDisplay({ Name: item.repo_name, ID: item.repo_id }).shortName : '');
+    const repoAccent = item.repo_accent || (repoObj ? getRepoAccent(repoObj) : '');
+    const iconSvgToUse = isJump ? icon('book-open', { size: 14, strokeWidth: 2, color: repoAccent || undefined }) : iconSvg;
+    const badgeHtml = isJump
+      ? `<span class="search-item-repo-badge is-jump">${escapeHtml(item.jump_label || 'Enter')}</span>`
+      : (repoShort ? `<span class="search-item-repo-badge">${repoAccent ? `<span class="desk-micro-dot" style="background-color:${escapeHtml(repoAccent)};"></span>` : ''}${escapeHtml(repoShort)}</span>` : '');
+
     return `
-      <div class="search-result-item ${isSelected ? 'selected' : ''}" data-index="${idx}">
+      <div class="search-result-item ${isJump ? 'is-repo-jump' : ''} ${isSelected ? 'selected' : ''}" data-index="${idx}">
         <div class="search-item-header">
           <div class="search-item-title-wrap">
-            <span class="search-item-icon">${iconSvg}</span>
+            <span class="search-item-icon">${iconSvgToUse}</span>
             <span>${highlightedTitle}</span>
           </div>
-          ${item.repo_name ? `<span class="search-item-repo-badge">${escapeHtml(item.repo_name)}</span>` : ''}
+          ${badgeHtml}
         </div>
         <div class="search-item-path">${highlightedPath}</div>
         ${snippetHtml}

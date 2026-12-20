@@ -1,6 +1,7 @@
 import { syncStaticBookLocale } from './api.js';
 import { clearPrivateSessionState } from './auth.js';
 import { renderWelcomeDashboard } from './dashboard.js';
+import { renderGlobalDesk } from './desk.js';
 import { attachModalFocusTrap, focusInitialModalControl, isConfirmDialogOpen, positionAnchoredPopover, resolveConfirmDialog, showConfirmDialog } from './dialog.js';
 import { loadRecentCreated, renderFavorites, renderRecentReads } from './favorites.js';
 import { SVG_ICONS } from './icons.js';
@@ -17,6 +18,7 @@ import { el, pwaState, state } from './state.js';
 import { toggleDesktopSidebar, toggleDesktopToc } from './toc.js';
 import { closeRepoDropdown, selectRepo } from './tree.js';
 import { resolveEffectiveTheme } from './utils.js';
+import { syncWorkspaceSwitcherUI } from './workspace-switcher.js';
 
 export { initFabDragAndPosition } from './fab.js';
 
@@ -422,6 +424,7 @@ export function initI18nListener() {
     if (repoTitleEl && state.currentRepo && state.currentRepo.Name) {
       repoTitleEl.textContent = state.currentRepo.Name;
     }
+    syncWorkspaceSwitcherUI();
     refreshShareChannelI18n();
 
     // 刷新当前文档渲染或专栏渲染
@@ -435,7 +438,8 @@ export function initI18nListener() {
       } else if (state.currentDoc) {
         renderDocument(state.currentDoc);
       } else if (!state.isShareMode && state.repos && state.repos.length > 0) {
-        renderWelcomeDashboard();
+        if (state.isGlobalDesk) renderGlobalDesk();
+        else renderWelcomeDashboard();
       }
     }
 
@@ -606,6 +610,9 @@ export function openModal(modalEl) {
 export function closeModal(modalEl) {
   if (!modalEl) return;
   modalEl.classList.remove('open');
+  if (modalEl.id === 'workspaceSwitcherModal') {
+    document.getElementById('workspaceSwitcherBtn')?.setAttribute('aria-expanded', 'false');
+  }
   if (typeof hideFocusPill === 'function') {
     hideFocusPill();
   }
@@ -618,6 +625,7 @@ export function closeModal(modalEl) {
 export function closeAllModals() {
   if (isConfirmDialogOpen()) resolveConfirmDialog(false);
   document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('open'));
+  document.getElementById('workspaceSwitcherBtn')?.setAttribute('aria-expanded', 'false');
   document.body.classList.remove('modal-open');
   restoreModalFocus();
 }

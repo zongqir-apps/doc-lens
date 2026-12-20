@@ -1,7 +1,9 @@
 import { fetchRecentDocs } from './api.js';
 import { icon, SVG_ICONS } from './icons.js';
+import { isLocalFolderActive } from './local-dir-provider.js';
 import { closeMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
+import { getRepoAccent, parseRepoDisplay, shouldUseGlobalDesk } from './repo-meta.js';
 import { el, state } from './state.js';
 import { expandPathToNode, findRepoForRoute, selectRepo, setDirExpanded } from './tree.js';
 import { pushUserStatePatch } from './user-state.js';
@@ -212,9 +214,10 @@ export function renderFavorites() {
     card.href = item.fullRoute || item.path;
 
     const timeAgo = formatTimeAgo(item.timestamp);
-    const displaySubtitle = isDir 
-      ? `${escapeHtml(item.repoName || '知识库')} · ${escapeHtml(item.path || '')}` 
-      : escapeHtml(item.path.split('/').slice(0, -1).join('/') || '/');
+    const matchedRepo = item.repoId ? (state.repos || []).find(r => r.ID === item.repoId) : findRepoForRoute(item.fullRoute || item.path);
+    const repoLabel = matchedRepo ? parseRepoDisplay(matchedRepo).shortName : (item.repoName ? parseRepoDisplay({ Name: item.repoName }).shortName : '');
+    const pathPart = isDir ? (item.path || '') : (item.path.split('/').slice(0, -1).join('/') || '/');
+    const displaySubtitle = escapeHtml(repoLabel ? `${repoLabel} · ${pathPart}` : pathPart);
 
     const iconHtml = isDir 
       ? `<div class="recent-item-icon" style="color:#f59e0b;">${SVG_ICONS.folderOpen}</div>`
@@ -297,10 +300,14 @@ export function renderRecentReads() {
     allRecent = JSON.parse(localStorage.getItem('doc_lens_recent_reads') || '[]');
   } catch (e) {}
 
-  // 按当前选中仓库进行物理隔离过滤
   const currentRepo = state.currentRepo;
+  const showGlobalRecent = shouldUseGlobalDesk(state.repos, {
+    isShareMode: !!state.isShareMode,
+    isLocalFolder: isLocalFolderActive(),
+    singleBook: !!state.staticManifest?.single_book
+  });
   let recent = allRecent;
-  if (currentRepo) {
+  if (!showGlobalRecent && currentRepo) {
     recent = allRecent.filter(r => {
       if (r.repoId) return r.repoId === currentRepo.ID;
       // 兼容历史老数据：按路由前缀反查归属仓库
@@ -314,7 +321,7 @@ export function renderRecentReads() {
       secEl.classList.add('collapsed');
     }
     const emptyRecentTxt = window.t ? window.t('sidebar.emptyRecentReads') : '暂无最近阅读记录';
-    listEl.innerHTML = `<div class="section-empty-hint">${currentRepo ? `「${escapeHtml(currentRepo.Name)}」` : ''}${emptyRecentTxt}</div>`;
+    listEl.innerHTML = `<div class="section-empty-hint">${(!showGlobalRecent && currentRepo) ? `「${escapeHtml(parseRepoDisplay(currentRepo).shortName)}」` : ''}${emptyRecentTxt}</div>`;
     return;
   }
 
@@ -331,15 +338,19 @@ export function renderRecentReads() {
 
     const timeAgo = formatTimeAgo(item.timestamp);
     const dirPath = item.path.split('/').slice(0, -1).join('/') || '/';
+    const matchedRepo = item.repoId ? (state.repos || []).find(r => r.ID === item.repoId) : findRepoForRoute(item.path);
+    const repoAccent = matchedRepo ? getRepoAccent(matchedRepo) : '';
+    const repoShort = matchedRepo ? parseRepoDisplay(matchedRepo).shortName : (item.repoName ? parseRepoDisplay({ Name: item.repoName }).shortName : '');
+    const subtitleText = showGlobalRecent && repoShort ? `${repoShort} · ${dirPath}` : dirPath;
 
     card.innerHTML = `
-      <div class="recent-item-icon">${SVG_ICONS.markdown}</div>
+      <div class="recent-item-icon">${repoAccent && showGlobalRecent ? `<span class="desk-micro-dot" style="background-color:${escapeHtml(repoAccent)};width:8px;height:8px;"></span>` : SVG_ICONS.markdown}</div>
       <div class="recent-item-content">
         <div class="recent-item-top">
           <span class="recent-item-title" title="${escapeHtml(item.name)}">${escapeHtml(cleanDocTitle(item.name))}</span>
           <span class="recent-item-time">${timeAgo}</span>
         </div>
-        <div class="recent-item-path" title="${escapeHtml(dirPath)}">${escapeHtml(dirPath)}</div>
+        <div class="recent-item-path" title="${escapeHtml(subtitleText)}">${escapeHtml(subtitleText)}</div>
       </div>
     `;
 
@@ -355,7 +366,12 @@ export function renderRecentReads() {
 
 export function clearRecentReads() {
   try {
-    if (!state.currentRepo) {
+    const showGlobalRecent = shouldUseGlobalDesk(state.repos, {
+      isShareMode: !!state.isShareMode,
+      isLocalFolder: isLocalFolderActive(),
+      singleBook: !!state.staticManifest?.single_book
+    });
+    if (!state.currentRepo || showGlobalRecent) {
       localStorage.removeItem('doc_lens_recent_reads');
       pushUserStatePatch({ recent_reads: [] });
     } else {
