@@ -184,9 +184,20 @@ textarea {
 }
 
 :root.is-wco .header-left > .btn.btn-icon-only,
+:root.is-wco .header-right > .btn-excerpts-hub,
+:root.is-wco .header-right > .btn-listen-queue,
+:root.is-wco .header-right > .btn-shares-hub,
 :root.is-wco .header-right > .font-dropdown-container > .font-toggle-btn {
   width: 28px;
+  min-width: 28px;
   padding: 0;
+}
+
+:root.is-wco .header-right > .btn-excerpts-hub .excerpts-count-badge,
+:root.is-wco .header-right > .btn-listen-queue .listen-count-badge,
+:root.is-wco .header-right > .btn-shares-hub .shares-count-badge {
+  top: 0;
+  right: 0;
 }
 
 :root.is-wco .header-left > .btn svg,

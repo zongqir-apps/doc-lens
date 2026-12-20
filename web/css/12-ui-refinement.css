@@ -36,7 +36,8 @@
   color: var(--text-primary);
 }
 
-/* 顶栏极简无文字小图标模式：听文章与公开链接收口为紧凑 32x32 图标钮 + 角落微角标 */
+/* 顶栏极简无文字小图标模式：摘录本、听文章与公开链接统一收口为紧凑 32x32 图标钮 + 同水平线角落微角标 */
+.header-right > .btn-excerpts-hub,
 .header-right > .btn-listen-queue,
 .header-right > .btn-shares-hub {
   width: 32px;
@@ -48,11 +49,13 @@
   border-radius: 8px;
 }
 
+.header-right > .btn-excerpts-hub .btn-text,
 .header-right > .btn-listen-queue .btn-text,
 .header-right > .btn-shares-hub .btn-text {
   display: none;
 }
 
+.header-right > .btn-excerpts-hub .excerpts-count-badge,
 .header-right > .btn-listen-queue .listen-count-badge,
 .header-right > .btn-shares-hub .shares-count-badge {
   position: absolute;
@@ -62,6 +65,7 @@
   height: 14px;
   padding: 0 3px;
   font-size: 9px;
+  font-weight: 700;
   line-height: 1;
   border: 1.5px solid var(--bg-app);
   box-sizing: border-box;
@@ -132,6 +136,7 @@
     display: none !important;
   }
 
+  .header-right .btn-excerpts-hub,
   .header-right .btn-listen-queue,
   .header-right .btn-shares-hub {
     width: 34px !important;
@@ -142,11 +147,13 @@
     position: relative !important;
   }
 
+  .header-right .btn-excerpts-hub .btn-text,
   .header-right .btn-listen-queue .btn-text,
   .header-right .btn-shares-hub .btn-text {
     display: none !important;
   }
 
+  .header-right .btn-excerpts-hub .excerpts-count-badge,
   .header-right .btn-listen-queue .listen-count-badge,
   .header-right .btn-shares-hub .shares-count-badge {
     position: absolute !important;
