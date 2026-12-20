@@ -13,6 +13,7 @@ export const state = {
   ttsEnabled: true,
   isStaticMode: false,
   isPaseoEmbed: false,
+  rawInlineImages: null,
   isLocalFolderMode: false,
   staticManifest: null,
   capabilities: {

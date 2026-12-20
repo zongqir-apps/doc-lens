@@ -13,7 +13,8 @@ let initPayload = null;
 let initWaiters = [];
 let bridgeCallbacks = {
   onTheme: null,
-  onNavigate: null
+  onNavigate: null,
+  onRenderRaw: null
 };
 
 export function getPaseoPlatform() {
@@ -87,6 +88,13 @@ function handleInboundMessage(event) {
     return;
   }
 
+  if (data.type === 'doclens:renderRaw') {
+    if (typeof bridgeCallbacks.onRenderRaw === 'function') {
+      bridgeCallbacks.onRenderRaw(data);
+    }
+    return;
+  }
+
   if (data.type === 'doclens:rpc:res') {
     const id = data.id;
     const entry = pendingRpcMap.get(id);
@@ -110,7 +118,8 @@ function handleInboundMessage(event) {
 export function initPaseoBridge(callbacks = {}) {
   bridgeCallbacks = {
     onTheme: typeof callbacks.onTheme === 'function' ? callbacks.onTheme : null,
-    onNavigate: typeof callbacks.onNavigate === 'function' ? callbacks.onNavigate : null
+    onNavigate: typeof callbacks.onNavigate === 'function' ? callbacks.onNavigate : null,
+    onRenderRaw: typeof callbacks.onRenderRaw === 'function' ? callbacks.onRenderRaw : null
   };
   if (typeof window === 'undefined') return;
   if (!bridgeInitialized) {
@@ -181,6 +190,17 @@ export async function bootstrapPaseoEmbedApp(deps) {
   }
   deps.state.authenticated = true;
   deps.applyTtsCapability(false);
+  if (initData?.mode === 'raw' && typeof deps.renderRawMarkdown === 'function') {
+    if (typeof document !== 'undefined') {
+      document.body?.classList.add('is-paseo-raw');
+      if (initData.autoHeight) {
+        document.documentElement?.classList.add('is-paseo-autoheight');
+        document.body?.classList.add('is-paseo-autoheight');
+      }
+    }
+    deps.renderRawMarkdown(initData);
+    return;
+  }
   await deps.syncUserStateFromServer();
   deps.renderFavorites();
   deps.renderRecentReads();
@@ -209,5 +229,53 @@ export function __resetPaseoBridgeForTest() {
   initResolved = false;
   initPayload = null;
   initWaiters = [];
-  bridgeCallbacks = { onTheme: null, onNavigate: null };
+  bridgeCallbacks = { onTheme: null, onNavigate: null, onRenderRaw: null };
+}
+
+let rawHeadingTimer = null;
+
+export function applyEmbedRawStyling(p, applyTheme) {
+  if (!p || typeof p !== 'object') return;
+  if (typeof p.isDark === 'boolean') applyTheme(p.isDark ? 'dark' : 'light');
+  else if (typeof p.theme?.isDark === 'boolean') applyTheme(p.theme.isDark ? 'dark' : 'light');
+  if (typeof document === 'undefined') return;
+  if (typeof p.fontSize === 'number' && p.fontSize > 0) {
+    document.documentElement.style.setProperty('--embed-font-size', `${p.fontSize}px`);
+  }
+  if (p.fontStyle === 'serif' || p.fontStyle === 'default') {
+    document.body?.classList.toggle('is-paseo-serif', p.fontStyle === 'serif');
+  }
+  const bg = typeof p.bgColor === 'string' ? p.bgColor.trim() : '';
+  if (bg && /^#[0-9a-fA-F]{3,8}$/.test(bg)) {
+    document.documentElement.style.setProperty('--bg-primary', bg);
+    if (document.body) document.body.style.background = bg;
+  } else {
+    document.documentElement.style.removeProperty('--bg-primary');
+    if (document.body) document.body.style.background = '';
+  }
+}
+
+export function scheduleRawHeadingOffsets(articleBody) {
+  if (typeof window === 'undefined' || !articleBody) return;
+  if (rawHeadingTimer) {
+    clearTimeout(rawHeadingTimer);
+    rawHeadingTimer = null;
+  }
+  const measure = () => {
+    const nodes = articleBody.querySelectorAll('h1, h2, h3, h4');
+    const offsets = [];
+    nodes.forEach((node) => {
+      offsets.push(Math.round(node.getBoundingClientRect().top + (window.scrollY || 0)));
+    });
+    postPaseoAction('doclens:headingOffsets', { offsets });
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(measure);
+  } else {
+    measure();
+  }
+  rawHeadingTimer = setTimeout(() => {
+    rawHeadingTimer = null;
+    measure();
+  }, 260);
 }

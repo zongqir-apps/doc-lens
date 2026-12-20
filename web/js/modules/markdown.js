@@ -323,9 +323,30 @@ function resolveMarkdownImages() {
   el.articleBody.querySelectorAll('.markdown-body img').forEach(img => {
     const src = img.getAttribute('src');
     if (!src) return;
-    const resolved = resolveAssetUrl(src);
     const alt = img.getAttribute('alt');
     img.setAttribute('title', alt ? t('article.imgZoomHintWithAlt', { alt }) : t('article.imgZoomHint'));
+
+    if (embedMode && state.rawInlineImages && typeof state.rawInlineImages === 'object') {
+      const stripped = src.replace(/^\.\//, '');
+      const decoded = safeDecodeURIComponent(src);
+      const decodedStripped = decoded.replace(/^\.\//, '');
+      const inlined =
+        state.rawInlineImages[src] ||
+        state.rawInlineImages[stripped] ||
+        state.rawInlineImages[decoded] ||
+        state.rawInlineImages[decodedStripped];
+      if (inlined) {
+        img.setAttribute('src', inlined);
+        img.addEventListener('click', (e) => {
+          if (img.closest('a')) return;
+          e.stopPropagation();
+          openImageLightbox(img.src, alt || '');
+        });
+        return;
+      }
+    }
+
+    const resolved = resolveAssetUrl(src);
 
     if (embedMode && resolved && resolved.startsWith('/raw/')) {
       img.removeAttribute('src');

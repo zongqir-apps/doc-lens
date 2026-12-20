@@ -137,3 +137,52 @@ body.is-paseo-embed .embed-img-fallback {
     padding: 14px 12px 84px;
   }
 }
+
+/* 单篇纯正文渲染模式（FilePanel / 伴读共舞 / 上传器预览共用） */
+body.is-paseo-raw .header,
+body.is-paseo-raw .sidebar,
+body.is-paseo-raw .sidebar-overlay,
+body.is-paseo-raw .toc-sidebar,
+body.is-paseo-raw .desktop-sidebar-float-btn,
+body.is-paseo-raw .article-header,
+body.is-paseo-raw .doc-pagination,
+body.is-paseo-raw .fab-container,
+body.is-paseo-raw .mobile-toc-fab {
+  display: none !important;
+}
+
+body.is-paseo-raw .main-workspace,
+body.is-paseo-raw .content-area {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body.is-paseo-raw .article-container {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 12px 16px 28px;
+}
+
+body.is-paseo-raw .markdown-body {
+  font-size: var(--embed-font-size, 15px);
+}
+
+body.is-paseo-serif .markdown-body {
+  font-family: 'Source Han Serif SC', 'Noto Serif CJK SC', 'Songti SC', Georgia, serif;
+}
+
+html.is-paseo-autoheight,
+body.is-paseo-autoheight,
+body.is-paseo-autoheight .main-workspace,
+body.is-paseo-autoheight .content-area {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+body.is-paseo-autoheight .article-container {
+  padding: 4px 2px 12px;
+  max-width: none;
+}
