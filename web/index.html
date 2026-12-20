@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="doclens-version" content="__DOCLENS_VERSION__">
   <meta name="doclens-asset-hashes" content="__DOCLENS_ASSET_HASHES__">
-  <meta name="theme-color" content="#ffffff" id="metaThemeColor">
+  <meta name="theme-color" content="#f3f3f2" id="metaThemeColor">
   <script data-cfasync="false" src="/js/theme-boot.js"></script>
   <!--__DOCLENS_IMPORTMAP__-->
   <meta name="mobile-web-app-capable" content="yes">
@@ -62,18 +62,23 @@
         <div class="brand-logo-icon">
           <svg class="brand-logo-svg" viewBox="0 0 512 512" width="28" height="28" aria-hidden="true">
             <defs>
-              <linearGradient id="doclensHeaderMint" x1="0%" y1="0%" x2="100%" y2="100%">
+              <linearGradient id="doclensHeaderMintLight" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stop-color="#14b8a6"/>
                 <stop offset="100%" stop-color="#0ea5e9"/>
               </linearGradient>
+              <linearGradient id="doclensHeaderMintDark" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#2dd4bf"/>
+                <stop offset="100%" stop-color="#38bdf8"/>
+              </linearGradient>
             </defs>
-            <path d="M 128.8,16.0 L 383.2,16.0 C 471.0,16.0 496.0,41.0 496.0,128.8 L 496.0,383.2 C 496.0,471.0 471.0,496.0 383.2,496.0 L 128.8,496.0 C 41.0,496.0 16.0,471.0 16.0,383.2 L 16.0,128.8 C 16.0,41.0 41.0,16.0 128.8,16.0 Z" fill="#f8fafc"/>
-            <path d="M 130.4,19.0 L 381.6,19.0 C 468.4,19.0 493.0,43.6 493.0,130.4 L 493.0,381.6 C 493.0,468.4 468.4,493.0 381.6,493.0 L 130.4,493.0 C 43.6,493.0 19.0,468.4 19.0,381.6 L 19.0,130.4 C 19.0,43.6 43.6,19.0 130.4,19.0 Z" fill="none" stroke="#cbd5e1" stroke-width="6"/>
-            <rect x="166" y="88" width="232" height="316" rx="44" transform="rotate(11 282 246)" fill="#99f6e4" fill-opacity="0.92"/>
-            <path d="M 134 110 L 240 110 C 328 110 388 168 388 256 C 388 344 328 402 240 402 L 134 402 Q 112 402 112 380 L 112 132 Q 112 110 134 110 Z" fill="url(#doclensHeaderMint)"/>
-            <path d="M 188 174 L 238 174 C 288 174 320 204 320 256 C 320 308 288 338 238 338 L 188 338 Q 178 338 178 328 L 178 184 Q 178 174 188 174 Z" fill="#ffffff"/>
-            <rect x="206" y="218" width="68" height="24" rx="12" fill="#0ea5e9"/>
-            <rect x="206" y="262" width="46" height="24" rx="12" fill="#2dd4bf"/>
+            <path class="brand-mark-bg" d="M 128.8,16.0 L 383.2,16.0 C 471.0,16.0 496.0,41.0 496.0,128.8 L 496.0,383.2 C 496.0,471.0 471.0,496.0 383.2,496.0 L 128.8,496.0 C 41.0,496.0 16.0,471.0 16.0,383.2 L 16.0,128.8 C 16.0,41.0 41.0,16.0 128.8,16.0 Z"/>
+            <path class="brand-mark-rim" d="M 130.4,19.0 L 381.6,19.0 C 468.4,19.0 493.0,43.6 493.0,130.4 L 493.0,381.6 C 493.0,468.4 468.4,493.0 381.6,493.0 L 130.4,493.0 C 43.6,493.0 19.0,468.4 19.0,381.6 L 19.0,130.4 C 19.0,43.6 43.6,19.0 130.4,19.0 Z"/>
+            <rect class="brand-mark-back" x="166" y="88" width="232" height="316" rx="44" transform="rotate(11 282 246)"/>
+            <path class="brand-mark-d-light" d="M 134 110 L 240 110 C 328 110 388 168 388 256 C 388 344 328 402 240 402 L 134 402 Q 112 402 112 380 L 112 132 Q 112 110 134 110 Z" fill="url(#doclensHeaderMintLight)"/>
+            <path class="brand-mark-d-dark" d="M 134 110 L 240 110 C 328 110 388 168 388 256 C 388 344 328 402 240 402 L 134 402 Q 112 402 112 380 L 112 132 Q 112 110 134 110 Z" fill="url(#doclensHeaderMintDark)"/>
+            <path class="brand-mark-inner" d="M 188 174 L 238 174 C 288 174 320 204 320 256 C 320 308 288 338 238 338 L 188 338 Q 178 338 178 328 L 178 184 Q 178 174 188 174 Z"/>
+            <rect class="brand-mark-bar1" x="206" y="218" width="68" height="24" rx="12"/>
+            <rect class="brand-mark-bar2" x="206" y="262" width="46" height="24" rx="12"/>
           </svg>
         </div>
         <span class="brand-name">DocLens</span>
@@ -1227,7 +1232,27 @@
       </div>
       <div class="podcast-sheet-body">
         <div class="podcast-cover-wrap" id="podcastCoverWrap">
-          <img src="/icons/icon-192.png" alt="DocLens Podcast" class="podcast-cover-img">
+          <svg class="brand-logo-svg" viewBox="0 0 512 512" width="128" height="128" role="img" aria-label="DocLens Podcast">
+            <defs>
+              <linearGradient id="doclensPodcastMintLight" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#14b8a6"/>
+                <stop offset="100%" stop-color="#0ea5e9"/>
+              </linearGradient>
+              <linearGradient id="doclensPodcastMintDark" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#2dd4bf"/>
+                <stop offset="100%" stop-color="#38bdf8"/>
+              </linearGradient>
+            </defs>
+            <rect class="brand-mark-bg" x="0" y="0" width="512" height="512"/>
+            <g transform="translate(256 256) scale(0.94) translate(-256 -256)">
+              <rect class="brand-mark-back" x="166" y="88" width="232" height="316" rx="44" transform="rotate(11 282 246)"/>
+              <path class="brand-mark-d-light" d="M 134 110 L 240 110 C 328 110 388 168 388 256 C 388 344 328 402 240 402 L 134 402 Q 112 402 112 380 L 112 132 Q 112 110 134 110 Z" fill="url(#doclensPodcastMintLight)"/>
+              <path class="brand-mark-d-dark" d="M 134 110 L 240 110 C 328 110 388 168 388 256 C 388 344 328 402 240 402 L 134 402 Q 112 402 112 380 L 112 132 Q 112 110 134 110 Z" fill="url(#doclensPodcastMintDark)"/>
+              <path class="brand-mark-inner" d="M 188 174 L 238 174 C 288 174 320 204 320 256 C 320 308 288 338 238 338 L 188 338 Q 178 338 178 328 L 178 184 Q 178 174 188 174 Z"/>
+              <rect class="brand-mark-bar1" x="206" y="218" width="68" height="24" rx="12"/>
+              <rect class="brand-mark-bar2" x="206" y="262" width="46" height="24" rx="12"/>
+            </g>
+          </svg>
           <div class="podcast-wave" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
         </div>
         <div class="podcast-title" id="sheetTrackTitle" data-i18n="audio.noTrack">未加载音频</div>
