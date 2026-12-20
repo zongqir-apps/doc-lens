@@ -264,6 +264,10 @@ func (am *AnnotationManager) List(repoID, route, query string) []AnnotationItem 
 	return out
 }
 
+func normalizeAnnotationQuoteKey(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
 func (am *AnnotationManager) CreateOrUpsert(in AnnotationItem) (AnnotationItem, error) {
 	now := time.Now().UnixMilli()
 	item, ok := sanitizeAnnotationItem(in, now)
@@ -289,6 +293,19 @@ func (am *AnnotationManager) CreateOrUpsert(in AnnotationItem) (AnnotationItem, 
 				return AnnotationItem{}, err
 			}
 			return item, nil
+		}
+	}
+
+	itemQuoteKey := normalizeAnnotationQuoteKey(item.Quote)
+	for _, existing := range am.items {
+		if existing.Route != item.Route || normalizeAnnotationQuoteKey(existing.Quote) != itemQuoteKey {
+			continue
+		}
+		sameCtx := existing.Prefix == item.Prefix && existing.Suffix == item.Suffix
+		eitherEmptyCtx := (existing.Prefix == "" && existing.Suffix == "") || (item.Prefix == "" && item.Suffix == "")
+		sameHeading := item.HeadingID != "" && existing.HeadingID != "" && existing.HeadingID == item.HeadingID
+		if sameCtx || eitherEmptyCtx || sameHeading {
+			return existing, nil
 		}
 	}
 

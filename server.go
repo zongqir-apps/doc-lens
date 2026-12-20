@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"embed"
@@ -20,6 +21,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -139,15 +141,94 @@ func (w *rotatingLogWriter) Close() error {
 }
 
 var indexAssetVersionRe = regexp.MustCompile(`(href|src)="(\/(?:css\/[^"?]+|js\/[^"?]+|icons\/[^"?]+|favicon\.svg|favicon\.ico|manifest\.webmanifest))(?:\?v=[^"]*)?"`)
+var indexStylesheetLinkRe = regexp.MustCompile(`(?m)^[ \t]*<link rel="stylesheet" href="(\/css\/[^"?]+)(?:\?v=[^"]*)?">[ \t]*\r?\n?`)
 var manifestIconVersionRe = regexp.MustCompile(`"(\/icons\/[^"?]+)(?:\?v=[^"]*)?"`)
+var staticESMImportRe = regexp.MustCompile(`(?m)^\s*import\s+(?:[\s\S]*?\s+from\s+)?['"](\.[^'"]+)['"]`)
+
+func collectStaticStartupModules(webFS fs.FS) map[string]bool {
+	visited := make(map[string]bool)
+	result := make(map[string]bool)
+	queue := []string{"js/app.js"}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		if visited[cur] {
+			continue
+		}
+		visited[cur] = true
+		data, err := fs.ReadFile(webFS, cur)
+		if err != nil {
+			continue
+		}
+		baseDir := filepath.ToSlash(filepath.Dir(cur))
+		for _, m := range staticESMImportRe.FindAllSubmatch(data, -1) {
+			if len(m) != 2 {
+				continue
+			}
+			rel := string(m[1])
+			next := filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, rel)))
+			if strings.HasPrefix(next, "js/modules/") && strings.HasSuffix(next, ".js") {
+				result["/"+next] = true
+			}
+			if !visited[next] {
+				queue = append(queue, next)
+			}
+		}
+	}
+	return result
+}
 
 type webAssetBundle struct {
 	indexHTML        []byte
+	indexHTMLGzip    []byte
 	swJS             []byte
+	swJSGzip         []byte
 	manifestJSON     []byte
+	manifestGzip     []byte
+	cssBundle        []byte
+	cssBundleGzip    []byte
+	cssBundlePath    string
+	bundledCSSFiles  map[string]bool
 	appVersion       string
 	hashes           map[string]string
 	importMapCSPHash string
+}
+
+func gzipBytes(data []byte) []byte {
+	if len(data) == 0 {
+		return nil
+	}
+	var buf bytes.Buffer
+	gw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err != nil {
+		gw = gzip.NewWriter(&buf)
+	}
+	if _, err := gw.Write(data); err != nil {
+		_ = gw.Close()
+		return nil
+	}
+	if err := gw.Close(); err != nil {
+		return nil
+	}
+	return buf.Bytes()
+}
+
+func writePrecompressed(w http.ResponseWriter, r *http.Request, raw, gz []byte) {
+	if r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if len(gz) > 0 && r.Header.Get("Range") == "" && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") && w.Header().Get("Content-Encoding") == "" {
+		if etag := w.Header().Get("ETag"); etag != "" && !strings.HasPrefix(etag, "W/") {
+			w.Header().Set("ETag", "W/"+etag)
+		}
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", strconv.Itoa(len(gz)))
+		_, _ = w.Write(gz)
+		return
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
+	_, _ = w.Write(raw)
 }
 
 func isLazyVendorAsset(rel string) bool {
@@ -232,9 +313,12 @@ func buildWebAssetBundle(webFS fs.FS) (*webAssetBundle, error) {
 		sb.WriteString(`<script type="importmap">`)
 		sb.Write(importMapJSON)
 		sb.WriteString(`</script>`)
+		startupMods := collectStaticStartupModules(webFS)
 		modPaths := make([]string, 0, len(imports))
 		for k := range imports {
-			modPaths = append(modPaths, k)
+			if len(startupMods) == 0 || startupMods[k] {
+				modPaths = append(modPaths, k)
+			}
 		}
 		sort.Strings(modPaths)
 		for _, k := range modPaths {
@@ -264,7 +348,61 @@ func buildWebAssetBundle(webFS fs.FS) (*webAssetBundle, error) {
 		hashes["/manifest.webmanifest"] = hex.EncodeToString(sum[:4])
 	}
 
-	out := indexAssetVersionRe.ReplaceAllFunc(rawHTML, func(match []byte) []byte {
+	// 启动期按 index.html 原始层叠序合并所有首屏 CSS 为单文件 /css/bundle.css（保持 line 1 @layer 声明）
+	cssBundlePath := "/css/bundle.css"
+	bundledCSSFiles := make(map[string]bool)
+	var cssBuilder strings.Builder
+	cssMatches := indexStylesheetLinkRe.FindAllSubmatch(rawHTML, -1)
+	for _, m := range cssMatches {
+		if len(m) != 2 {
+			continue
+		}
+		cssURLPath := string(m[1])
+		rel := strings.TrimPrefix(cssURLPath, "/")
+		if isLazyVendorAsset(rel) {
+			continue
+		}
+		data, rErr := fs.ReadFile(webFS, rel)
+		if rErr != nil {
+			continue
+		}
+		if cssBuilder.Len() > 0 {
+			cssBuilder.WriteString("\n/* ")
+			cssBuilder.WriteString(cssURLPath)
+			cssBuilder.WriteString(" */\n")
+		}
+		cssBuilder.Write(data)
+		bundledCSSFiles[rel] = true
+	}
+	var cssBundleBytes []byte
+	if cssBuilder.Len() > 0 {
+		cssBundleBytes = []byte(cssBuilder.String())
+		sum := sha256.Sum256(cssBundleBytes)
+		hashes[cssBundlePath] = hex.EncodeToString(sum[:4])
+	}
+
+	out := rawHTML
+	if len(cssBundleBytes) > 0 {
+		replacedFirstCSS := false
+		bundleTag := fmt.Sprintf(`  <link rel="stylesheet" href="%s?v=%s">`+"\n", cssBundlePath, hashes[cssBundlePath])
+		out = indexStylesheetLinkRe.ReplaceAllFunc(out, func(match []byte) []byte {
+			sub := indexStylesheetLinkRe.FindSubmatch(match)
+			if len(sub) != 2 {
+				return match
+			}
+			rel := strings.TrimPrefix(string(sub[1]), "/")
+			if !bundledCSSFiles[rel] {
+				return match
+			}
+			if !replacedFirstCSS {
+				replacedFirstCSS = true
+				return []byte(bundleTag)
+			}
+			return nil
+		})
+	}
+
+	out = indexAssetVersionRe.ReplaceAllFunc(out, func(match []byte) []byte {
 		sub := indexAssetVersionRe.FindSubmatch(match)
 		if len(sub) != 3 {
 			return match
@@ -279,7 +417,7 @@ func buildWebAssetBundle(webFS fs.FS) (*webAssetBundle, error) {
 
 	lazyAssetHashes := make(map[string]string)
 	for assetPath, hash := range hashes {
-		if isLazyVendorAsset(strings.TrimPrefix(assetPath, "/")) || strings.HasPrefix(assetPath, "/icons/") {
+		if isLazyVendorAsset(strings.TrimPrefix(assetPath, "/")) || strings.HasPrefix(assetPath, "/icons/") || assetPath == "/js/i18n-en.js" {
 			lazyAssetHashes[assetPath] = hash
 		}
 	}
@@ -289,14 +427,20 @@ func buildWebAssetBundle(webFS fs.FS) (*webAssetBundle, error) {
 	htmlStr = strings.ReplaceAll(htmlStr, "__DOCLENS_ASSET_HASHES__", html.EscapeString(string(lazyHashesJSON)))
 	htmlStr = strings.ReplaceAll(htmlStr, "<!--__DOCLENS_IMPORTMAP__-->", importMapTag)
 
-	// 构建 Service Worker 预缓存清单：自动涵盖全部模块化 CSS/JS，新增模块永不漏缓存
+	// 构建 Service Worker 预缓存清单：已合并 CSS 只缓存 bundle.css，避免 26 次重复 CacheStorage IPC
 	icon192 := "/icons/icon-192.png"
 	if h, ok := hashes[icon192]; ok {
 		icon192 = fmt.Sprintf("%s?v=%s", icon192, h)
 	}
 	precacheList := []string{"/", "/manifest.webmanifest", icon192}
+	if len(cssBundleBytes) > 0 {
+		precacheList = append(precacheList, fmt.Sprintf("%s?v=%s", cssBundlePath, hashes[cssBundlePath]))
+	}
 	for _, rel := range versionFiles {
 		if rel == "index.html" || rel == "sw.js" || rel == "manifest.webmanifest" || rel == "favicon.svg" || rel == "favicon.ico" || strings.HasPrefix(rel, "icons/") {
+			continue
+		}
+		if bundledCSSFiles[rel] {
 			continue
 		}
 		assetPath := "/" + rel
@@ -315,10 +459,18 @@ func buildWebAssetBundle(webFS fs.FS) (*webAssetBundle, error) {
 		swBytes = []byte(swStr)
 	}
 
+	indexBytes := []byte(htmlStr)
 	return &webAssetBundle{
-		indexHTML:        []byte(htmlStr),
+		indexHTML:        indexBytes,
+		indexHTMLGzip:    gzipBytes(indexBytes),
 		swJS:             swBytes,
+		swJSGzip:         gzipBytes(swBytes),
 		manifestJSON:     manifestBytes,
+		manifestGzip:     gzipBytes(manifestBytes),
+		cssBundle:        cssBundleBytes,
+		cssBundleGzip:    gzipBytes(cssBundleBytes),
+		cssBundlePath:    cssBundlePath,
+		bundledCSSFiles:  bundledCSSFiles,
 		appVersion:       appVersion,
 		hashes:           hashes,
 		importMapCSPHash: importMapCSPHash,
@@ -437,8 +589,31 @@ func (a *App) routes() http.Handler {
 		w.Header().Set("Expires", "0")
 		w.Header().Set("CDN-Cache-Control", "no-store")
 		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
-		_, _ = w.Write(bundle.swJS)
+		writePrecompressed(w, r, bundle.swJS, bundle.swJSGzip)
 	})
+
+	if len(bundle.cssBundle) > 0 {
+		cssHash := bundle.hashes[bundle.cssBundlePath]
+		cssETag := fmt.Sprintf(`"a_%s"`, cssHash)
+		mux.HandleFunc(bundle.cssBundlePath, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+			w.Header().Set("ETag", cssETag)
+			if reqVer := r.URL.Query().Get("v"); reqVer != "" && reqVer == cssHash {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "no-cache, must-revalidate")
+			}
+			if etagMatches(r.Header.Get("If-None-Match"), cssETag) {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			writePrecompressed(w, r, bundle.cssBundle, bundle.cssBundleGzip)
+		})
+	}
 
 	mux.HandleFunc("/manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -457,11 +632,7 @@ func (a *App) routes() http.Handler {
 				return
 			}
 		}
-		if r.Method == http.MethodHead {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		_, _ = w.Write(bundle.manifestJSON)
+		writePrecompressed(w, r, bundle.manifestJSON, bundle.manifestGzip)
 	})
 
 	serveStaticAsset := func(w http.ResponseWriter, r *http.Request, path string) {
@@ -539,7 +710,7 @@ func (a *App) routes() http.Handler {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
-		_, _ = w.Write(bundle.indexHTML)
+		writePrecompressed(w, r, bundle.indexHTML, bundle.indexHTMLGzip)
 	})
 
 	return a.loggerMiddleware(a.gzipMiddleware(a.corsAndSecurityMiddleware(a.apiRateLimitMiddleware(mux))))

@@ -38,6 +38,15 @@ export function clearPrivateSessionState() {
   state.nextDoc = null;
   state.repos = [];
   state.currentRepo = null;
+  state.globalRecentCache = null;
+  state.globalRecentFetchedAt = 0;
+  state.bootstrapData = null;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('doc_lens_repos_cache_v1');
+      localStorage.removeItem('doc_lens_global_recent_v1');
+    }
+  } catch (_) {}
   try {
     if (typeof sessionStorage !== 'undefined') {
       for (let i = sessionStorage.length - 1; i >= 0; i--) {
@@ -58,24 +67,42 @@ export function clearPrivateSessionState() {
   }
 }
 
-export async function checkAuth() {
+export async function checkAuth(options = {}) {
   try {
-    const data = await fetchAuthMe();
+    const data = await fetchAuthMe(options);
+    if (data && data.reauthRedirect) {
+      return null;
+    }
     state.authenticated = !!data.authenticated;
     if (typeof data.tts_enabled === 'boolean') {
       applyTtsCapability(data.tts_enabled);
     }
     configureShareChannels(data.share_channels);
     if (!state.authenticated) {
+      state.bootstrapData = null;
       clearPrivateSessionState();
       clearPwaPrivateCache();
       openModal(el.loginModal);
       if (el.loginPass) el.loginPass.focus();
-    } else {
-      closeModal(el.loginModal);
+      return null;
     }
+    state.bootstrapData = (data.repos || data.user_state || data.global_recent) ? data : null;
+    closeModal(el.loginModal);
+    return state.bootstrapData;
   } catch (e) {
+    // 离线冷启动且本地已有知识库缓存时，允许离线只读进入而非被登录弹层锁死
+    let hasOfflineRepos = false;
+    try {
+      hasOfflineRepos = typeof localStorage !== 'undefined' && !!localStorage.getItem('doc_lens_repos_cache_v1');
+    } catch (_) {}
+    if (typeof navigator !== 'undefined' && navigator.onLine === false && hasOfflineRepos) {
+      state.authenticated = true;
+      state.bootstrapData = null;
+      closeModal(el.loginModal);
+      return null;
+    }
     openModal(el.loginModal);
+    return null;
   }
 }
 

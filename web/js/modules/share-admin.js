@@ -2,8 +2,13 @@ import { showConfirmDialog } from './dialog.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { openModal } from './preferences.js';
 import { canUseNativeShare, shareViaSystem, showPwaToast } from './pwa.js';
-import { loadAllShares } from './share-hub.js';
 import { el, state } from './state.js';
+
+function refreshAllSharesLazy() {
+  import('./share-hub.js')
+    .then((m) => m.loadAllShares())
+    .catch(() => {});
+}
 import { cleanDocTitle, copyTextToClipboard, encodeRoutePath, escapeHtml, joinRoute } from './utils.js';
 
 // =========================================================================
@@ -409,7 +414,7 @@ export async function handleCancelShare() {
 
     currentDocActiveShare = null;
     renderActiveSharePanel(null);
-    loadAllShares(); // 同步刷新管理端
+    refreshAllSharesLazy(); // 同步刷新管理端
   } catch (e) {
     showPwaToast(t('common.networkError'), 3200);
   }
@@ -442,7 +447,7 @@ export async function handleActiveExpireChange() {
       const data = await res.json();
       currentDocActiveShare = data.share;
       renderActiveSharePanel(currentDocActiveShare);
-      loadAllShares();
+      refreshAllSharesLazy();
     } else {
       el.activeShareExpireSelect.value = prevExpireVal;
       showPwaToast(t('common.operationFailed'), 3200);
@@ -472,7 +477,7 @@ export async function handleActiveSavePasscode() {
       currentDocActiveShare = data.share;
       if (el.activeSharePassDrawer) el.activeSharePassDrawer.style.display = 'none';
       renderActiveSharePanel(currentDocActiveShare);
-      loadAllShares();
+      refreshAllSharesLazy();
     } else {
       showPwaToast(t('common.operationFailed'), 3200);
     }
@@ -499,7 +504,7 @@ export async function handleActiveRemovePasscode() {
       currentDocActiveShare = data.share;
       if (el.activeSharePassDrawer) el.activeSharePassDrawer.style.display = 'none';
       renderActiveSharePanel(currentDocActiveShare);
-      loadAllShares();
+      refreshAllSharesLazy();
     } else {
       showPwaToast(t('common.operationFailed'), 3200);
     }
@@ -548,7 +553,7 @@ export async function handleStartShare() {
 
     currentDocActiveShare = data.share;
     renderActiveSharePanel(currentDocActiveShare);
-    loadAllShares(); // 同步刷新管理端
+    refreshAllSharesLazy(); // 同步刷新管理端
 
     // 自动复制链接到剪贴板（使用所选通道的直达免输链接）
     const fullUrl = getShareUrl(data.share_id, !!pass, pass);

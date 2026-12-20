@@ -6,8 +6,66 @@
 
   const TRANSLATIONS = {
     'zh-CN': window.__DOCLENS_I18N_ZH__ || {},
-    'en-US': window.__DOCLENS_I18N_EN__ || {}
+    'en-US': window.__DOCLENS_I18N_EN__ || null
   };
+
+  let enLoadPromise = null;
+
+  function resolveEnDictUrl() {
+    let url = '/js/i18n-en.js';
+    try {
+      const meta = document.querySelector('meta[name="doclens-asset-hashes"]');
+      if (meta && meta.content) {
+        const map = JSON.parse(meta.content);
+        if (map && map['/js/i18n-en.js']) {
+          url += '?v=' + encodeURIComponent(map['/js/i18n-en.js']);
+        }
+      }
+    } catch (_) {}
+    return url;
+  }
+
+  function loadEnDict() {
+    if (window.__DOCLENS_I18N_EN__) {
+      TRANSLATIONS['en-US'] = window.__DOCLENS_I18N_EN__;
+      return Promise.resolve(TRANSLATIONS['en-US']);
+    }
+    if (TRANSLATIONS['en-US']) {
+      return Promise.resolve(TRANSLATIONS['en-US']);
+    }
+    if (enLoadPromise) {
+      return enLoadPromise;
+    }
+    const existingPromise = window.__DOCLENS_I18N_EN_PROMISE__;
+    if (existingPromise && typeof existingPromise.then === 'function') {
+      enLoadPromise = existingPromise.then(function() {
+        if (window.__DOCLENS_I18N_EN__) {
+          TRANSLATIONS['en-US'] = window.__DOCLENS_I18N_EN__;
+        }
+        return TRANSLATIONS['en-US'] || {};
+      }).catch(function() {
+        enLoadPromise = null;
+        return {};
+      });
+      return enLoadPromise;
+    }
+    enLoadPromise = new Promise(function(resolve) {
+      const s = document.createElement('script');
+      s.src = resolveEnDictUrl();
+      s.setAttribute('data-cfasync', 'false');
+      s.async = true;
+      s.onload = function() {
+        TRANSLATIONS['en-US'] = window.__DOCLENS_I18N_EN__ || {};
+        resolve(TRANSLATIONS['en-US']);
+      };
+      s.onerror = function() {
+        enLoadPromise = null;
+        resolve({});
+      };
+      (document.head || document.documentElement).appendChild(s);
+    });
+    return enLoadPromise;
+  }
 
   function detectLanguage() {
     try {
@@ -16,6 +74,10 @@
         return stored;
       }
     } catch (_) {}
+    const docLang = (document.documentElement.getAttribute('lang') || '').toLowerCase();
+    if (docLang.startsWith('en')) {
+      return 'en-US';
+    }
     const navLang = (navigator.language || navigator.userLanguage || '').toLowerCase();
     if (navLang.startsWith('zh')) {
       return 'zh-CN';
@@ -44,7 +106,23 @@
     });
   }
 
+  function applyLangState(lang, opts) {
+    currentLang = lang;
+    if (opts.persist !== false) {
+      try {
+        localStorage.setItem(STORAGE_KEY, lang);
+      } catch (_) {}
+    }
+    document.documentElement.lang = lang;
+    i18n.apply(document);
+    if (!opts.silent) {
+      window.dispatchEvent(new CustomEvent('i18n-changed', { detail: { lang: lang } }));
+    }
+  }
+
   const i18n = {
+    ready: Promise.resolve(),
+
     getLang: function() {
       return currentLang;
     },
@@ -54,21 +132,20 @@
         lang = 'zh-CN';
       }
       const opts = (options && typeof options === 'object') ? options : {};
-      currentLang = lang;
-      if (opts.persist !== false) {
-        try {
-          localStorage.setItem(STORAGE_KEY, lang);
-        } catch (_) {}
+      if (lang === 'en-US' && !TRANSLATIONS['en-US'] && !window.__DOCLENS_I18N_EN__) {
+        return loadEnDict().then(function() {
+          applyLangState(lang, opts);
+        });
       }
-      document.documentElement.lang = lang;
-      i18n.apply(document);
-      if (!opts.silent) {
-        window.dispatchEvent(new CustomEvent('i18n-changed', { detail: { lang: lang } }));
+      if (lang === 'en-US' && window.__DOCLENS_I18N_EN__) {
+        TRANSLATIONS['en-US'] = window.__DOCLENS_I18N_EN__;
       }
+      applyLangState(lang, opts);
+      return Promise.resolve();
     },
 
     t: function(key, params) {
-      let val = getNestedValue(TRANSLATIONS[currentLang], key);
+      let val = TRANSLATIONS[currentLang] ? getNestedValue(TRANSLATIONS[currentLang], key) : null;
       if (val == null) {
         val = getNestedValue(TRANSLATIONS['zh-CN'], key);
       }
@@ -136,6 +213,12 @@
   };
 
   document.documentElement.lang = currentLang;
+
+  if (currentLang === 'en-US' && !TRANSLATIONS['en-US']) {
+    i18n.ready = loadEnDict().then(function() {
+      i18n.apply(document);
+    });
+  }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function() {

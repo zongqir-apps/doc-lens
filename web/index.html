@@ -200,7 +200,6 @@
       <button type="button" class="btn btn-excerpts-hub" id="excerptsHubBtn" style="display:none;" title="查看全部轻摘录与批注" data-i18n-title="excerpts.headerBtnTitle">
         <i data-lucide="bookmark" width="14.5" height="14.5"></i>
         <span class="btn-text" data-i18n="excerpts.headerBtn">摘录本</span>
-        <span class="excerpts-count-badge" id="excerptsCountBadge" style="display:none;">0</span>
       </button>
 
       <button type="button" class="btn btn-listen-queue" id="listenQueueBtn" title="打开听文章与播单面板" data-i18n-title="header.listenQueueBtnTitle">
@@ -210,7 +209,6 @@
       <button type="button" class="btn btn-shares-hub" id="sharesHubBtn" title="统一管理所有对外公开分享链接" data-i18n-title="header.sharesHubBtnTitle">
         <i data-lucide="share-2" width="14" height="14"></i>
         <span class="btn-text" data-i18n="header.sharesHubBtn">公开链接</span>
-        <span class="shares-count-badge" id="sharesCountBadge" style="display:none;">0</span>
       </button>
 
       <button type="button" class="btn btn-lang-quick" id="langQuickToggleBtn" style="display:none;" title="切换展示语言（界面与正文同步切换）" data-i18n-title="header.langQuickToggleTitle">
@@ -1374,48 +1372,64 @@
   <!-- 全局轻摘录与批注汇聚中心 (Excerpts Hub Modal) -->
   <div class="modal-overlay" id="excerptsHubModal">
     <div class="modal-card modal-excerpts-hub-card" role="dialog" aria-modal="true" aria-label="我的摘录本" data-i18n-aria="excerpts.hubHeading">
-      <div class="modal-header">
+      <div class="modal-header excerpts-hub-header">
         <span class="modal-title-with-icon">
           <i data-lucide="bookmark" width="16" height="16"></i>
           <span data-i18n="excerpts.hubHeading">我的摘录本</span>
+          <span class="excerpts-hub-head-count" id="excerptsHubHeadCount"></span>
+          <span class="excerpts-head-sync-dot" id="excerptsHubSyncDot" aria-hidden="true"></span>
         </span>
-        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
-          <i data-lucide="x" width="16" height="16"></i>
-        </button>
+        <div class="excerpts-hub-head-actions">
+          <div class="excerpts-hub-more-wrap">
+            <button type="button" class="btn btn-icon-only excerpts-hub-more-btn" id="excerptsHubMoreBtn" aria-haspopup="true" aria-expanded="false" aria-label="更多摘录操作" data-i18n-aria="excerpts.moreActionsAria">
+              <i data-lucide="ellipsis" width="16" height="16"></i>
+              <span class="excerpts-more-alert-dot" id="excerptsMoreAlertDot" style="display:none;"></span>
+            </button>
+            <div class="excerpts-hub-more-menu" id="excerptsHubMoreMenu" style="display:none;" role="menu">
+              <button type="button" class="excerpts-more-item" id="excerptsExportJsonBtn" role="menuitem">
+                <i data-lucide="file-json" width="14" height="14"></i>
+                <span data-i18n="excerpts.exportJsonBtn">备份 JSON</span>
+              </button>
+              <button type="button" class="excerpts-more-item" id="excerptsImportJsonBtn" role="menuitem">
+                <i data-lucide="upload" width="14" height="14"></i>
+                <span data-i18n="excerpts.importJsonBtn">导入备份</span>
+              </button>
+              <input type="file" id="excerptsImportFileInput" class="visually-hidden-file-input" accept=".json,application/json" aria-hidden="true" tabindex="-1">
+            </div>
+          </div>
+          <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
+            <i data-lucide="x" width="16" height="16"></i>
+          </button>
+        </div>
       </div>
       <div class="modal-body excerpts-hub-body">
-        <div class="excerpts-hub-status" id="excerptsHubStatusBar"></div>
+        <div class="excerpts-hub-status" id="excerptsHubStatusBar" style="display:none;"></div>
+        <div class="excerpts-hub-scope-row">
+          <div class="excerpts-scope-segmented" id="excerptsHubScopes" role="tablist" aria-label="摘录范围"></div>
+          <button type="button" class="excerpts-noted-toggle" id="excerptsHubNotedBtn" aria-pressed="false"></button>
+        </div>
         <div class="excerpts-hub-toolbar">
           <div class="excerpts-hub-search-wrap">
-            <input type="text" class="text-input excerpts-hub-search" id="excerptsHubSearchInput" placeholder="搜索摘录原话、批注或标题（支持空格多词）..." autocomplete="off" spellcheck="false" data-i18n-placeholder="excerpts.searchPlaceholder">
+            <input type="text" class="text-input excerpts-hub-search" id="excerptsHubSearchInput" placeholder="搜索摘录、批注或标题..." autocomplete="off" spellcheck="false" data-i18n-placeholder="excerpts.searchPlaceholderShort">
             <button type="button" class="excerpts-search-clear-btn" id="excerptsHubSearchClearBtn" style="display:none;" aria-label="清空搜索" data-i18n-aria="sidebar.clearSearch">
               <i data-lucide="x" width="13" height="13"></i>
             </button>
           </div>
-          <select class="share-modern-select excerpts-hub-repo-select" id="excerptsHubRepoFilter" aria-label="按知识库筛选"></select>
+          <select class="share-modern-select excerpts-hub-repo-select" id="excerptsHubRepoFilter" style="display:none;" aria-label="按知识库筛选"></select>
         </div>
-        <div class="excerpts-hub-pills" id="excerptsHubPills" role="tablist" aria-label="快捷筛选"></div>
-        <div class="excerpts-hub-actions-row">
-          <button type="button" class="btn btn-sm btn-primary" id="excerptsHubBatchAiBtn">
-            <i data-lucide="sparkles" width="13" height="13"></i>
-            <span id="excerptsHubBatchAiLabel" data-i18n="excerpts.batchAiBtn">汇总给 AI</span>
-          </button>
-          <button type="button" class="btn btn-sm" id="excerptsExportMdBtn">
-            <i data-lucide="copy" width="13" height="13"></i>
-            <span id="excerptsExportMdLabel" data-i18n="excerpts.exportMdBtn">复制 Markdown</span>
-          </button>
-          <button type="button" class="btn btn-sm" id="excerptsExportJsonBtn">
-            <i data-lucide="file-json" width="13" height="13"></i>
-            <span data-i18n="excerpts.exportJsonBtn">备份 JSON</span>
-          </button>
-          <button type="button" class="btn btn-sm" id="excerptsImportJsonBtn">
-            <i data-lucide="upload" width="13" height="13"></i>
-            <span data-i18n="excerpts.importJsonBtn">导入备份</span>
-          </button>
-          <input type="file" id="excerptsImportFileInput" class="visually-hidden-file-input" accept=".json,application/json" aria-hidden="true" tabindex="-1">
-        </div>
+        <div class="excerpts-hub-active-chips" id="excerptsHubActiveChips" style="display:none;"></div>
         <div class="excerpts-hub-list" id="excerptsHubList"></div>
         <div class="excerpts-hub-footer-hint" id="excerptsHubFooterHint" style="display:none;"></div>
+      </div>
+      <div class="modal-footer excerpts-hub-footer">
+        <button type="button" class="btn btn-sm btn-primary" id="excerptsHubBatchAiBtn">
+          <i data-lucide="sparkles" width="13" height="13"></i>
+          <span id="excerptsHubBatchAiLabel" data-i18n="excerpts.batchAiBtn">汇总给 AI</span>
+        </button>
+        <button type="button" class="btn btn-sm" id="excerptsExportMdBtn">
+          <i data-lucide="copy" width="13" height="13"></i>
+          <span id="excerptsExportMdLabel" data-i18n="excerpts.exportMdBtn">复制 Markdown</span>
+        </button>
       </div>
     </div>
   </div>
@@ -1446,7 +1460,6 @@
 
   <script data-cfasync="false" defer src="/js/lucide.min.js"></script>
   <script data-cfasync="false" defer src="/js/i18n-zh.js"></script>
-  <script data-cfasync="false" defer src="/js/i18n-en.js"></script>
   <script data-cfasync="false" defer src="/js/i18n.js"></script>
   <script data-cfasync="false" type="module" src="/js/app.js"></script>
 </body>

@@ -20,24 +20,27 @@ export { checkAuth, handleLoginSubmit };
 
 let searchDebounceTimer = null;
 
-export async function loadRepos() {
+const REPOS_CACHE_KEY = 'doc_lens_repos_cache_v1';
+
+export async function loadRepos(prefetchedRepos = null) {
   try {
+    try { sessionStorage.removeItem('doc_lens_repos_cache'); } catch (_) {}
+    if (Array.isArray(prefetchedRepos)) {
+      state.repos = prefetchedRepos;
+      try { localStorage.setItem(REPOS_CACHE_KEY, JSON.stringify(state.repos)); } catch (_) {}
+      populateRepoSelect();
+      return;
+    }
     if (!state.repos || state.repos.length === 0) {
       try {
-        const cached = sessionStorage.getItem('doc_lens_repos_cache');
-        if (cached) {
-          state.repos = JSON.parse(cached);
-          populateRepoSelect();
-        }
-      } catch (e) {}
+        const parsed = JSON.parse(localStorage.getItem(REPOS_CACHE_KEY) || 'null');
+        if (Array.isArray(parsed)) { state.repos = parsed; populateRepoSelect(); }
+      } catch (_) {}
     }
-
     const reposData = await fetchReposList();
     if (!reposData) return;
     state.repos = reposData;
-    try {
-      sessionStorage.setItem('doc_lens_repos_cache', JSON.stringify(state.repos));
-    } catch (e) {}
+    try { localStorage.setItem(REPOS_CACHE_KEY, JSON.stringify(state.repos)); } catch (_) {}
     populateRepoSelect();
   } catch (e) {
     console.error('Failed to load repositories', e);

@@ -2,7 +2,7 @@ import { applyStaticBranding, getActiveLocaleInfo, initRuntimeMode, isMultiLocal
 import { initLucideIcons } from './modules/icons.js';
 import { initAudioPlayer } from './modules/audio.js';
 import { renderWelcomeDashboard } from './modules/dashboard.js';
-import { renderGlobalDesk } from './modules/desk.js';
+import { hydrateGlobalRecentFromBootstrap, renderGlobalDesk } from './modules/desk.js';
 import { clearRecentReads, loadRecentCreated, renderFavorites, renderRecentReads } from './modules/favorites.js';
 import { loadExcerpts } from './modules/excerpts-store.js';
 import { initExcerptsFeature } from './modules/excerpts-ui.js';
@@ -18,7 +18,6 @@ import { initReadingProgressTracker, routeTo } from './modules/reader.js';
 import { isUtilityRepo } from './modules/repo-meta.js';
 import { clearModalSearch, onModalSearchInput, onModalSearchKeydown, openQuickSearchModal, switchSearchMode, triggerModalSearch } from './modules/search.js';
 import { copyActiveSharePasscode, copyMainShareUrl, copySafeShareUrl, generateRandomPasscode, getCurrentShareTargetUrl, handleActiveExpireChange, handleActiveRemovePasscode, handleActiveSavePasscode, handleCancelShare, handleStartShare, setShareChannel, shareActiveLinkNatively } from './modules/share-admin.js';
-import { loadAllShares, openSharesHub } from './modules/share-hub.js';
 import { getStoredSharePasscode, handleGuestPasscodeSubmit, loadSharedDoc, setStoredSharePasscode, switchSharedChapter } from './modules/share-reader.js';
 import { el, state } from './modules/state.js';
 import { initDesktopSidebar, initDesktopToc, initTocLevelControl, toggleDesktopSidebar } from './modules/toc.js';
@@ -27,13 +26,24 @@ import { flushPendingScrollSync, syncUserStateFromServer } from './modules/user-
 import { copyTextToClipboard, safeDecodeURIComponent } from './modules/utils.js';
 import { initWorkspaceSwitcher, isGlobalDeskEnabled, syncWorkspaceSwitcherUI } from './modules/workspace-switcher.js';
 
+function scheduleIdleTask(fn, timeoutMs = 300, fallbackDelayMs = 80) {
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(() => fn(), { timeout: timeoutMs });
+  } else {
+    setTimeout(fn, fallbackDelayMs);
+  }
+}
+
 async function initApp() {
   try {
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith('doc_lens_expanded_dirs_')) {
-        localStorage.removeItem(k);
+    if (!localStorage.getItem('doc_lens_cleaned_expanded_v1')) {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('doc_lens_expanded_dirs_')) {
+          localStorage.removeItem(k);
+        }
       }
+      localStorage.setItem('doc_lens_cleaned_expanded_v1', '1');
     }
   } catch (e) {}
 
@@ -47,6 +57,9 @@ async function initApp() {
   if (quickKbd && typeof navigator !== 'undefined') {
     const isApple = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
     quickKbd.textContent = isApple ? '⌘K' : 'Ctrl K';
+  }
+  if (window.i18n && window.i18n.ready) {
+    await window.i18n.ready;
   }
   if (window.i18n && window.i18n.apply) window.i18n.apply();
   initI18nListener();
@@ -175,30 +188,39 @@ async function initApp() {
 
   await initRuntimeMode();
   updateStaticLocalFolderControls();
-  await checkAuth();
+  const isHomeRoute = !initPath || initPath === '/';
+  const boot = await checkAuth({
+    bootstrap: !state.isStaticMode,
+    recent: !state.isStaticMode && isHomeRoute
+  });
 
   if (state.authenticated) {
-    if (!state.isStaticMode && state.capabilities?.serverUserState !== false) {
-      await syncUserStateFromServer();
-    }
-    if (state.ttsEnabled && !state.isShareMode && !state.isStaticMode && !isLocalFolderActive()) {
-      loadListenQueue().catch(() => {});
+    const canServerState = !state.isStaticMode && state.capabilities?.serverUserState !== false;
+    if (boot && (boot.repos || boot.user_state)) {
+      const tasks = [];
+      if (canServerState) {
+        tasks.push(syncUserStateFromServer(boot.user_state || null));
+      }
+      tasks.push(loadRepos(Array.isArray(boot.repos) ? boot.repos : null));
+      await Promise.all(tasks);
+      if (Array.isArray(boot.global_recent)) {
+        hydrateGlobalRecentFromBootstrap(boot.global_recent);
+      }
+    } else {
+      await Promise.all([
+        canServerState ? syncUserStateFromServer() : Promise.resolve(),
+        loadRepos()
+      ]);
     }
     renderFavorites();
     renderRecentReads();
-    await loadRepos();
     syncWorkspaceSwitcherUI();
-    if (!state.isStaticMode && state.capabilities?.share !== false) {
-      loadAllShares(); // 异步预加载公开链接数据与更新 Header 角标
-    }
-    loadExcerpts(false).catch(() => {});
-    const initPath = window.location.pathname;
-    if (initPath && initPath !== '/') {
+    if (!isHomeRoute) {
       // 如果访客直接打开特定语种链接（如 /en/02-mermaid-and-mindmap），静默同步界面语言避免触发 syncStaticBookLocale 竞态覆写深链
       if (isMultiLocaleStaticBook()) {
         const routeLocale = resolveLocaleForRoute(initPath);
         if (routeLocale && window.i18n && window.i18n.getLang && window.i18n.getLang() !== routeLocale) {
-          window.i18n.setLang(routeLocale, { silent: true });
+          await window.i18n.setLang(routeLocale, { silent: true });
           applyStaticBranding(state.staticManifest, routeLocale);
         }
       }
@@ -211,8 +233,8 @@ async function initApp() {
         const bgRepo = savedRepo || state.repos.find(r => !isUtilityRepo(r)) || state.repos[0];
         state.isGlobalDesk = true;
         state.currentPath = '/';
-        await selectRepo(bgRepo.ID, false, { silentDashboard: true });
         renderGlobalDesk();
+        selectRepo(bgRepo.ID, false, { silentDashboard: true });
       } else {
         const localeInfo = isMultiLocaleStaticBook() ? getActiveLocaleInfo() : null;
         const manifestDefaultRepo = (localeInfo && localeInfo.repo_id) || state.staticManifest?.default_repo || '';
@@ -232,6 +254,17 @@ async function initApp() {
         }
       }
     }
+    scheduleIdleTask(() => {
+      if (state.ttsEnabled && !state.isShareMode && !state.isStaticMode && !isLocalFolderActive()) {
+        loadListenQueue().catch(() => {});
+      }
+      if (!state.isStaticMode && state.capabilities?.share !== false) {
+        import('./modules/share-hub.js')
+          .then((m) => m.loadAllShares())
+          .catch(() => {}); // 异步预加载公开链接数据与更新 Header 角标
+      }
+      loadExcerpts(false).catch(() => {});
+    });
     handlePwaShortcutAction();
   }
 }
@@ -507,7 +540,11 @@ function bindDOMElements() {
   }
 
   if (el.sharesHubBtn) {
-    el.sharesHubBtn.addEventListener('click', () => openSharesHub());
+    el.sharesHubBtn.addEventListener('click', () => {
+      import('./modules/share-hub.js')
+        .then((m) => m.openSharesHub())
+        .catch(() => {});
+    });
   }
 
   if (el.activeShareExpireSelect) {

@@ -4,6 +4,20 @@ const SHELL_CACHE = 'doclens-shell-' + APP_VERSION;
 const STATIC_CACHE = 'doclens-static-v1';
 const OFFLINE_DATA_CACHE = 'doclens-private-offline-v1';
 
+const _cachePromises = Object.create(null);
+function openCacheCached(name) {
+  if (!_cachePromises[name]) {
+    _cachePromises[name] = caches.open(name).catch((err) => {
+      delete _cachePromises[name];
+      throw err;
+    });
+  }
+  return _cachePromises[name];
+}
+const getShellCache = () => openCacheCached(SHELL_CACHE);
+const getStaticCache = () => openCacheCached(STATIC_CACHE);
+const getOfflineCache = () => openCacheCached(OFFLINE_DATA_CACHE);
+
 const MAX_OFFLINE_JSON_ENTRIES = 250;
 const MAX_OFFLINE_AUDIO_ENTRIES = 30;
 const MAX_OFFLINE_ASSET_ENTRIES = 160;
@@ -95,7 +109,7 @@ function isWithinOfflineAssetSizeLimit(resp) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) =>
+    getShellCache().then((cache) =>
       Promise.allSettled(
         PRECACHE_SHELL.map((url) =>
           cache.add(new Request(url, { cache: 'reload', credentials: 'same-origin' }))
@@ -248,17 +262,34 @@ function isCacheableSameOriginResponse(resp, expectedContentTypePart = '') {
 
 async function handleNavigation(request) {
   const url = new URL(request.url);
+  const bypassShellCache =
+    url.pathname.startsWith('/s/') ||
+    url.pathname.startsWith('/share/') ||
+    url.searchParams.has('__reauth');
+
+  if (!bypassShellCache) {
+    try {
+      const cache = await getShellCache();
+      const cachedShell = await cache.match('/');
+      if (cachedShell) return cachedShell;
+    } catch (_) {}
+  }
+
   try {
     const networkResp = await fetch(request);
-    if (isCacheableSameOriginResponse(networkResp, 'text/html') && !url.pathname.startsWith('/s/') && !url.pathname.startsWith('/share/')) {
-      const cache = await caches.open(SHELL_CACHE);
-      cache.put('/', networkResp.clone()).catch(() => {});
+    if (
+      !bypassShellCache &&
+      isCacheableSameOriginResponse(networkResp, 'text/html')
+    ) {
+      getShellCache().then((cache) => cache.put('/', networkResp.clone())).catch(() => {});
     }
     return networkResp;
   } catch (_) {
-    const cache = await caches.open(SHELL_CACHE);
-    const cachedShell = await cache.match('/');
-    if (cachedShell) return cachedShell;
+    try {
+      const cache = await getShellCache();
+      const cachedShell = await cache.match('/');
+      if (cachedShell) return cachedShell;
+    } catch (_) {}
     return new Response('当前处于离线状态且暂无可用缓存，请恢复网络后重试。', {
       status: 503,
       headers: { 'Content-Type': 'text/plain; charset=utf-8' }
@@ -268,13 +299,13 @@ async function handleNavigation(request) {
 
 async function handleCoreAsset(request) {
   const url = new URL(request.url);
-  const cache = await caches.open(SHELL_CACHE);
+  const cache = await getShellCache();
   // 带精确内容哈希 ?v= 的模块化 JS/CSS 安全走 Cache-First（新版本始终产生新哈希与新 SHELL_CACHE）
   if (url.searchParams.has('v')) {
     const exactCached = await cache.match(request);
     if (exactCached) return exactCached;
     try {
-      const staticCache = await caches.open(STATIC_CACHE);
+      const staticCache = await getStaticCache();
       const staticCached = await staticCache.match(request);
       if (staticCached) return staticCached;
     } catch (_) {}
@@ -293,7 +324,7 @@ async function handleCoreAsset(request) {
     const cached = (await cache.match(request)) || (await cache.match(url.pathname));
     if (cached) return cached;
     try {
-      const staticCache = await caches.open(STATIC_CACHE);
+      const staticCache = await getStaticCache();
       const staticFallback = (await staticCache.match(request)) || (await staticCache.match(url.pathname));
       if (staticFallback) return staticFallback;
     } catch (_) {}
@@ -306,7 +337,7 @@ async function handleCoreAsset(request) {
 
 async function handleImmutableStatic(request) {
   const url = new URL(request.url);
-  const cache = await caches.open(STATIC_CACHE);
+  const cache = await getStaticCache();
   // 字体文件按路径天然不可变；懒加载 JS/CSS 仅在携带 ?v= 内容哈希时走 Cache-First，升级后自动切换新缓存键
   if (url.pathname.startsWith('/fonts/') || url.pathname.startsWith('/icons/') || url.searchParams.has('v')) {
     const cached = await cache.match(request);
@@ -332,11 +363,12 @@ async function handleImmutableStatic(request) {
 
 async function handleOfflineApi(request) {
   const url = new URL(request.url);
-  const cache = await caches.open(OFFLINE_DATA_CACHE);
+  const cache = await getOfflineCache();
   const expectType = (url.pathname.startsWith('/api/') || url.pathname.startsWith('/static-data/')) ? 'application/json' : '';
   try {
     const networkResp = await fetch(request);
     if (networkResp.status === 401) {
+      delete _cachePromises[OFFLINE_DATA_CACHE];
       caches.delete(OFFLINE_DATA_CACHE).catch(() => {});
       return networkResp;
     }
@@ -363,10 +395,11 @@ async function handleOfflineApi(request) {
 }
 
 async function handleOfflineRawAsset(request) {
-  const cache = await caches.open(OFFLINE_DATA_CACHE);
+  const cache = await getOfflineCache();
   try {
     const networkResp = await fetch(request);
     if (networkResp.status === 401) {
+      delete _cachePromises[OFFLINE_DATA_CACHE];
       caches.delete(OFFLINE_DATA_CACHE).catch(() => {});
       return networkResp;
     }
@@ -396,7 +429,7 @@ async function handleAudioRequest(request) {
   const url = new URL(request.url);
   const cacheKey = url.origin + url.pathname + url.search;
   const rangeHeader = request.headers.get('range');
-  const cache = await caches.open(OFFLINE_DATA_CACHE);
+  const cache = await getOfflineCache();
   const cached = await cache.match(cacheKey, { ignoreVary: true });
   if (cached) {
     if (rangeHeader) {
@@ -470,6 +503,7 @@ self.addEventListener('message', (event) => {
   }
 
   if (data.type === 'CLEAR_PRIVATE_CACHE' || data.type === 'CLEAR_OFFLINE_CACHE') {
+    delete _cachePromises[OFFLINE_DATA_CACHE];
     event.waitUntil(
       caches.delete(OFFLINE_DATA_CACHE).then(() => reply({ ok: true }))
     );

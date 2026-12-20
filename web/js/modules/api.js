@@ -191,7 +191,7 @@ export async function initRuntimeMode() {
   return true;
 }
 
-export async function fetchAuthMe() {
+export async function fetchAuthMe(options = {}) {
   if (state.isStaticMode || isLocalFolderActive()) {
     return {
       authenticated: true,
@@ -200,7 +200,38 @@ export async function fetchAuthMe() {
       static_mode: true
     };
   }
-  const res = await fetch('/api/auth/me');
+  const params = new URLSearchParams();
+  if (options && options.bootstrap) {
+    params.set('bootstrap', '1');
+    if (options.recent) {
+      params.set('recent', '1');
+    }
+  }
+  const qs = params.toString();
+  const url = qs ? `/api/auth/me?${qs}` : '/api/auth/me';
+  const res = await fetch(url, { redirect: 'manual' });
+  if (res.type === 'opaqueredirect') {
+    if (typeof navigator !== 'undefined' && navigator.onLine !== false && typeof window !== 'undefined') {
+      try {
+        const last = Number(sessionStorage.getItem('doc_lens_cf_reauth_ts') || '0');
+        const now = Date.now();
+        if (now - last > 15000) {
+          sessionStorage.setItem('doc_lens_cf_reauth_ts', String(now));
+          const u = new URL(window.location.href);
+          u.searchParams.set('__reauth', '1');
+          window.location.replace(u.pathname + u.search + u.hash);
+        }
+      } catch (_) {}
+    }
+    return { authenticated: false, reauthRedirect: true };
+  }
+  if (!res.ok) {
+    throw new Error(`Auth check failed: HTTP ${res.status}`);
+  }
+  const ct = (res.headers?.get('Content-Type') || '').toLowerCase();
+  if (ct && !ct.includes('json')) {
+    throw new Error('Unexpected non-JSON auth response');
+  }
   return res.json();
 }
 

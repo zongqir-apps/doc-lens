@@ -10,5 +10,32 @@
     if (m) m.setAttribute('content', resolved === 'dark' ? '#121316' : '#f2f3f5');
     var w = localStorage.getItem('doc_lens_reading_width') || 'standard';
     document.documentElement.setAttribute('data-reading-width', (w === 'narrow' || w === 'wide') ? w : 'standard');
+
+    // 仅英文用户或英文静态书首屏按需并行预取 i18n-en.js，中文用户零额外请求
+    var storedLang = localStorage.getItem('doc_lens_lang');
+    var docLang = (document.documentElement.getAttribute('lang') || '').toLowerCase();
+    var navLang = (navigator.language || navigator.userLanguage || '').toLowerCase();
+    var needEn = storedLang === 'en-US' || (!storedLang && (docLang.indexOf('en') === 0 || navLang.indexOf('zh') !== 0));
+    if (needEn && !window.__DOCLENS_I18N_EN__) {
+      var hashMeta = document.querySelector('meta[name="doclens-asset-hashes"]');
+      var enUrl = '/js/i18n-en.js';
+      if (hashMeta && hashMeta.content) {
+        try {
+          var map = JSON.parse(hashMeta.content);
+          if (map && map['/js/i18n-en.js']) {
+            enUrl += '?v=' + encodeURIComponent(map['/js/i18n-en.js']);
+          }
+        } catch (_) {}
+      }
+      window.__DOCLENS_I18N_EN_PROMISE__ = new Promise(function (resolve) {
+        var s = document.createElement('script');
+        s.src = enUrl;
+        s.setAttribute('data-cfasync', 'false');
+        s.async = true;
+        s.onload = function () { resolve(true); };
+        s.onerror = function () { resolve(false); };
+        (document.head || document.documentElement).appendChild(s);
+      });
+    }
   } catch (e) {}
 })();

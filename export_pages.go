@@ -367,6 +367,11 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 	if err := copyEmbeddedWebAssets(webFS, absOut); err != nil {
 		return nil, err
 	}
+	if len(bundle.cssBundle) > 0 {
+		if err := writeFileAtomic(filepath.Join(absOut, "css", "bundle.css"), bundle.cssBundle); err != nil {
+			return nil, err
+		}
+	}
 
 	// 2. 注入静态模式标识与站点/书本元数据
 	baseLang := ""

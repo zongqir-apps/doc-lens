@@ -80,7 +80,11 @@ function buildLucideSubsetScript() {
     'ExternalLink',
   ];
 
-  const lucideSrc = fs.readFileSync(path.join(webDir, 'js', 'lucide.min.js'), 'utf8');
+  const fullVendorPath = path.join(repoRoot, 'scripts', 'vendor', 'lucide.full.min.js');
+  const lucidePath = fs.existsSync(fullVendorPath)
+    ? fullVendorPath
+    : path.join(webDir, 'js', 'lucide.min.js');
+  const lucideSrc = fs.readFileSync(lucidePath, 'utf8');
   const sandbox = { self: null, window: null, global: null, globalThis: null };
   sandbox.self = sandbox.window = sandbox.global = sandbox.globalThis = sandbox;
   vm.runInNewContext(lucideSrc, sandbox);

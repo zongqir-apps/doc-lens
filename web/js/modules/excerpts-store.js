@@ -1,5 +1,14 @@
 import { isLocalFolderActive } from './local-dir-provider.js';
 import { state } from './state.js';
+import { safeDecodeURIComponent } from './utils.js';
+
+function normExcerptRoute(r) {
+  return safeDecodeURIComponent(String(r || '').trim()).replace(/\/+$/, '');
+}
+function sameExcerptRoute(a, b) {
+  const na = normExcerptRoute(a);
+  return Boolean(na && na === normExcerptRoute(b));
+}
 
 // =========================================================================
 // 轻摘录 4 轨存储适配层（Go 后端 / CF Pages 纯静态 / 本地目录 / 分享隔离）
@@ -221,8 +230,7 @@ export function getAllExcerpts() {
 
 export function getDocExcerpts(route) {
   if (!route || !isExcerptsEnabled()) return [];
-  const all = getAllExcerpts();
-  return all.filter((it) => it.route === route);
+  return getAllExcerpts().filter((it) => sameExcerptRoute(it.route, route));
 }
 
 export function hasSeenLocalNotice(mode = getExcerptRuntimeMode(), storage = getStorage()) {
@@ -360,11 +368,41 @@ export async function loadExcerpts(forceRemote = false, fetchImpl = globalThis.f
   }
 }
 
+export function normalizeExcerptQuoteKey(raw) {
+  return String(raw || '').replace(/\s+/g, ' ').trim();
+}
+
+export function findDuplicateExcerpt(list, candidate) {
+  if (!Array.isArray(list) || !candidate || !candidate.route) return null;
+  const key = normalizeExcerptQuoteKey(candidate.quote);
+  if (!key) return null;
+  const cp = String(candidate.prefix || '').trim();
+  const cs = String(candidate.suffix || '').trim();
+  const ch = String(candidate.heading_id || '').trim();
+  for (const ex of list) {
+    if (!ex || !sameExcerptRoute(ex.route, candidate.route)) continue;
+    if (normalizeExcerptQuoteKey(ex.quote) !== key) continue;
+    const ep = String(ex.prefix || '').trim();
+    const es = String(ex.suffix || '').trim();
+    const eh = String(ex.heading_id || '').trim();
+    const sameCtx = ep === cp && es === cs;
+    const eitherEmptyCtx = (!ep && !es) || (!cp && !cs);
+    const sameHeading = Boolean(ch && eh && ch === eh);
+    if (sameCtx || eitherEmptyCtx || sameHeading) return ex;
+  }
+  return null;
+}
+
 export async function createExcerpt(rawPayload, fetchImpl = globalThis.fetch, storage = getStorage()) {
   if (!isExcerptsEnabled()) return null;
   const { mode, key } = ensureBucketLoaded(storage);
   const item = normalizeExcerptRecord(rawPayload, Date.now());
   if (!item) return null;
+
+  const dup = findDuplicateExcerpt(itemsCache, item);
+  if (dup) {
+    return { item: dup, duplicate: true, mode, synced: true, showFirstLocalNotice: false };
+  }
 
   const showFirstLocalNotice = (mode === 'static' || mode === 'local') && !hasSeenLocalNotice(mode, storage);
   if (showFirstLocalNotice) {
@@ -473,7 +511,7 @@ export async function relinkExcerptsRoute(oldRoute, newMeta, fetchImpl = globalT
   const now = Date.now();
   let count = 0;
   itemsCache = itemsCache.map((it) => {
-    if (it.route !== oldRoute) return it;
+    if (!sameExcerptRoute(it.route, oldRoute)) return it;
     count++;
     return {
       ...it,
@@ -621,21 +659,33 @@ export async function importExcerptsFromJsonText(rawText, fetchImpl = globalThis
   return { ok: true, added, updated, total: itemsCache.length };
 }
 
+function matchesRepoScope(it, repoId, repoPrefix) {
+  if (!it) return false;
+  if (repoId && it.repo_id === repoId) return true;
+  const cleanPrefix = normExcerptRoute(repoPrefix);
+  const cleanRoute = normExcerptRoute(it.route);
+  return Boolean(cleanPrefix && cleanRoute && (cleanRoute === cleanPrefix || cleanRoute.startsWith(cleanPrefix + '/')));
+}
+
 export function filterExcerpts(items, {
   query = '',
   repoId = '',
   docRoute = '',
   scope = 'all',
-  currentRoute = ''
+  currentRoute = '',
+  currentRepoId = '',
+  currentRepoPrefix = '',
+  onlyNoted = false
 } = {}) {
   const list = Array.isArray(items) ? items : [];
   const terms = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
   return list.filter((it) => {
     if (!it) return false;
-    if (scope === 'current' && (!currentRoute || it.route !== currentRoute)) return false;
-    if (scope === 'noted' && !String(it.note || '').trim()) return false;
+    if ((scope === 'current' || scope === 'doc') && (!currentRoute || !sameExcerptRoute(it.route, currentRoute))) return false;
+    if (scope === 'repo' && !matchesRepoScope(it, currentRepoId, currentRepoPrefix)) return false;
+    if ((scope === 'noted' || onlyNoted) && !String(it.note || '').trim()) return false;
     if (repoId && it.repo_id !== repoId) return false;
-    if (docRoute && it.route !== docRoute) return false;
+    if (docRoute && !sameExcerptRoute(it.route, docRoute)) return false;
     if (terms.length > 0) {
       const hay = `${it.quote || ''}\n${it.note || ''}\n${it.doc_title || ''}\n${it.heading_text || ''}\n${it.repo_name || ''}`.toLowerCase();
       for (const term of terms) {
@@ -652,10 +702,35 @@ export function summarizeExcerptCounts(items, currentRoute = '') {
   let noted = 0;
   for (const it of list) {
     if (!it) continue;
-    if (currentRoute && it.route === currentRoute) currentDoc++;
+    if (currentRoute && sameExcerptRoute(it.route, currentRoute)) currentDoc++;
     if (String(it.note || '').trim()) noted++;
   }
   return { total: list.length, currentDoc, noted };
+}
+
+export function summarizeHubScopes(items, { currentRoute = '', currentRepoId = '', currentRepoPrefix = '' } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  let currentDoc = 0;
+  let currentRepo = 0;
+  let noted = 0;
+  for (const it of list) {
+    if (!it) continue;
+    if (currentRoute && sameExcerptRoute(it.route, currentRoute)) currentDoc++;
+    if (matchesRepoScope(it, currentRepoId, currentRepoPrefix)) currentRepo++;
+    if (String(it.note || '').trim()) noted++;
+  }
+  return { total: list.length, currentDoc, currentRepo, noted };
+}
+
+export function resolveHubDefaultScope(items, { isGlobalDesk = false, currentRoute = '', currentRepoId = '', currentRepoPrefix = '' } = {}) {
+  if (isGlobalDesk || (!currentRoute && !currentRepoId && !currentRepoPrefix)) return 'all';
+  const counts = summarizeHubScopes(items, { currentRoute, currentRepoId, currentRepoPrefix });
+  if (currentRoute) {
+    if (counts.currentDoc > 0) return 'doc';
+    if (counts.currentRepo > 0) return 'repo';
+    return 'all';
+  }
+  return counts.currentRepo > 0 ? 'repo' : 'all';
 }
 
 // 侧栏「摘录」Tab 三级上下文自动对齐（全局书桌 -> 全站摘录；知识库扉页 -> 本库摘录；具体文章 -> 本篇摘录）
@@ -670,7 +745,7 @@ export function resolveSidePanelExcerptContext(allItems, overrideState = null) {
   if (st.currentDoc && st.currentPath) {
     return {
       scope: 'doc',
-      items: list.filter((it) => it && it.route === st.currentPath),
+      items: list.filter((it) => it && sameExcerptRoute(it.route, st.currentPath)),
       label: st.currentDoc.rel_path || st.currentDoc.path || ''
     };
   }

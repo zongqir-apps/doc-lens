@@ -267,3 +267,42 @@ func TestAnnotationsConcurrentAccess(t *testing.T) {
 		t.Fatalf("expected 16 items after concurrent writes, got %d", got)
 	}
 }
+
+func TestAnnotationsDeduplication(t *testing.T) {
+	am := NewAnnotationManager(t.TempDir())
+	first, err := am.CreateOrUpsert(AnnotationItem{
+		Route:  "/world/a.md",
+		Quote:  "去中心化 运作弹性。",
+		Prefix: "初期",
+		Suffix: "后期",
+	})
+	if err != nil {
+		t.Fatalf("first create failed: %v", err)
+	}
+	dup, err := am.CreateOrUpsert(AnnotationItem{
+		Route:  "/world/a.md",
+		Quote:  "去中心化   运作弹性。",
+		Prefix: "初期",
+		Suffix: "后期",
+	})
+	if err != nil {
+		t.Fatalf("dup create failed: %v", err)
+	}
+	if dup.ID != first.ID {
+		t.Fatalf("expected duplicate to return existing ID %q, got %q", first.ID, dup.ID)
+	}
+	if got := len(am.List("", "", "")); got != 1 {
+		t.Fatalf("expected 1 item after duplicate insert, got %d", got)
+	}
+
+	// Different doc or distinct context should create distinct records.
+	if _, err := am.CreateOrUpsert(AnnotationItem{Route: "/world/b.md", Quote: "去中心化 运作弹性。", Prefix: "初期", Suffix: "后期"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := am.CreateOrUpsert(AnnotationItem{Route: "/world/a.md", Quote: "去中心化 运作弹性。", Prefix: "末期", Suffix: "复盘"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(am.List("", "", "")); got != 3 {
+		t.Fatalf("expected 3 distinct items, got %d", got)
+	}
+}

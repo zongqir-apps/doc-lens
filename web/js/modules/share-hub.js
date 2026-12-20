@@ -106,15 +106,6 @@ function updateSharesMetricsAndBadges() {
     else active++;
   });
 
-  if (el.sharesCountBadge) {
-    if (active > 0) {
-      el.sharesCountBadge.textContent = active;
-      el.sharesCountBadge.style.display = 'inline-flex';
-    } else {
-      el.sharesCountBadge.style.display = 'none';
-    }
-  }
-
   const setNum = (id, val) => {
     const node = document.getElementById(id);
     if (node) node.textContent = val;

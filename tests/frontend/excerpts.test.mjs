@@ -20,6 +20,7 @@ import {
   createExcerpt,
   EXCERPT_STYLES,
   filterExcerpts,
+  findDuplicateExcerpt,
   flushPendingServerOps,
   formatExcerptsAsMarkdown,
   getAllExcerpts,
@@ -33,11 +34,13 @@ import {
   normalizeExcerptStyle,
   relinkExcerptsRoute,
   resetExcerptsStoreMemoryForTests,
+  resolveHubDefaultScope,
   resolveSidePanelExcerptContext,
   resolveStorageBucketKey,
   serializeExcerptsBackupJson,
   setPreferredExcerptStyle,
-  summarizeExcerptCounts
+  summarizeExcerptCounts,
+  summarizeHubScopes
 } from '../../web/js/modules/excerpts-store.js';
 import { state } from '../../web/js/modules/state.js';
 
@@ -246,9 +249,11 @@ test('server mode queues offline writes and flushes pending ops once online', as
 test('excerpts UI guards: checks .open modal class, one-click delete without confirm, and highlight styles', () => {
   const dir = path.dirname(fileURLToPath(import.meta.url));
   const uiSrc = fs.readFileSync(path.resolve(dir, '../../web/js/modules/excerpts-ui.js'), 'utf8');
-  assert.equal(uiSrc.includes("classList.contains('show')"), false, 'excerptsHubModal must check .open, never .show');
-  assert.ok(uiSrc.includes("classList.contains('open')"), 'excerptsHubModal must check .open');
-  assert.equal(uiSrc.includes('showConfirmDialog'), false, 'deleting an excerpt must not prompt a second confirmation modal');
+  const hubSrc = fs.readFileSync(path.resolve(dir, '../../web/js/modules/excerpts-hub.js'), 'utf8');
+  const combined = `${uiSrc}\n${hubSrc}`;
+  assert.equal(combined.includes("classList.contains('show')"), false, 'excerptsHubModal must check .open, never .show');
+  assert.ok(hubSrc.includes("classList.contains('open')"), 'excerptsHubModal must check .open');
+  assert.equal(combined.includes('showConfirmDialog'), false, 'deleting an excerpt must not prompt a second confirmation modal');
   assert.equal(typeof renderDocExcerptMarks, 'function');
   assert.equal(typeof clearDocExcerptMarks, 'function');
 
@@ -296,10 +301,23 @@ test('filterExcerpts & summarizeExcerptCounts support scope pills, doc/repo tags
   ];
   assert.deepEqual(summarizeExcerptCounts(list, '/world/a.md'), { total: 3, currentDoc: 1, noted: 2 });
   assert.equal(filterExcerpts(list, { scope: 'current', currentRoute: '/world/a.md' }).length, 1);
+  assert.equal(filterExcerpts(list, { scope: 'doc', currentRoute: '/world/a.md' }).length, 1);
+  assert.equal(filterExcerpts(list, { scope: 'repo', currentRepoId: 'world' }).length, 2);
+  assert.equal(filterExcerpts(list, { scope: 'repo', currentRepoId: 'world', onlyNoted: true }).length, 1);
   assert.equal(filterExcerpts(list, { scope: 'noted' }).length, 2);
   assert.equal(filterExcerpts(list, { repoId: 'world', docRoute: '/world/b.md' }).length, 1);
   assert.equal(filterExcerpts(list, { query: '中东 跟进' }).length, 1);
   assert.equal(filterExcerpts(list, { query: '中东 航运' }).length, 0);
+
+  assert.deepEqual(
+    summarizeHubScopes(list, { currentRoute: '/world/a.md', currentRepoId: 'world', currentRepoPrefix: '/world' }),
+    { total: 3, currentDoc: 1, currentRepo: 2, noted: 2 }
+  );
+  assert.equal(resolveHubDefaultScope(list, { isGlobalDesk: true, currentRoute: '/world/a.md', currentRepoId: 'world' }), 'all');
+  assert.equal(resolveHubDefaultScope(list, { isGlobalDesk: false, currentRoute: '/world/a.md', currentRepoId: 'world' }), 'doc');
+  assert.equal(resolveHubDefaultScope(list, { isGlobalDesk: false, currentRoute: '/world/empty.md', currentRepoId: 'world' }), 'repo');
+  assert.equal(resolveHubDefaultScope(list, { isGlobalDesk: false, currentRoute: '', currentRepoId: 'world', currentRepoPrefix: '/world' }), 'repo');
+  assert.equal(resolveHubDefaultScope(list, { isGlobalDesk: false, currentRoute: '/empty/x.md', currentRepoId: 'empty' }), 'all');
 
   // 三级侧栏上下文自动适配：全局书桌 -> 全站；知识库扉页 -> 本库；具体文档 -> 本篇
   const ctxGlobal = resolveSidePanelExcerptContext(list, { isGlobalDesk: true, currentDoc: null, currentRepo: { ID: 'world', RoutePrefix: '/world' } });
@@ -338,4 +356,50 @@ test('extractSentenceAtOffset splits CJK/English sentences accurately without br
   assert.deepEqual(clampAdjustedExcerptRange(10, 30, 'start', 29, 100), { start: 28, end: 30 });
   assert.deepEqual(clampAdjustedExcerptRange(10, 30, 'end', 45, 100), { start: 10, end: 45 });
   assert.deepEqual(clampAdjustedExcerptRange(10, 30, 'end', 5, 100), { start: 10, end: 12 });
+});
+
+test('createExcerpt deduplicates identical quote in same doc while keeping distinct docs or contexts', async () => {
+  const prevState = { ...state };
+  const mem = createMemoryStorage();
+  resetExcerptsStoreMemoryForTests();
+  Object.assign(state, {
+    isStaticMode: true,
+    isShareMode: false,
+    isLocalFolderMode: false,
+    staticManifest: { mode: 'static', version: 'vdup', capabilities: { server_user_state: false } },
+    capabilities: { serverUserState: false }
+  });
+  try {
+    const r1 = await createExcerpt({ route: '/world/a.md', quote: '去中心化 运作弹性。', prefix: '初期', suffix: '后期' }, null, mem);
+    const r2 = await createExcerpt({ route: '/world/a.md', quote: '去中心化  运作弹性。', prefix: '初期', suffix: '后期' }, null, mem);
+    assert.equal(r1.duplicate, undefined);
+    assert.equal(r2.duplicate, true);
+    assert.equal(r2.item.id, r1.item.id);
+    assert.ok(findDuplicateExcerpt([r1.item], { route: '/world/a.md', quote: '去中心化 运作弹性。' }));
+
+    const rDiffDoc = await createExcerpt({ route: '/world/b.md', quote: '去中心化 运作弹性。', prefix: '初期', suffix: '后期' }, null, mem);
+    const rDiffCtx = await createExcerpt({ route: '/world/a.md', quote: '去中心化 运作弹性。', prefix: '末期', suffix: '复盘' }, null, mem);
+    assert.equal(rDiffDoc.duplicate, undefined);
+    assert.equal(rDiffCtx.duplicate, undefined);
+    assert.equal(getAllExcerpts().length, 3);
+  } finally {
+    Object.assign(state, prevState);
+    resetExcerptsStoreMemoryForTests();
+  }
+});
+
+test('route matching normalizes percent-encoded and decoded CJK routes consistently', () => {
+  const encoded = '/world_lens/%E4%B8%93%E9%A2%98/00_%E6%B5%8B%E8%AF%95.md';
+  const decoded = '/world_lens/专题/00_测试.md';
+  const items = [{ id: 'ex_cjk1', repo_id: 'world_lens', route: encoded, quote: '引用', note: '' }];
+  assert.equal(
+    resolveHubDefaultScope(items, { currentRoute: decoded, currentRepoId: 'world_lens', currentRepoPrefix: '/world_lens' }),
+    'doc'
+  );
+  const counts = summarizeHubScopes(items, { currentRoute: decoded, currentRepoId: 'world_lens', currentRepoPrefix: '/world_lens' });
+  assert.equal(counts.currentDoc, 1);
+  assert.equal(counts.currentRepo, 1);
+  assert.equal(filterExcerpts(items, { scope: 'doc', currentRoute: decoded }).length, 1);
+  assert.equal(filterExcerpts(items, { scope: 'doc', currentRoute: encoded }).length, 1);
+  assert.ok(findDuplicateExcerpt(items, { route: decoded, quote: '引用' }));
 });

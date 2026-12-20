@@ -149,8 +149,23 @@ func (a *App) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 		"authenticated": authed,
 		"tts_enabled":   a.ttsAvailable(),
 	}
-	if authed && len(a.cfg.ShareChannels) > 0 {
-		resp["share_channels"] = a.cfg.ShareChannels
+	if authed {
+		if len(a.cfg.ShareChannels) > 0 {
+			resp["share_channels"] = a.cfg.ShareChannels
+		}
+		if r.URL.Query().Get("bootstrap") == "1" {
+			if a.rm != nil {
+				resp["repos"] = a.rm.GetRepoSummaries()
+				if r.URL.Query().Get("recent") == "1" {
+					if recent, err := a.rm.GetRecentFiles("all", 24); err == nil {
+						resp["global_recent"] = recent
+					}
+				}
+			}
+			if a.us != nil {
+				resp["user_state"] = a.us.Snapshot()
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

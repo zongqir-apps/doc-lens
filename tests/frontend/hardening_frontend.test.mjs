@@ -128,7 +128,11 @@ test('HTML & CSS hardening: modal dismiss guards, i18n script order, no inline z
   const zhIdx = html.indexOf('/js/i18n-zh.js');
   const enIdx = html.indexOf('/js/i18n-en.js');
   const i18nIdx = html.indexOf('/js/i18n.js');
-  assert.ok(zhIdx > 0 && enIdx > 0 && zhIdx < i18nIdx && enIdx < i18nIdx, 'i18n-zh.js and i18n-en.js must load before i18n.js');
+  assert.ok(zhIdx > 0 && zhIdx < i18nIdx, 'i18n-zh.js must load before i18n.js');
+  assert.equal(enIdx, -1, 'i18n-en.js must not be eagerly loaded in web/index.html');
+  const i18nSrc = fs.readFileSync(path.join(repoRoot, 'web/js/i18n.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(repoRoot, 'web/js/theme-boot.js'), 'utf8');
+  assert.ok(i18nSrc.includes('/js/i18n-en.js') && bootSrc.includes('/js/i18n-en.js'), 'i18n.js and theme-boot.js must support on-demand /js/i18n-en.js loading');
 
   const baseCss = fs.readFileSync(path.join(repoRoot, 'web/css/01-base-header.css'), 'utf8');
   const zModal = Number((baseCss.match(/--z-modal:\s*(\d+)/) || [])[1]);

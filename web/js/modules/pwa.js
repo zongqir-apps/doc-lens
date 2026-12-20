@@ -1,7 +1,6 @@
 import { fetchServerVersion } from './api.js';
 import { showConfirmDialog } from './dialog.js';
 import { initPodcastSheetAndSleepTimer, toggleListenQueue } from './listen-queue.js';
-import { initPwaContextMenus } from './pwa-context-ui.js';
 import { initMobileImmersiveHeader, initMobileKeyboardGuard, initMobileSheetAndDrawerGestures, initSwipeChapterGesture } from './pwa-mobile.js';
 import { initOfflineShelfEvents, openOfflineShelfModal } from './pwa-offline.js';
 import { initSelectionActionPopover } from './pwa-selection.js';
@@ -471,8 +470,17 @@ export async function refreshPwaDiagnostics(probeManifest = false) {
 }
 
 function initNativeBrowserMenuGuard() {
-  // 桌面端提供分场景右键菜单（按住 Shift+右键 放行浏览器原菜单），移动端拦截原生菜单改由受控长按底部抽屉承接
-  initPwaContextMenus();
+  // 桌面端分场景右键菜单与移动端受控长按菜单延后至首屏闲时懒加载，降低冷启动解析压力
+  const bootContextMenus = () => {
+    import('./pwa-context-ui.js')
+      .then((m) => m.initPwaContextMenus())
+      .catch(() => {});
+  };
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(bootContextMenus, { timeout: 400 });
+  } else {
+    setTimeout(bootContextMenus, 120);
+  }
 
   // 阻止导航链接、按钮、图标、正文图片与侧边栏项被拖拽弹出浏览器幽灵预览
   document.addEventListener('dragstart', (e) => {
@@ -575,6 +583,15 @@ function initPwaV2Features() {
 }
 
 export function initPwaExperience() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('__reauth')) {
+      params.delete('__reauth');
+      const cleanSearch = params.toString();
+      replaceAppHistory(window.location.pathname + (cleanSearch ? '?' + cleanSearch : '') + window.location.hash);
+    }
+  } catch (_) {}
+
   const versionMeta = document.querySelector('meta[name="doclens-version"]');
   pwaState.version = (versionMeta && versionMeta.content && versionMeta.content !== '__DOCLENS_VERSION__')
     ? versionMeta.content.trim()
@@ -744,6 +761,10 @@ export function initPwaExperience() {
     checkServerVersion(true);
   });
   window.addEventListener('offline', updateOnlineBadge);
+  // Cache-First 壳模式下首屏不等待 / 网络请求，后台错峰静默探测服务端新版本
+  if (!state.isShareMode && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+    setTimeout(() => checkServerVersion(false), 1800);
+  }
   setInterval(() => {
     if (document.visibilityState === 'visible') {
       checkServerVersion(false);

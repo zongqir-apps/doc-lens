@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -278,8 +281,7 @@ func TestVersionedIndexHTML(t *testing.T) {
 	}
 	html := string(out)
 	for _, prefix := range []string{
-		`/css/01-base-header.css?v=`,
-		`/css/09-pwa-wco.css?v=`,
+		`/css/bundle.css?v=`,
 		`/js/theme-boot.js?v=`,
 		`/js/i18n.js?v=`,
 		`/js/app.js?v=`,
@@ -291,6 +293,9 @@ func TestVersionedIndexHTML(t *testing.T) {
 			t.Fatalf("expected versioned asset/importmap entry containing %s", prefix)
 		}
 	}
+	if strings.Contains(html, `/css/01-base-header.css`) || strings.Contains(html, `/css/09-pwa-wco.css`) {
+		t.Fatalf("expected individual bundled CSS links to be collapsed into /css/bundle.css")
+	}
 	if strings.Contains(html, "__DOCLENS_VERSION__") || strings.Contains(html, "__DOCLENS_IMPORTMAP__") {
 		t.Fatalf("expected placeholders to be replaced in index.html")
 	}
@@ -299,6 +304,112 @@ func TestVersionedIndexHTML(t *testing.T) {
 	}
 	if strings.Contains(html, "20261104_2152") || strings.Contains(html, "20261110_2") {
 		t.Fatalf("expected stale hardcoded query dates to be replaced by content hashes")
+	}
+}
+
+func TestCSSBundleAndBootstrapAuth(t *testing.T) {
+	webFS, err := fs.Sub(embeddedWeb, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := buildWebAssetBundle(webFS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cssHash := bundle.hashes["/css/bundle.css"]
+	if cssHash == "" || len(bundle.cssBundle) == 0 {
+		t.Fatalf("expected non-empty CSS bundle and hash")
+	}
+
+	tmpDir := t.TempDir()
+	repoDir := filepath.Join(tmpDir, "notes")
+	_ = os.MkdirAll(repoDir, 0755)
+	_ = os.WriteFile(filepath.Join(repoDir, "hello.md"), []byte("# Hello\nWorld\n"), 0644)
+
+	cfg := &Config{
+		StateDir: tmpDir,
+		Auth:     AuthConfig{SessionSecret: "boot_test_secret_1234567890abcdef"},
+		Repositories: []RepoConfig{
+			{ID: "notes", Name: "Notes", Path: repoDir, RoutePrefix: "/notes"},
+		},
+	}
+	app := &App{
+		cfg: cfg,
+		rm:  NewRepoManager(cfg.Repositories),
+		us:  NewUserStateManager(tmpDir),
+	}
+	defer app.rm.Close()
+	h := app.routes()
+
+	// 1. /css/bundle.css?v=<hash> returns valid single-gzipped immutable CSS
+	req := httptest.NewRequest("GET", "/css/bundle.css?v="+cssHash, nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 for css bundle, got %d", w.Code)
+	}
+	if cc := w.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("expected immutable Cache-Control on versioned css bundle, got %q", cc)
+	}
+	if ce := w.Header().Get("Content-Encoding"); ce != "gzip" {
+		t.Fatalf("expected gzip Content-Encoding, got %q", ce)
+	}
+	gr, err := gzip.NewReader(bytes.NewReader(w.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("css bundle response is not valid single gzip stream: %v", err)
+	}
+	bodyBytes, err := io.ReadAll(gr)
+	_ = gr.Close()
+	if err != nil {
+		t.Fatalf("failed decompressing css bundle: %v", err)
+	}
+	cssText := string(bodyBytes)
+	if !strings.HasPrefix(cssText, "@layer vendor, base, layout, components, responsive, features, overrides;") {
+		t.Fatalf("css bundle must keep canonical @layer declaration on line 1, got: %.120s", cssText)
+	}
+	if !strings.Contains(cssText, "01-base-header.css") && !strings.Contains(cssText, ".header") {
+		t.Fatalf("css bundle missing base header styles")
+	}
+	if !strings.Contains(cssText, "16-excerpts.css") {
+		t.Fatalf("css bundle missing 16-excerpts.css")
+	}
+
+	// 2. ETag 304 check
+	req304 := httptest.NewRequest("GET", "/css/bundle.css?v="+cssHash, nil)
+	req304.Header.Set("If-None-Match", w.Header().Get("ETag"))
+	w304 := httptest.NewRecorder()
+	h.ServeHTTP(w304, req304)
+	if w304.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 for matching bundle ETag, got %d", w304.Code)
+	}
+
+	// 3. /api/auth/me?bootstrap=1&recent=1 unauthenticated must NOT leak data
+	wUnauth := httptest.NewRecorder()
+	h.ServeHTTP(wUnauth, httptest.NewRequest("GET", "/api/auth/me?bootstrap=1&recent=1", nil))
+	var unauthPayload map[string]any
+	if err := json.Unmarshal(wUnauth.Body.Bytes(), &unauthPayload); err != nil {
+		t.Fatalf("unauth /api/auth/me invalid json: %v", err)
+	}
+	if unauthPayload["authenticated"] != false || unauthPayload["repos"] != nil || unauthPayload["user_state"] != nil || unauthPayload["global_recent"] != nil {
+		t.Fatalf("unauthenticated bootstrap leaked private fields: %+v", unauthPayload)
+	}
+
+	// 4. /api/auth/me?bootstrap=1&recent=1 authenticated returns repos, user_state, global_recent
+	tok, err := CreateSessionToken(app.sessionSigningKey(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqAuth := httptest.NewRequest("GET", "/api/auth/me?bootstrap=1&recent=1", nil)
+	reqAuth.AddCookie(&http.Cookie{Name: "doc_lens_session", Value: tok})
+	wAuth := httptest.NewRecorder()
+	h.ServeHTTP(wAuth, reqAuth)
+	var authPayload map[string]any
+	if err := json.Unmarshal(wAuth.Body.Bytes(), &authPayload); err != nil {
+		t.Fatalf("auth /api/auth/me invalid json: %v", err)
+	}
+	if authPayload["authenticated"] != true || authPayload["repos"] == nil || authPayload["user_state"] == nil || authPayload["global_recent"] == nil {
+		t.Fatalf("authenticated bootstrap missing expected fields: %+v", authPayload)
 	}
 }
 

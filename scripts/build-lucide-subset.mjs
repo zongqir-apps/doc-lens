@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..');
+const fullBundlePath = path.join(repoRoot, 'scripts/vendor/lucide.full.min.js');
+const outPath = path.join(repoRoot, 'web/js/lucide.min.js');
+
+const require = createRequire(import.meta.url);
+const lucide = require(fullBundlePath);
+if (!lucide || !lucide.icons) {
+  throw new Error('Failed to load full lucide.icons registry from ' + fullBundlePath);
+}
+
+function toLucidePascalName(name) {
+  return String(name || '')
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .toLowerCase()
+    .replace(/(^|-)([a-z0-9])/g, (_, __, ch) => ch.toUpperCase());
+}
+
+const iconNames = new Set();
+
+function addIconName(raw, source) {
+  if (!raw || typeof raw !== 'string') return;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes('$') || trimmed.includes('{')) return;
+  const pascal = toLucidePascalName(trimmed);
+  if (!lucide.icons[pascal]) {
+    throw new Error(`Unknown Lucide icon "${trimmed}" (${pascal}) referenced in ${source}`);
+  }
+  iconNames.add(pascal);
+}
+
+// 1. web/index.html static data-lucide attributes
+const indexHtml = fs.readFileSync(path.join(repoRoot, 'web/index.html'), 'utf8');
+for (const m of indexHtml.matchAll(/data-lucide="([a-zA-Z0-9-]+)"/g)) {
+  addIconName(m[1], 'web/index.html');
+}
+
+// 2. web/js/modules/icons.js ICON_PRESETS
+const iconsSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/icons.js'), 'utf8');
+const presetsMatch = iconsSrc.match(/export const ICON_PRESETS\s*=\s*\{([\s\S]*?)\n\};/);
+if (!presetsMatch) throw new Error('Could not parse ICON_PRESETS from icons.js');
+for (const m of presetsMatch[1].matchAll(/:\s*\[\s*['"]([a-zA-Z0-9-]+)['"]/g)) {
+  addIconName(m[1], 'web/js/modules/icons.js');
+}
+
+// 3. web/js/modules/repo-meta.js semantic rules & fallbacks
+const repoMetaSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/repo-meta.js'), 'utf8');
+const rulesMatch = repoMetaSrc.match(/const REPO_SEMANTIC_RULES\s*=\s*\[([\s\S]*?)\];/);
+if (!rulesMatch) throw new Error('Could not parse REPO_SEMANTIC_RULES from repo-meta.js');
+for (const m of rulesMatch[1].matchAll(/,\s*['"]([a-zA-Z0-9-]+)['"]\s*,/g)) {
+  addIconName(m[1], 'web/js/modules/repo-meta.js');
+}
+addIconName('book-open', 'repo-meta.js fallback');
+addIconName('folder', 'repo-meta.js utility');
+
+// 4. First-party JS modules (app.js + modules/*.js)
+const modulesDir = path.join(repoRoot, 'web/js/modules');
+const jsFiles = [
+  path.join(repoRoot, 'web/js/app.js'),
+  ...fs.readdirSync(modulesDir)
+    .filter((f) => f.endsWith('.js') && !['icons.js', 'floating-ui.js', 'markdown-it-github-alerts.js'].includes(f))
+    .sort()
+    .map((f) => path.join(modulesDir, f))
+];
+
+for (const file of jsFiles) {
+  const rel = path.relative(repoRoot, file);
+  const src = fs.readFileSync(file, 'utf8');
+
+  // icon(...) first argument (including ternary literals)
+  for (const m of src.matchAll(/\bicon\(\s*([^,\n)]+)/g)) {
+    for (const lit of m[1].matchAll(/['"]([a-zA-Z0-9-]+)['"]/g)) {
+      addIconName(lit[1], `${rel} icon()`);
+    }
+  }
+  // data-lucide="..."
+  for (const m of src.matchAll(/data-lucide="([a-zA-Z0-9-]+)"/g)) {
+    addIconName(m[1], `${rel} data-lucide`);
+  }
+  // icon: '...' / iconName: '...'
+  for (const m of src.matchAll(/\b(?:icon|iconName)\s*:\s*([^,\n}]+)/g)) {
+    const expr = m[1].trim();
+    if (/^[a-zA-Z_$][\w$.]*$/.test(expr) || expr.includes('(')) continue;
+    for (const lit of expr.matchAll(/['"]([a-zA-Z0-9-]+)['"]/g)) {
+      addIconName(lit[1], `${rel} icon prop`);
+    }
+  }
+  // toc.js addEntry(..., 'icon')
+  if (rel.endsWith('toc.js')) {
+    for (const m of src.matchAll(/\baddEntry\([^)]*,\s*['"]([a-zA-Z0-9-]+)['"]\s*\)/g)) {
+      addIconName(m[1], `${rel} addEntry`);
+    }
+  }
+  // share-admin.js resolveChannelIconName returns
+  if (rel.endsWith('share-admin.js')) {
+    const fnMatch = src.match(/function resolveChannelIconName[\s\S]*?\n\}/);
+    if (fnMatch) {
+      for (const m of fnMatch[0].matchAll(/return\s+['"]([a-zA-Z0-9-]+)['"]/g)) {
+        addIconName(m[1], `${rel} resolveChannelIconName`);
+      }
+    }
+  }
+}
+
+// 5. scripts/build-render-shell.mjs requiredIcons (keeps fallback compatible)
+const renderShellSrc = fs.readFileSync(path.join(repoRoot, 'scripts/build-render-shell.mjs'), 'utf8');
+const reqIconsMatch = renderShellSrc.match(/const requiredIcons\s*=\s*\[([\s\S]*?)\];/);
+if (reqIconsMatch) {
+  for (const m of reqIconsMatch[1].matchAll(/['"]([a-zA-Z0-9-]+)['"]/g)) {
+    addIconName(m[1], 'scripts/build-render-shell.mjs');
+  }
+}
+
+const sortedNames = [...iconNames].sort();
+const subset = {};
+for (const name of sortedNames) {
+  subset[name] = lucide.icons[name];
+}
+
+const output = `/*! Lucide subset generated by scripts/build-lucide-subset.mjs (${sortedNames.length} icons, zero eval, CSP-safe) */
+(function(root){
+  "use strict";
+  var I=${JSON.stringify(subset)};
+  var D={xmlns:"http://www.w3.org/2000/svg",width:24,height:24,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":2,"stroke-linecap":"round","stroke-linejoin":"round"};
+  function P(n){return String(n||"").trim().replace(/([a-z0-9])([A-Z])/g,"$1-$2").toLowerCase().replace(/(^|-)([a-z0-9])/g,function(_,__,c){return c.toUpperCase();});}
+  function E(node,attrs){
+    var svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    var m=Object.assign({},D,attrs||{});
+    Object.keys(m).forEach(function(k){if(m[k]!=null)svg.setAttribute(k,String(m[k]));});
+    (node||[]).forEach(function(part){
+      var child=document.createElementNS("http://www.w3.org/2000/svg",part[0]);
+      var ca=part[1]||{};
+      Object.keys(ca).forEach(function(k){if(ca[k]!=null)child.setAttribute(k,String(ca[k]));});
+      svg.appendChild(child);
+    });
+    return svg;
+  }
+  function C(opts){
+    var scope=(opts&&opts.root)||document;
+    var base=(opts&&opts.attrs)||{};
+    scope.querySelectorAll("[data-lucide]").forEach(function(el){
+      var name=el.getAttribute("data-lucide");
+      var def=I[P(name)];
+      if(!def)return;
+      var a=Object.assign({},base);
+      Array.from(el.attributes).forEach(function(at){a[at.name]=at.value;});
+      a.class=["lucide","lucide-"+name,a.class||""].filter(Boolean).join(" ");
+      var svg=E(def,a);
+      if(el.parentNode)el.parentNode.replaceChild(svg,el);
+    });
+  }
+  var api={icons:I,createElement:E,createIcons:C};
+  if(typeof module==="object"&&module.exports){module.exports=api;}
+  if(root){root.lucide=api;}
+})(typeof globalThis!=="undefined"?globalThis:(typeof window!=="undefined"?window:this));
+`;
+
+fs.writeFileSync(outPath, output, 'utf8');
+const rawBytes = Buffer.byteLength(output, 'utf8');
+const gzBytes = zlib.gzipSync(output, { level: 9 }).length;
+console.log(`Generated ${path.relative(repoRoot, outPath)}: ${sortedNames.length} icons, ${(rawBytes / 1024).toFixed(1)} KB raw, ${(gzBytes / 1024).toFixed(1)} KB gzip`);

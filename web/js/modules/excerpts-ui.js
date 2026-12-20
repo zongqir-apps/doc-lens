@@ -2,49 +2,36 @@ import { searchDocuments } from './api.js';
 import { clearDocExcerptMarks, clearTransientExcerptFlash, extractSelectionAnchors, locateAndFlashExcerpt, renderDocExcerptMarks } from './excerpt-locator.js';
 import { initExcerptPenMode, syncExcerptPenModeUI } from './excerpt-pen-mode.js';
 import { hideExcerptMarkPopover, openExcerptMarkPopover } from './excerpt-popover.js';
+import { initExcerptsHub, openExcerptsHub, renderExcerptsHubContent } from './excerpts-hub.js';
 import {
-  buildExcerptsPromptForAi, createExcerpt, deleteExcerpt, filterExcerpts, flushPendingServerOps,
-  formatExcerptsAsMarkdown, getAllExcerpts, getDocExcerpts, getExcerptRuntimeMode, getPendingServerOpsCount,
-  getPreferredExcerptStyle, getUnbackedLocalCount, importExcerptsFromJsonText, isExcerptsEnabled, loadExcerpts,
-  markLocalExported, relinkExcerptsRoute, resolveSidePanelExcerptContext, serializeExcerptsBackupJson,
-  setPreferredExcerptStyle, subscribeExcerpts, summarizeExcerptCounts, updateExcerpt
+  buildExcerptsPromptForAi, createExcerpt, deleteExcerpt, flushPendingServerOps,
+  getAllExcerpts, getDocExcerpts, getExcerptRuntimeMode, getPendingServerOpsCount,
+  getPreferredExcerptStyle, getUnbackedLocalCount, isExcerptsEnabled, loadExcerpts,
+  relinkExcerptsRoute, resolveSidePanelExcerptContext,
+  setPreferredExcerptStyle, subscribeExcerpts, updateExcerpt
 } from './excerpts-store.js';
 import { icon } from './icons.js';
 import { closeAllModals, closeModal, openModal } from './preferences.js';
 import { showPwaToast } from './pwa.js';
 import { routeTo } from './reader.js';
+import { parseRepoDisplay } from './repo-meta.js';
 import { el, state } from './state.js';
 import { cleanDocTitle, copyTextToClipboard, escapeHtml, formatTimeAgo, joinRoute } from './utils.js';
 
+export { openExcerptsHub };
+
 let activeTocTab = 'toc'; // 'toc' | 'excerpts'
 let activeMobileTocTab = 'toc';
-let hubFilterQuery = '';
-let hubFilterRepo = '';
-let hubFilterDocRoute = '';
-let hubFilterScope = 'all'; // 'all' | 'current' | 'noted'
 let editingExcerptId = '';
 let lastMarksSignature = '';
 let deferredMarksTimer = null;
 let initialized = false;
+const cardEventOpts = new WeakMap();
 
-function t(key, vars) {
+export function t(key, vars) {
   return (typeof window !== 'undefined' && typeof window.t === 'function')
     ? window.t(key, vars)
     : key;
-}
-
-function downloadTextFile(filename, text, mimeType = 'text/plain;charset=utf-8') {
-  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 200);
-}
-
-function buildDateStamp() {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
 }
 
 export function clearExcerptFallbackBanner() {
@@ -210,6 +197,11 @@ export async function captureSelectionAsExcerpt(range, fallbackText = '') {
   });
   if (!res) return false;
 
+  if (res.duplicate) {
+    showPwaToast(t('excerpts.alreadySavedToast'), 2000);
+    return true;
+  }
+
   if (res.mode === 'server') {
     showPwaToast(res.synced ? t('excerpts.savedCloudToast') : t('excerpts.savedOfflineQueuedToast'), res.synced ? 2200 : 3800);
   } else if (res.showFirstLocalNotice) {
@@ -221,14 +213,14 @@ export async function captureSelectionAsExcerpt(range, fallbackText = '') {
   return true;
 }
 
-function getStorageStatusMeta() {
+export function getStorageStatusMeta() {
   const mode = getExcerptRuntimeMode();
   const unbacked = getUnbackedLocalCount();
   const pending = getPendingServerOpsCount();
   if (mode === 'server') {
     return pending > 0
-      ? { tone: 'warn', badge: t('excerpts.statusPendingSync', { count: pending }), footerHint: '' }
-      : { tone: 'good', badge: t('excerpts.statusCloudSynced'), footerHint: '' };
+      ? { tone: 'warn', badge: t('excerpts.statusPendingSync', { count: pending }), footerHint: '', unbacked: 0 }
+      : { tone: 'good', badge: t('excerpts.statusCloudSynced'), footerHint: '', unbacked: 0 };
   }
   if (mode === 'local') {
     return { tone: 'warn', badge: t('excerpts.statusLocalFolder'), footerHint: t('excerpts.selfHostLocalHint'), unbacked };
@@ -236,27 +228,25 @@ function getStorageStatusMeta() {
   return { tone: 'warn', badge: t('excerpts.statusStaticLocal'), footerHint: t('excerpts.selfHostStaticHint'), unbacked };
 }
 
-function renderExcerptCardHtml(item, { showDocMeta = false, showRepoPill = true, clickableMeta = false } = {}) {
+export function renderExcerptCardHtml(item, { showDocMeta = false, showRepoPill = true, clickableMeta = false, activeRepoId = '', activeDocRoute = '' } = {}) {
   const isEditing = editingExcerptId === item.id;
   const docTitle = cleanDocTitle(item.doc_title || item.route.split('/').pop() || '');
   const timeStr = formatTimeAgo(item.created_at);
+  const shortRepo = item.repo_name ? (parseRepoDisplay({ ID: item.repo_id || '', Name: item.repo_name }).shortName || item.repo_name) : '';
   const headingChip = item.heading_text
     ? `<span class="excerpt-heading-chip" title="${escapeHtml(item.heading_text)}"># ${escapeHtml(item.heading_text)}</span>`
     : '';
-  const repoEl = (showRepoPill && item.repo_name)
+  const repoEl = (showRepoPill && shortRepo)
     ? (clickableMeta
-      ? `<button type="button" class="excerpt-repo-pill is-clickable${hubFilterRepo === item.repo_id ? ' is-active' : ''}" data-excerpt-action="filter-repo" data-repo-id="${escapeHtml(item.repo_id || '')}" title="${escapeHtml(t('excerpts.filterByRepoTitle'))}">${escapeHtml(item.repo_name)}</button>`
-      : `<span class="excerpt-repo-pill">${escapeHtml(item.repo_name)}</span>`)
+      ? `<button type="button" class="excerpt-repo-pill is-clickable${activeRepoId === item.repo_id ? ' is-active' : ''}" data-excerpt-action="filter-repo" data-repo-id="${escapeHtml(item.repo_id || '')}" title="${escapeHtml(t('excerpts.filterByRepoTitle'))}">${escapeHtml(shortRepo)}</button>`
+      : `<span class="excerpt-repo-pill">${escapeHtml(shortRepo)}</span>`)
     : '';
   const docEl = clickableMeta
-    ? `<button type="button" class="excerpt-doc-name is-clickable${hubFilterDocRoute === item.route ? ' is-active' : ''}" data-excerpt-action="filter-doc" data-route="${escapeHtml(item.route)}" title="${escapeHtml(t('excerpts.filterByDocTitle', { path: item.route }))}">${escapeHtml(docTitle)}</button>`
+    ? `<button type="button" class="excerpt-doc-name is-clickable${activeDocRoute === item.route ? ' is-active' : ''}" data-excerpt-action="filter-doc" data-route="${escapeHtml(item.route)}" title="${escapeHtml(t('excerpts.filterByDocTitle', { path: item.route }))}">${escapeHtml(docTitle)}</button>`
     : `<span class="excerpt-doc-name" title="${escapeHtml(item.route)}">${escapeHtml(docTitle)}</span>`;
   const metaHeader = showDocMeta
     ? `<div class="excerpt-card-doc">${repoEl}${docEl}<span class="excerpt-time">${escapeHtml(timeStr)}</span></div>`
-    : `<div class="excerpt-card-doc is-compact">
-        ${headingChip || `<span class="excerpt-time">${escapeHtml(timeStr)}</span>`}
-        ${headingChip ? `<span class="excerpt-time">${escapeHtml(timeStr)}</span>` : ''}
-      </div>`;
+    : (headingChip ? `<div class="excerpt-card-doc is-compact">${headingChip}</div>` : '');
 
   const noteBlock = isEditing
     ? `<div class="excerpt-note-editor">
@@ -267,6 +257,13 @@ function renderExcerptCardHtml(item, { showDocMeta = false, showRepoPill = true,
         </div>
       </div>`
     : (item.note ? `<div class="excerpt-note-box">${escapeHtml(item.note)}</div>` : '');
+
+  const deleteBtn = `<button type="button" class="excerpt-act-btn is-danger" data-excerpt-action="delete" data-id="${escapeHtml(item.id)}" title="${escapeHtml(t('common.delete'))}" aria-label="${escapeHtml(t('common.delete'))}">
+          ${icon('trash-2', 12.5)}
+        </button>`;
+  const trailingAction = showDocMeta
+    ? deleteBtn
+    : `<span class="excerpt-actions-tail"><span class="excerpt-time is-in-actions">${escapeHtml(timeStr)}</span>${deleteBtn}</span>`;
 
   return `
     <div class="excerpt-card" data-excerpt-id="${escapeHtml(item.id)}" data-excerpt-style="${escapeHtml(item.style || 'amber')}">
@@ -287,16 +284,16 @@ function renderExcerptCardHtml(item, { showDocMeta = false, showRepoPill = true,
           ${icon('sparkles', 12.5)}
           <span>${escapeHtml(t('excerpts.copyAiShort'))}</span>
         </button>
-        <button type="button" class="excerpt-act-btn is-danger" data-excerpt-action="delete" data-id="${escapeHtml(item.id)}" title="${escapeHtml(t('common.delete'))}" aria-label="${escapeHtml(t('common.delete'))}">
-          ${icon('trash-2', 12.5)}
-        </button>
+        ${trailingAction}
       </div>
     </div>
   `;
 }
 
-function bindExcerptCardEvents(container) {
-  if (!container || container.dataset.excerptsBound === '1') return;
+export function bindExcerptCardEvents(container, opts = null) {
+  if (!container) return;
+  if (opts) cardEventOpts.set(container, opts);
+  if (container.dataset.excerptsBound === '1') return;
   container.dataset.excerptsBound = '1';
   container.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-excerpt-action]');
@@ -305,18 +302,14 @@ function bindExcerptCardEvents(container) {
     const id = btn.getAttribute('data-id');
     const all = getAllExcerpts();
     const item = all.find((x) => x.id === id);
+    const curOpts = cardEventOpts.get(container) || {};
 
     if (action === 'filter-repo') {
-      const rid = btn.getAttribute('data-repo-id') || '';
-      hubFilterRepo = hubFilterRepo === rid ? '' : rid;
-      renderExcerptsHubContent();
+      curOpts.onFilterRepo?.(btn.getAttribute('data-repo-id') || '');
       return;
     }
     if (action === 'filter-doc') {
-      const dr = btn.getAttribute('data-route') || '';
-      hubFilterDocRoute = hubFilterDocRoute === dr ? '' : dr;
-      if (hubFilterDocRoute && hubFilterScope === 'current') hubFilterScope = 'all';
-      renderExcerptsHubContent();
+      curOpts.onFilterDoc?.(btn.getAttribute('data-route') || '');
       return;
     }
     if (action === 'jump' && item) {
@@ -436,104 +429,6 @@ export function switchMobileTocTab(tab) {
   renderAllExcerptViews();
 }
 
-function getFilteredHubItems() {
-  const curRoute = (!state.isGlobalDesk && state.currentDoc && state.currentPath) ? state.currentPath : '';
-  return filterExcerpts(getAllExcerpts(), {
-    query: hubFilterQuery,
-    repoId: hubFilterRepo,
-    docRoute: hubFilterDocRoute,
-    scope: hubFilterScope,
-    currentRoute: curRoute
-  });
-}
-
-function renderExcerptsHubContent() {
-  const modal = document.getElementById('excerptsHubModal');
-  if (!modal || !modal.classList.contains('open')) return;
-
-  const statusBar = document.getElementById('excerptsHubStatusBar');
-  const repoSelect = document.getElementById('excerptsHubRepoFilter');
-  const pillsEl = document.getElementById('excerptsHubPills');
-  const listEl = document.getElementById('excerptsHubList');
-  const footerNote = document.getElementById('excerptsHubFooterHint');
-  const exportBtn = document.getElementById('excerptsExportMdBtn');
-  const batchAiBtn = document.getElementById('excerptsHubBatchAiBtn');
-  const batchAiLabel = document.getElementById('excerptsHubBatchAiLabel');
-  const exportMdLabel = document.getElementById('excerptsExportMdLabel');
-  const searchClearBtn = document.getElementById('excerptsHubSearchClearBtn');
-
-  const all = getAllExcerpts();
-  const curRoute = (!state.isGlobalDesk && state.currentDoc && state.currentPath) ? state.currentPath : '';
-  if (hubFilterScope === 'current' && !curRoute) hubFilterScope = 'all';
-  const counts = summarizeExcerptCounts(all, curRoute);
-  const filtered = getFilteredHubItems();
-  const status = getStorageStatusMeta();
-
-  if (searchClearBtn) searchClearBtn.style.display = hubFilterQuery ? 'inline-flex' : 'none';
-  if (statusBar) {
-    const unbackedPill = status.unbacked >= 10
-      ? `<span class="excerpts-unbacked-pill">${escapeHtml(t('excerpts.unbackedBadge', { count: status.unbacked }))}</span>`
-      : '';
-    const countText = filtered.length === all.length
-      ? t('excerpts.totalCount', { count: all.length })
-      : t('excerpts.filteredCount', { shown: filtered.length, total: all.length });
-    statusBar.className = `excerpts-hub-status is-${status.tone}`;
-    statusBar.innerHTML = `<span class="excerpts-status-dot"></span><span class="excerpts-hub-status-text">${escapeHtml(status.badge)}</span><span class="excerpts-hub-total">${escapeHtml(countText)}</span>${unbackedPill}`;
-  }
-  if (batchAiLabel) batchAiLabel.textContent = filtered.length > 0 ? `${t('excerpts.batchAiBtn')} (${filtered.length})` : t('excerpts.batchAiBtn');
-  if (exportMdLabel) exportMdLabel.textContent = filtered.length > 0 ? `${t('excerpts.exportMdBtn')} (${filtered.length})` : t('excerpts.exportMdBtn');
-  if (batchAiBtn) batchAiBtn.disabled = filtered.length === 0;
-  if (exportBtn) {
-    exportBtn.disabled = filtered.length === 0;
-    exportBtn.classList.toggle('has-unbacked-alert', status.unbacked >= 10);
-  }
-  if (footerNote) {
-    footerNote.textContent = status.footerHint || '';
-    footerNote.style.display = status.footerHint ? 'block' : 'none';
-  }
-  if (repoSelect) {
-    const repoMap = new Map();
-    for (const it of all) {
-      if (it.repo_id && !repoMap.has(it.repo_id)) repoMap.set(it.repo_id, it.repo_name || it.repo_id);
-    }
-    const opts = [`<option value="">${escapeHtml(t('excerpts.allReposOption'))}</option>`];
-    for (const [rid, rname] of repoMap.entries()) {
-      opts.push(`<option value="${escapeHtml(rid)}"${rid === hubFilterRepo ? ' selected' : ''}>${escapeHtml(rname)}</option>`);
-    }
-    repoSelect.innerHTML = opts.join('');
-    repoSelect.style.display = repoMap.size > 1 ? '' : 'none';
-  }
-  if (pillsEl) {
-    const pills = [
-      `<button type="button" class="excerpts-filter-pill${hubFilterScope === 'all' ? ' active' : ''}" data-hub-scope="all">${escapeHtml(t('excerpts.scopeAll'))} <span>${counts.total}</span></button>`
-    ];
-    if (curRoute) {
-      pills.push(`<button type="button" class="excerpts-filter-pill${hubFilterScope === 'current' ? ' active' : ''}" data-hub-scope="current">${escapeHtml(t('excerpts.scopeCurrent'))} <span>${counts.currentDoc}</span></button>`);
-    }
-    pills.push(`<button type="button" class="excerpts-filter-pill${hubFilterScope === 'noted' ? ' active' : ''}" data-hub-scope="noted">${escapeHtml(t('excerpts.scopeNoted'))} <span>${counts.noted}</span></button>`);
-    if (hubFilterRepo) {
-      const rName = all.find((x) => x.repo_id === hubFilterRepo)?.repo_name || hubFilterRepo;
-      pills.push(`<button type="button" class="excerpts-filter-pill is-removable" data-clear-filter="repo" title="${escapeHtml(t('common.clear'))}">${escapeHtml(rName)} ×</button>`);
-    }
-    if (hubFilterDocRoute) {
-      const dItem = all.find((x) => x.route === hubFilterDocRoute);
-      const dTitle = cleanDocTitle(dItem?.doc_title || hubFilterDocRoute.split('/').pop() || hubFilterDocRoute);
-      pills.push(`<button type="button" class="excerpts-filter-pill is-removable" data-clear-filter="doc" title="${escapeHtml(t('common.clear'))}">${escapeHtml(dTitle)} ×</button>`);
-    }
-    pillsEl.innerHTML = pills.join('');
-  }
-  if (listEl) {
-    bindExcerptCardEvents(listEl);
-    if (all.length === 0) {
-      listEl.innerHTML = `<div class="excerpts-empty-state is-hub"><div class="excerpts-empty-title">${escapeHtml(t('excerpts.hubEmptyTitle'))}</div><div class="excerpts-empty-desc">${escapeHtml(t('excerpts.hubEmptyDesc'))}</div></div>`;
-    } else if (filtered.length === 0) {
-      listEl.innerHTML = `<div class="excerpts-empty-state is-hub"><div class="excerpts-empty-title">${escapeHtml(t('excerpts.hubNoMatchTitle'))}</div><div class="excerpts-empty-desc">${escapeHtml(t('excerpts.hubNoMatchDesc'))}</div></div>`;
-    } else {
-      listEl.innerHTML = filtered.map((it) => renderExcerptCardHtml(it, { showDocMeta: true, showRepoPill: true, clickableMeta: true })).join('');
-    }
-  }
-}
-
 function syncCurrentDocExcerptMarks(force = false) {
   const root = el.articleBody?.querySelector('.markdown-body');
   if (!root) return;
@@ -608,7 +503,6 @@ export function renderAllExcerptViews() {
 
   const all = getAllExcerpts();
   const panelCtx = resolveSidePanelExcerptContext(all);
-  setCountBadge('excerptsCountBadge', all.length);
   setCountBadge('tocExcerptsCount', panelCtx.items.length);
   setCountBadge('mobileTocExcerptsCount', panelCtx.items.length);
 
@@ -617,16 +511,6 @@ export function renderAllExcerptViews() {
   renderExcerptsHubContent();
   syncCurrentDocExcerptMarks(false);
   syncExcerptPenModeUI();
-}
-
-export async function openExcerptsHub() {
-  if (!isExcerptsEnabled()) return;
-  const modal = document.getElementById('excerptsHubModal');
-  if (!modal) return;
-  openModal(modal);
-  renderExcerptsHubContent();
-  await loadExcerpts(false);
-  renderExcerptsHubContent();
 }
 
 export function notifyExcerptsDocChanged() {
@@ -656,56 +540,7 @@ export function initExcerptsFeature() {
   document.querySelectorAll('#mobileTocModeTabs .toc-mode-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchMobileTocTab(btn.getAttribute('data-mobile-toc-tab')));
   });
-  document.getElementById('excerptsHubSearchInput')?.addEventListener('input', (e) => {
-    hubFilterQuery = e.target.value || '';
-    renderExcerptsHubContent();
-  });
-  document.getElementById('excerptsHubSearchClearBtn')?.addEventListener('click', () => {
-    hubFilterQuery = '';
-    const inp = document.getElementById('excerptsHubSearchInput');
-    if (inp) {
-      inp.value = '';
-      inp.focus();
-    }
-    renderExcerptsHubContent();
-  });
-  document.getElementById('excerptsHubPills')?.addEventListener('click', (e) => {
-    const scopeBtn = e.target.closest('[data-hub-scope]');
-    if (scopeBtn) {
-      hubFilterScope = scopeBtn.getAttribute('data-hub-scope') || 'all';
-      if (hubFilterScope === 'current') hubFilterDocRoute = '';
-      renderExcerptsHubContent();
-      return;
-    }
-    const clrBtn = e.target.closest('[data-clear-filter]');
-    if (clrBtn) {
-      const kind = clrBtn.getAttribute('data-clear-filter');
-      if (kind === 'repo') hubFilterRepo = '';
-      if (kind === 'doc') hubFilterDocRoute = '';
-      renderExcerptsHubContent();
-    }
-  });
-  document.getElementById('excerptsHubRepoFilter')?.addEventListener('change', (e) => {
-    hubFilterRepo = e.target.value || '';
-    renderExcerptsHubContent();
-  });
-  document.getElementById('excerptsHubBatchAiBtn')?.addEventListener('click', async () => {
-    const items = getFilteredHubItems();
-    if (!items.length) return showPwaToast(t('excerpts.hubEmptyTitle'));
-    const ok = await copyTextToClipboard(buildExcerptsPromptForAi(items));
-    showPwaToast(ok ? t('excerpts.copiedBatchAiToast', { count: items.length }) : t('pwa.copyFailToast'));
-  });
-  document.getElementById('excerptsExportMdBtn')?.addEventListener('click', async () => {
-    const items = getFilteredHubItems();
-    if (!items.length) return showPwaToast(t('excerpts.hubEmptyTitle'));
-    const ok = await copyTextToClipboard(formatExcerptsAsMarkdown(items, t('excerpts.hubHeading')));
-    if (ok) {
-      markLocalExported();
-      showPwaToast(t('excerpts.copiedMdToast', { count: items.length }));
-    } else {
-      showPwaToast(t('pwa.copyFailToast'));
-    }
-  });
+  initExcerptsHub();
 
   // 点击正文已划线的高亮摘录，在原位弹出一排轻量操作浮层（换样式 / 批注 / 给 AI / 直接删除）
   if (el.articleBody && el.articleBody.dataset.excerptMarkClickBound !== '1') {
@@ -752,32 +587,6 @@ export function initExcerptsFeature() {
           await updateExcerpt(target.id, patch);
         }
       });
-    });
-  }
-
-  const exportJsonBtn = document.getElementById('excerptsExportJsonBtn');
-  exportJsonBtn?.addEventListener('click', () => {
-    const items = getAllExcerpts();
-    if (!items.length) return showPwaToast(t('excerpts.hubEmptyTitle'));
-    downloadTextFile(`doclens-excerpts-backup-${buildDateStamp()}.json`, serializeExcerptsBackupJson(items), 'application/json;charset=utf-8');
-    markLocalExported();
-    showPwaToast(t('excerpts.exportedJsonToast', { count: items.length }));
-  });
-
-  const importBtn = document.getElementById('excerptsImportJsonBtn');
-  const importInput = document.getElementById('excerptsImportFileInput');
-  if (importBtn && importInput) {
-    importBtn.addEventListener('click', () => importInput.click());
-    importInput.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      importInput.value = '';
-      if (!file) return;
-      try {
-        const res = await importExcerptsFromJsonText(await file.text());
-        showPwaToast(res.ok ? t('excerpts.importedToast', { added: res.added, updated: res.updated }) : t('excerpts.importFailedToast'));
-      } catch (_) {
-        showPwaToast(t('excerpts.importFailedToast'));
-      }
     });
   }
 

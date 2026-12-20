@@ -87,7 +87,7 @@ async function loginViaAPIAndSeed(baseUrl, password, seedData) {
       body: JSON.stringify({
         repo_id: 'world_lens',
         repo_name: '世界透视',
-        route: ARTICLE_ROUTE,
+        route: decodeURIComponent(ARTICLE_ROUTE),
         rel_path: '专题/1_极端危机与地缘博弈/00_综合排版与渲染压测.md',
         doc_title: '综合排版与渲染压测',
         quote: '普通引用块测试：用于验证淡浅绿圆角无边框引用在亮暗双主题和手机窄屏下的留白、折行与字体表现',
@@ -161,6 +161,7 @@ async function assertCommonViewportAndHeader(page, label, { isMobile }) {
       return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0' && r.width >= 4 && r.height >= 4;
     }).map((el) => el.id || el.className);
 
+    const badgeLeak = Boolean(document.getElementById('excerptsCountBadge') || document.getElementById('sharesCountBadge'));
     return {
       vw,
       htmlScrollW,
@@ -169,10 +170,12 @@ async function assertCommonViewportAndHeader(page, label, { isMobile }) {
       headerWidth: headerRect.width,
       controls,
       rightControlCount: rightControls.length,
-      rightControls
+      rightControls,
+      badgeLeak
     };
   })()`);
 
+  assert.equal(result.badgeLeak, false, `[${label}] #excerptsCountBadge / #sharesCountBadge must be removed from header`);
   assert.ok(result.htmlScrollW <= result.vw + 1, `[${label}] horizontal overflow: scrollWidth=${result.htmlScrollW} > innerWidth=${result.vw}`);
   assert.ok(result.headerScrollW <= result.headerClientW + 1, `[${label}] header overflow: scrollWidth=${result.headerScrollW} > clientWidth=${result.headerClientW}`);
   if (isMobile) {
@@ -651,18 +654,28 @@ async function assertModalAndDrawerMatrix(page, label, { isMobile, screenshots =
   await page.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await page.waitFor(`!document.getElementById('sharesHubModal')?.classList.contains('open')`, 5000);
 
-  // 3. Excerpts Hub Modal (with pre-seeded excerpt card!)
+  // 3. Excerpts Hub Modal (on extreme article: 0 doc excerpts, 1 repo excerpt -> auto-fallback to 'repo')
   await page.evaluate(`document.getElementById('excerptsHubBtn').click()`);
   await page.waitFor(`document.getElementById('excerptsHubModal')?.classList.contains('open')`, 5000);
-  await page.waitFor(`document.querySelectorAll('#excerptsHubModal .excerpt-card, #excerptsHubModal .excerpts-hub-item').length > 0`, 5000).catch(() => {});
+  await page.waitFor(`document.querySelectorAll('#excerptsHubModal .excerpt-card').length > 0`, 5000);
   await page.settle();
   const exBox = await page.evaluate(`(() => {
     const card = document.querySelector('#excerptsHubModal .modal-excerpts-hub-card');
     const r = card.getBoundingClientRect();
-    return { vw: window.innerWidth, left: r.left, right: r.right, scrollW: card.scrollWidth, clientW: card.clientWidth };
+    const activeScope = document.querySelector('#excerptsHubScopes .excerpts-scope-btn.active')?.getAttribute('data-hub-scope') || '';
+    const statusHidden = getComputedStyle(document.getElementById('excerptsHubStatusBar')).display === 'none';
+    const repoSelectHidden = getComputedStyle(document.getElementById('excerptsHubRepoFilter')).display === 'none';
+    const repoPillCount = document.querySelectorAll('#excerptsHubList .excerpt-repo-pill').length;
+    return {
+      vw: window.innerWidth, left: r.left, right: r.right, scrollW: card.scrollWidth, clientW: card.clientWidth,
+      activeScope, statusHidden, repoSelectHidden, repoPillCount
+    };
   })()`);
   if (exBox.left < -1 || exBox.right > exBox.vw + 1 || exBox.scrollW > exBox.clientW + 2) {
     issues.push(`#excerptsHubModal overflow: ${JSON.stringify(exBox)}`);
+  }
+  if (exBox.activeScope !== 'repo' || !exBox.statusHidden || !exBox.repoSelectHidden || exBox.repoPillCount !== 0) {
+    issues.push(`#excerptsHubModal smart repo-fallback state mismatch: ${JSON.stringify(exBox)}`);
   }
   if (screenshots.excerptsHub) await page.screenshot(screenshots.excerptsHub);
   await page.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
@@ -774,6 +787,35 @@ async function runProfile(browser, fixture, sessionValue, p, { suite, screenshot
       await assertWorkspaceSwitcher(page, p.id, { isDesktop: false, screenshotPath: shot('06-switcher-mobile-393-light.png') });
       await assertMonographViews(page, fixture.baseUrl, p.id, { isMobile: true, screenshotPath: '' });
       await assertArticleView(page, fixture.baseUrl, p.id, { isMobile: true, isDesktopLight: false, screenshotPath: shot('05-article-mobile-393-light.png') });
+      if (suite === 'full') {
+        await page.evaluate(`document.getElementById('excerptsHubBtn').click()`);
+        await page.waitFor(`document.getElementById('excerptsHubModal')?.classList.contains('open')`, 5000);
+        await page.waitFor(`document.querySelectorAll('#excerptsHubModal .excerpt-card').length > 0`, 5000);
+        await page.settle();
+        const docHub = await page.evaluate(`(() => {
+          const activeScope = document.querySelector('#excerptsHubScopes .excerpts-scope-btn.active')?.getAttribute('data-hub-scope') || '';
+          const statusHidden = getComputedStyle(document.getElementById('excerptsHubStatusBar')).display === 'none';
+          const repoSelectHidden = getComputedStyle(document.getElementById('excerptsHubRepoFilter')).display === 'none';
+          const docMetaCount = document.querySelectorAll('#excerptsHubList .excerpt-repo-pill, #excerptsHubList .excerpt-doc-name').length;
+          const compactHeaderCount = document.querySelectorAll('#excerptsHubList .excerpt-card-doc').length;
+          const inlineTimeCount = document.querySelectorAll('#excerptsHubList .excerpt-card-actions .excerpt-time').length;
+          const actionsEl = document.querySelector('#excerptsHubList .excerpt-card-actions');
+          const actionsHeight = actionsEl ? Math.round(actionsEl.getBoundingClientRect().height) : 0;
+          return { activeScope, statusHidden, repoSelectHidden, docMetaCount, compactHeaderCount, inlineTimeCount, actionsHeight };
+        })()`);
+        if (docHub.activeScope !== 'doc' || !docHub.statusHidden || !docHub.repoSelectHidden || docHub.docMetaCount !== 0 || docHub.compactHeaderCount !== 0 || docHub.inlineTimeCount !== 1 || docHub.actionsHeight === 0 || docHub.actionsHeight > 34) {
+          collectedIssues.push(`[${p.id}:excerpts-doc] smart doc scope mismatch: ${JSON.stringify(docHub)}`);
+        }
+        await page.evaluate(`document.getElementById('excerptsHubMoreBtn').click()`);
+        await page.settle();
+        const moreOpen = await page.evaluate(`getComputedStyle(document.getElementById('excerptsHubMoreMenu')).display !== 'none'`);
+        if (!moreOpen) collectedIssues.push(`[${p.id}:excerpts-doc] #excerptsHubMoreMenu failed to open`);
+        await page.evaluate(`document.getElementById('excerptsHubMoreBtn').click()`);
+        await page.settle();
+        if (screenshotsDir) await page.screenshot(shot('15-excerpts-hub-mobile-393-light.png'));
+        await page.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+        await page.waitFor(`!document.getElementById('excerptsHubModal')?.classList.contains('open')`, 5000);
+      }
     } else if (p.id === 'mobile-360-dark') {
       if (suite === 'full' && screenshotsDir) await page.screenshot(shot('11-desk-mobile-360-dark.png'));
       await assertWorkspaceSwitcher(page, p.id, { isDesktop: false, screenshotPath: '' });

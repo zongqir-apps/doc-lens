@@ -22,6 +22,34 @@ let globalRecentSeq = 0;
 let activeFeedFilter = 'all';
 let feedExpanded = false;
 const INITIAL_FEED_LIMIT = 6;
+const GLOBAL_RECENT_CACHE_KEY = 'doc_lens_global_recent_v1';
+
+function readStoredGlobalRecent() {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(GLOBAL_RECENT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveStoredGlobalRecent(items) {
+  if (!Array.isArray(items)) return;
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(GLOBAL_RECENT_CACHE_KEY, JSON.stringify(items.slice(0, 24)));
+  } catch (_) {}
+}
+
+export function hydrateGlobalRecentFromBootstrap(items) {
+  if (!Array.isArray(items)) return;
+  state.globalRecentCache = items;
+  state.globalRecentFetchedAt = Date.now();
+  saveStoredGlobalRecent(items);
+}
 
 function resolveItemRepo(item) {
   if (!item || !Array.isArray(state.repos) || state.repos.length === 0) return null;
@@ -250,6 +278,7 @@ async function refreshGlobalRecentFeed(libraryRepos, t) {
     if (!Array.isArray(items)) return;
     state.globalRecentCache = items;
     state.globalRecentFetchedAt = Date.now();
+    saveStoredGlobalRecent(items);
     updateFreshSectionDOM(libraryRepos, items, t);
   } catch (_) {
     if (seq !== globalRecentSeq || !state.isGlobalDesk) return;
@@ -306,6 +335,12 @@ export function renderGlobalDesk() {
 
   const recentReads = readAllRecentReads();
   const resumeHtml = buildResumeSectionHtml(recentReads, t);
+  if (!Array.isArray(state.globalRecentCache)) {
+    const storedRecent = readStoredGlobalRecent();
+    if (storedRecent) {
+      state.globalRecentCache = storedRecent;
+    }
+  }
   const cachedFeed = Array.isArray(state.globalRecentCache) ? state.globalRecentCache : null;
 
   const shelfHtml = groups.map((group, gIdx) => {
@@ -406,7 +441,13 @@ export function renderGlobalDesk() {
   if (cachedFeed) {
     updateFreshSectionDOM(libraryRepos, cachedFeed, t);
   }
-  refreshGlobalRecentFeed(libraryRepos, t);
+  const isFreshBootstrap =
+    Array.isArray(state.globalRecentCache) &&
+    state.globalRecentFetchedAt > 0 &&
+    Date.now() - state.globalRecentFetchedAt < 10000;
+  if (!isFreshBootstrap) {
+    refreshGlobalRecentFeed(libraryRepos, t);
+  }
   buildDeskToc(!!resumeHtml, hasGroups ? groups : []);
   notifyExcerptsDocChanged();
 }

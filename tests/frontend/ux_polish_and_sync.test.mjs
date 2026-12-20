@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -174,11 +175,19 @@ test('UI icon consistency: zero stray decorative emojis in HTML, i18n, and first
 
 test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide icons, zero raw <svg> or <dl-icon>', async () => {
   const require = createRequire(import.meta.url);
+  const fullLucide = require('../../scripts/vendor/lucide.full.min.js');
   const lucide = require('../../web/js/lucide.min.js');
   const lucideSrc = fs.readFileSync(path.join(repoRoot, 'web/js/lucide.min.js'), 'utf8');
   assert.equal(/\beval\s*\(/.test(lucideSrc), false, 'lucide.min.js must not call eval()');
   assert.equal(/\bnew\s+Function\s*\(/.test(lucideSrc), false, 'lucide.min.js must not call new Function()');
-  assert.ok(Object.keys(lucide.icons).length > 1000, 'vendored lucide bundle should expose full icons registry');
+  assert.ok(Object.keys(fullLucide.icons).length > 1000, 'vendored full lucide bundle should expose full icons registry');
+  const subsetCount = Object.keys(lucide.icons).length;
+  assert.ok(subsetCount >= 70 && subsetCount <= 200, `expected lean lucide subset (70..200 icons), got ${subsetCount}`);
+  const subsetGz = zlib.gzipSync(lucideSrc).length;
+  assert.ok(subsetGz < 25 * 1024, `expected lucide.min.js gzip < 25 KB, got ${subsetGz} B`);
+  for (const [iconKey, def] of Object.entries(lucide.icons)) {
+    assert.deepEqual(def, fullLucide.icons[iconKey], `subset icon ${iconKey} must match official lucide.full.min.js verbatim`);
+  }
 
   const { ICON_PRESETS, SVG_ICONS, icon, toLucidePascalName } = await import('../../web/js/modules/icons.js');
 
@@ -280,6 +289,16 @@ test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide i
           }
         }
       }
+      for (const m of src.matchAll(/\b(?:icon|iconName)\s*:\s*([^,\n}]+)/g)) {
+        const expr = m[1].trim();
+        if (/^[a-zA-Z_$][\w$.]*$/.test(expr) || expr.includes('(')) continue;
+        for (const lit of expr.matchAll(/['"]([a-zA-Z0-9-]+)['"]/g)) {
+          const name = lit[1];
+          if (!lucide.icons[toLucidePascalName(name)]) {
+            unknownIcons.push(`${rel}: icon prop '${name}'`);
+          }
+        }
+      }
     }
   }
 
@@ -288,7 +307,7 @@ test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide i
     if (src.includes('dl-icon')) strayDlIcons.push(`web/css/${cssFile}`);
   }
 
-  assert.equal(htmlLucideCount, 137, `expected 137 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
+  assert.equal(htmlLucideCount, 138, `expected 138 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
   assert.deepEqual(rawSvgs, [], `found unmigrated raw <svg> tags:\n${rawSvgs.join('\n')}`);
   assert.deepEqual(unknownIcons, [], `found invalid Lucide icon names:\n${unknownIcons.join('\n')}`);
   assert.deepEqual(strayDlIcons, [], `found leftover dl-icon references:\n${strayDlIcons.join('\n')}`);

@@ -1,16 +1,15 @@
 import { icon, SVG_ICONS } from './icons.js';
-import {
-  autoHealMermaidSyntax,
-  autoWrapLongMermaidLabels,
-  detectBestFlowchartDirection,
-  ensureVerticalStackForIsolatedNodes,
-  getMermaidFlowchartInfo,
-  isFlowchartVisuallyVertical,
-  switchMermaidFlowchartDirection
-} from './mermaid-engine.js';
 import { openMermaidLightbox } from './mermaid-lightbox.js';
 import { el, mermaidStore, state } from './state.js';
 import { copyTextToClipboard, escapeHtml, versionedAssetUrl } from './utils.js';
+
+let mermaidEnginePromise = null;
+function loadMermaidEngine() {
+  if (!mermaidEnginePromise) {
+    mermaidEnginePromise = import('./mermaid-engine.js');
+  }
+  return mermaidEnginePromise;
+}
 
 let mermaidObserver = null;
 
@@ -229,26 +228,29 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
     const rawCode = mermaidStore.get(chartKey);
     if (!rawCode) return;
 
+    const engine = await loadMermaidEngine();
+    if (!wrapper.isConnected) return;
+
     // 解析当前流程图方向与智能拓扑选向
-    const flowInfo = getMermaidFlowchartInfo(rawCode);
+    const flowInfo = engine.getMermaidFlowchartInfo(rawCode);
     let targetDir = forcedDirection || wrapper.getAttribute('data-direction');
 
     if (!targetDir && flowInfo) {
       const isMobileScreen = window.innerWidth <= 768;
-      targetDir = detectBestFlowchartDirection(rawCode, isMobileScreen) || flowInfo.direction;
+      targetDir = engine.detectBestFlowchartDirection(rawCode, isMobileScreen) || flowInfo.direction;
     }
 
     // 生成目标代码（如果需要方向转换）
     let codeToRender = rawCode;
     if (flowInfo && targetDir && targetDir !== flowInfo.direction) {
-      codeToRender = switchMermaidFlowchartDirection(rawCode, targetDir);
+      codeToRender = engine.switchMermaidFlowchartDirection(rawCode, targetDir);
     }
     // 如果当前采用的是 TD，并且是无连线多卡片，追加隐形连线强制垂直瀑布流
     if (targetDir === 'TD' || targetDir === 'TB') {
-      codeToRender = ensureVerticalStackForIsolatedNodes(codeToRender);
+      codeToRender = engine.ensureVerticalStackForIsolatedNodes(codeToRender);
     }
     // 关键优化：自动对长节点文本执行智能断行，从根源将巨型长条框缩至合身宽度
-    codeToRender = autoWrapLongMermaidLabels(codeToRender);
+    codeToRender = engine.autoWrapLongMermaidLabels(codeToRender);
 
     const uniqueSvgId = `svg-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
     let finalSvg = null;
@@ -273,7 +275,7 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
       } catch (_) {}
 
       // 阶段二：宽容渲染自愈尝试（Self-Healing Recovery Path）
-      const healedCode = autoHealMermaidSyntax(codeToRender);
+      const healedCode = engine.autoHealMermaidSyntax(codeToRender);
       if (healedCode && healedCode !== codeToRender) {
         const retrySvgId = `svg-heal-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
         try {
@@ -297,7 +299,7 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
     if (!wrapper.isConnected) return;
     if (finalSvg) {
       const canToggleDirection = flowInfo !== null;
-      const isVisuallyVert = isFlowchartVisuallyVertical(rawCode, targetDir);
+      const isVisuallyVert = engine.isFlowchartVisuallyVertical(rawCode, targetDir);
       const chartTitle = wrapper.getAttribute('data-chart-title');
       const titleHtml = chartTitle ? `<div class="diagram-custom-title">${icon('layout-panel-left', { size: 15, style: 'color:var(--text-accent, #3b82f6);flex-shrink:0;' })}<span>${escapeHtml(chartTitle)}</span></div>` : '';
 

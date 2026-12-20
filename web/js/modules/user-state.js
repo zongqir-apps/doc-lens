@@ -154,52 +154,59 @@ export function mergeScrollPositionMaps(serverMap, localMap) {
   return out;
 }
 
-export async function syncUserStateFromServer() {
+function applyRemoteUserState(remote) {
+  if (!remote || typeof remote !== 'object') return false;
+
+  let localFavs = [];
+  let localRecent = [];
+  try {
+    const f = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]');
+    if (Array.isArray(f)) localFavs = f;
+  } catch (_) {}
+  try {
+    const r = JSON.parse(localStorage.getItem(RECENT_READS_KEY) || '[]');
+    if (Array.isArray(r)) localRecent = r;
+  } catch (_) {}
+  const localScrolls = readScrollMap();
+
+  const remoteFavs = Array.isArray(remote.favorites) ? remote.favorites : [];
+  const remoteRecent = Array.isArray(remote.recent_reads) ? remote.recent_reads : [];
+  const remoteScrolls = (remote.scroll_positions && typeof remote.scroll_positions === 'object') ? remote.scroll_positions : {};
+
+  // 分域时间戳判定：新版服务端按 favorites/recent/positions 独立维护时间戳，避免纯滚动同步误覆盖收藏或最近阅读；旧数据无分域字段时回退 global updated_at
+  const isLegacyServer = !remote.favorites_updated_at && !remote.recent_updated_at && !remote.positions_updated_at;
+  const hasRemoteFavs = isLegacyServer ? !!remote.updated_at : !!remote.favorites_updated_at;
+  const hasRemoteRecent = isLegacyServer ? !!remote.updated_at : !!remote.recent_updated_at;
+  const finalFavs = hasRemoteFavs ? remoteFavs : mergeFavoritesLists(remoteFavs, localFavs);
+  const finalRecent = hasRemoteRecent ? remoteRecent : mergeRecentReadsLists(remoteRecent, localRecent);
+  const finalScrolls = mergeScrollPositionMaps(remoteScrolls, localScrolls);
+
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(finalFavs));
+    localStorage.setItem(RECENT_READS_KEY, JSON.stringify(finalRecent));
+  } catch (_) {}
+  writeScrollMap(finalScrolls);
+
+  if ((!hasRemoteFavs && finalFavs.length > 0) || (!hasRemoteRecent && finalRecent.length > 0) || (!remote.updated_at && Object.keys(finalScrolls).length > 0)) {
+    pushUserStatePatch({
+      favorites: finalFavs,
+      recent_reads: finalRecent,
+      scroll_positions: finalScrolls
+    });
+  }
+  return true;
+}
+
+export async function syncUserStateFromServer(prefetchedRemote = null) {
   if (state.isShareMode || state.isStaticMode || state.capabilities?.serverUserState === false || !state.authenticated) return false;
+  if (prefetchedRemote && typeof prefetchedRemote === 'object') {
+    return applyRemoteUserState(prefetchedRemote);
+  }
   try {
     const res = await fetch('/api/user-state', { cache: 'no-store' });
     if (!res.ok) return false;
     const remote = await res.json();
-    if (!remote || typeof remote !== 'object') return false;
-
-    let localFavs = [];
-    let localRecent = [];
-    try {
-      const f = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]');
-      if (Array.isArray(f)) localFavs = f;
-    } catch (_) {}
-    try {
-      const r = JSON.parse(localStorage.getItem(RECENT_READS_KEY) || '[]');
-      if (Array.isArray(r)) localRecent = r;
-    } catch (_) {}
-    const localScrolls = readScrollMap();
-
-    const remoteFavs = Array.isArray(remote.favorites) ? remote.favorites : [];
-    const remoteRecent = Array.isArray(remote.recent_reads) ? remote.recent_reads : [];
-    const remoteScrolls = (remote.scroll_positions && typeof remote.scroll_positions === 'object') ? remote.scroll_positions : {};
-
-    // 分域时间戳判定：新版服务端按 favorites/recent/positions 独立维护时间戳，避免纯滚动同步误覆盖收藏或最近阅读；旧数据无分域字段时回退 global updated_at
-    const isLegacyServer = !remote.favorites_updated_at && !remote.recent_updated_at && !remote.positions_updated_at;
-    const hasRemoteFavs = isLegacyServer ? !!remote.updated_at : !!remote.favorites_updated_at;
-    const hasRemoteRecent = isLegacyServer ? !!remote.updated_at : !!remote.recent_updated_at;
-    const finalFavs = hasRemoteFavs ? remoteFavs : mergeFavoritesLists(remoteFavs, localFavs);
-    const finalRecent = hasRemoteRecent ? remoteRecent : mergeRecentReadsLists(remoteRecent, localRecent);
-    const finalScrolls = mergeScrollPositionMaps(remoteScrolls, localScrolls);
-
-    try {
-      localStorage.setItem(FAVORITES_KEY, JSON.stringify(finalFavs));
-      localStorage.setItem(RECENT_READS_KEY, JSON.stringify(finalRecent));
-    } catch (_) {}
-    writeScrollMap(finalScrolls);
-
-    if ((!hasRemoteFavs && finalFavs.length > 0) || (!hasRemoteRecent && finalRecent.length > 0) || (!remote.updated_at && Object.keys(finalScrolls).length > 0)) {
-      pushUserStatePatch({
-        favorites: finalFavs,
-        recent_reads: finalRecent,
-        scroll_positions: finalScrolls
-      });
-    }
-    return true;
+    return applyRemoteUserState(remote);
   } catch (_) {
     return false;
   }
