@@ -314,16 +314,14 @@ function attachInstallingWorker(worker) {
   });
 }
 
-const SELECT_LOCK_KEY = 'doc_lens_select_lock';
+const SELECT_LOCK_KEY = 'doc_lens_select_lock_v2';
 
 function resolveDefaultSelectMode() {
   try {
     const saved = localStorage.getItem(SELECT_LOCK_KEY);
     if (saved === 'locked' || saved === 'selectable') return saved;
   } catch (_) {}
-  if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
-    return 'locked';
-  }
+  // 默认全端（含手机 PWA）允许正文划词与轻摘录；需要彻底屏蔽系统选字条时可手动切回「防弹窗锁」
   return 'selectable';
 }
 

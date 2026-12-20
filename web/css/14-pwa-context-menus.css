@@ -117,11 +117,18 @@
   top: auto !important;
   bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
-  max-width: calc(100vw - 20px);
-  padding: 6px;
-  gap: 4px;
+  max-width: calc(100vw - 16px);
+  padding: 5px;
+  gap: 2px;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+}
+
+.selection-action-popover.is-mobile-dock::-webkit-scrollbar {
+  display: none;
 }
 
 .selection-action-popover.is-mobile-dock.has-audio-bar {
@@ -130,8 +137,9 @@
 
 .selection-action-popover.is-mobile-dock .sel-act-btn {
   min-height: 36px;
-  padding: 6px 11px;
-  font-size: 12.5px;
+  padding: 6px 8px;
+  font-size: 12px;
+  flex-shrink: 0;
 }
 
 .sel-act-dismiss {

@@ -22,6 +22,7 @@ export function initSelectionActionPopover() {
   let currentSelectedRange = null;
   let selTimer = null;
   let positionSeq = 0;
+  let interactingWithPopoverUntil = 0;
 
   const hidePopover = () => {
     positionSeq += 1;
@@ -32,6 +33,9 @@ export function initSelectionActionPopover() {
   };
 
   const updatePopover = () => {
+    if (Date.now() < interactingWithPopoverUntil && currentSelectedText) {
+      return;
+    }
     if (document.documentElement.classList.contains('reading-select-lock')) {
       hidePopover();
       return;
@@ -53,8 +57,9 @@ export function initSelectionActionPopover() {
       hidePopover();
       return;
     }
+    const useMobileDock = isMobilePwaDevice();
     const rect = range.getBoundingClientRect();
-    if (!rect || (rect.width === 0 && rect.height === 0)) {
+    if (!useMobileDock && (!rect || (rect.width === 0 && rect.height === 0))) {
       hidePopover();
       return;
     }
@@ -72,7 +77,6 @@ export function initSelectionActionPopover() {
       aiBtn.style.display = !state.isShareMode ? 'inline-flex' : 'none';
     }
 
-    const useMobileDock = isMobilePwaDevice();
     pop.classList.toggle('is-mobile-dock', useMobileDock);
     if (dismissBtn) {
       dismissBtn.style.display = useMobileDock ? 'inline-flex' : 'none';
@@ -108,8 +112,12 @@ export function initSelectionActionPopover() {
 
   document.addEventListener('selectionchange', () => {
     clearTimeout(selTimer);
-    selTimer = setTimeout(updatePopover, 220);
+    selTimer = setTimeout(updatePopover, 180);
   });
+  document.addEventListener('touchend', () => {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(updatePopover, 120);
+  }, { passive: true });
 
   if (el.contentArea) {
     el.contentArea.addEventListener('scroll', () => {
@@ -130,8 +138,14 @@ export function initSelectionActionPopover() {
     if (e.key === 'Escape' && pop.style.display !== 'none') hidePopover();
   });
 
-  // 防止点击浮层按钮时提前清空选区
-  pop.addEventListener('mousedown', (e) => e.preventDefault());
+  // 防止桌面鼠标按下或手机触屏点按底栏按钮时，浏览器提前清空选区导致点击失效
+  pop.addEventListener('mousedown', (e) => {
+    interactingWithPopoverUntil = Date.now() + 600;
+    e.preventDefault();
+  });
+  pop.addEventListener('touchstart', () => {
+    interactingWithPopoverUntil = Date.now() + 800;
+  }, { passive: true });
 
   if (excerptBtn) {
     excerptBtn.addEventListener('click', async () => {

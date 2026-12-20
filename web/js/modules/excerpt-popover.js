@@ -69,12 +69,14 @@ function ensurePopoverEl() {
 
   if (!globalBound) {
     globalBound = true;
-    document.addEventListener('mousedown', (e) => {
+    const onOutsidePointer = (e) => {
       if (!popoverEl || popoverEl.style.display === 'none') return;
       if (popoverEl.contains(e.target)) return;
       if (e.target && e.target.closest && e.target.closest('mark.excerpt-saved-mark')) return;
       hideExcerptMarkPopover();
-    });
+    };
+    document.addEventListener('mousedown', onOutsidePointer);
+    document.addEventListener('touchstart', onOutsidePointer, { passive: true });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && popoverEl && popoverEl.style.display !== 'none') {
         hideExcerptMarkPopover();
