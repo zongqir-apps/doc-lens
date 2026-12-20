@@ -1,5 +1,3 @@
-import { isPaseoEmbed, postPaseoAction } from './paseo-bridge.js';
-
 export function getStoredThemeMode() {
   try {
     const mode = localStorage.getItem('doc_lens_theme_mode');
@@ -60,11 +58,17 @@ export function safeDecodeURIComponent(str) {
   }
 }
 
+let customClipboardProvider = null;
+
+export function setClipboardProvider(fn) {
+  customClipboardProvider = typeof fn === 'function' ? fn : null;
+}
+
 // 跨平台与跨网络协议(HTTP/HTTPS)剪贴板复制工具，含移动端/局域网降级支持
 export async function copyTextToClipboard(text) {
   if (!text) return false;
-  if (isPaseoEmbed()) {
-    return postPaseoAction('doclens:copy', { text });
+  if (customClipboardProvider) {
+    return Boolean(await customClipboardProvider(text));
   }
   // 优先尝试标准 Clipboard API（仅在 HTTPS 或 localhost 等安全上下文生效）
   if (navigator.clipboard && window.isSecureContext) {

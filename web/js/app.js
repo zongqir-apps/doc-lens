@@ -5,13 +5,12 @@ import { renderWelcomeDashboard } from './modules/dashboard.js';
 import { clearRecentReads, loadRecentCreated, renderFavorites, renderRecentReads } from './modules/favorites.js';
 import { clearLocalFolderSession, isLocalFolderActive, openLocalDirectoryHandle, openLocalFileList } from './modules/local-dir-provider.js';
 import { loadListenQueue } from './modules/listen-queue.js';
-import { initMarkdownParser, registerShareChapterHandler, renderMarkdownDoc } from './modules/markdown.js';
+import { initMarkdownParser, registerShareChapterHandler } from './modules/markdown.js';
 import { initMermaid } from './modules/mermaid.js';
 import { initMermaidLightboxEvents } from './modules/mermaid-lightbox.js';
 import { initMindmapEvents, openDocMindmap } from './modules/mindmap.js';
 import { applyTheme, applyTtsCapability, bindGlobalKeybindings, closeAllModals, closeMobileSidebar, closeModal, initFabDragAndPosition, initFontPreferences, initI18nListener, initSessionSecurityActions, initSidebarTabs, toggleMobileSidebar } from './modules/preferences.js';
-import { applyEmbedRawStyling, bootstrapPaseoEmbedApp, initPaseoBridge, isPaseoEmbed, scheduleRawHeadingOffsets } from './modules/paseo-bridge.js';
-import { handlePwaShortcutAction, initPwaExperience, registerEmbedBackHandler, replaceAppHistory, showPwaToast, syncPwaNavIndexFromHistory } from './modules/pwa.js';
+import { handlePwaShortcutAction, initPwaExperience, replaceAppHistory, showPwaToast, syncPwaNavIndexFromHistory } from './modules/pwa.js';
 import { initReadingProgressTracker, routeTo } from './modules/reader.js';
 import { clearModalSearch, onModalSearchInput, onModalSearchKeydown, openQuickSearchModal, switchSearchMode, triggerModalSearch } from './modules/search.js';
 import { copyActiveSharePasscode, copyMainShareUrl, copySafeShareUrl, generateRandomPasscode, getCurrentShareTargetUrl, handleActiveExpireChange, handleActiveRemovePasscode, handleActiveSavePasscode, handleCancelShare, handleStartShare, setShareChannel } from './modules/share-admin.js';
@@ -22,17 +21,6 @@ import { initDesktopSidebar, initDesktopToc, initTocLevelControl, toggleDesktopS
 import { checkAuth, clearSearch, closeRepoDropdown, collapseAllTreeNodes, handleLoginSubmit, loadRepos, loadTree, onSearchInput, selectRepo, toggleRepoDropdown } from './modules/tree.js';
 import { flushPendingScrollSync, syncUserStateFromServer } from './modules/user-state.js';
 import { copyTextToClipboard, safeDecodeURIComponent } from './modules/utils.js';
-
-function applyEmbedRawPayload(p) {
-  if (!p || typeof p !== 'object') return;
-  applyEmbedRawStyling(p, applyTheme);
-  state.rawInlineImages = (p.inlineImages && typeof p.inlineImages === 'object') ? p.inlineImages : null;
-  if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard');
-  if (typeof p.markdown === 'string') {
-    renderMarkdownDoc(p.markdown);
-    scheduleRawHeadingOffsets(el.articleBody);
-  }
-}
 
 async function initApp() {
   try {
@@ -73,27 +61,15 @@ async function initApp() {
   initAudioPlayer();
   initFabDragAndPosition();
 
-  const embedMode = isPaseoEmbed();
   // 提前识别访客分享模式，避免 PWA 在访客页注册 SW 或轮询受 CF Access 保护的 / 与 /api/version
-  const initPath = embedMode ? '/' : window.location.pathname;
-  const shareMatch = embedMode ? null : initPath.match(/^\/(s|share)\/([a-zA-Z0-9_-]+)\/?$/);
+  const initPath = window.location.pathname;
+  const shareMatch = initPath.match(/^\/(s|share)\/([a-zA-Z0-9_-]+)\/?$/);
   if (shareMatch) {
     state.isShareMode = true;
     state.shareId = shareMatch[2];
     document.body.classList.add('is-share-mode');
   }
   initPwaExperience();
-  if (embedMode) {
-    registerEmbedBackHandler(routeTo);
-    initPaseoBridge({
-      onTheme: (t) => {
-        if (t?.mode === 'dark' || t?.mode === 'light' || t?.mode === 'system') applyTheme(t.mode);
-        else if (typeof t?.isDark === 'boolean') applyTheme(t.isDark ? 'dark' : 'light');
-      },
-      onNavigate: (targetPath) => { if (targetPath) routeTo(targetPath, true); },
-      onRenderRaw: applyEmbedRawPayload
-    });
-  }
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushPendingScrollSync();
@@ -192,14 +168,6 @@ async function initApp() {
 
   await initRuntimeMode();
   updateStaticLocalFolderControls();
-  if (embedMode) {
-    await bootstrapPaseoEmbedApp({
-      state, applyTheme, applyTtsCapability, syncUserStateFromServer,
-      renderFavorites, renderRecentReads, loadRepos, routeTo, selectRepo, renderWelcomeDashboard,
-      renderRawMarkdown: applyEmbedRawPayload
-    });
-    return;
-  }
   await checkAuth();
 
   if (state.authenticated) {

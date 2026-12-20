@@ -1,5 +1,4 @@
 import { isLocalFolderActive } from './local-dir-provider.js';
-import { isPaseoEmbed } from './paseo-bridge.js';
 import { getMemoryDocEntry, isPrimaryDocLoading, putMemoryDocCache, touchMemoryDocCheckedAt } from './reader.js';
 import { state } from './state.js';
 
@@ -13,7 +12,7 @@ let prefetchIdleHandle = null;
 let prefetchAbortController = null;
 
 export function shouldSkipBackgroundPrefetch(env = null) {
-  if (isPaseoEmbed() || state.isPaseoEmbed || state.isShareMode || state.isStaticMode || isLocalFolderActive() || state.isLocalFolderMode) return true;
+  if (state.isShareMode || state.isStaticMode || isLocalFolderActive() || state.isLocalFolderMode) return true;
   const nav = env && 'navigator' in env ? env.navigator : (typeof navigator !== 'undefined' ? navigator : null);
   if (!nav) return false;
   if (nav.onLine === false) return true;

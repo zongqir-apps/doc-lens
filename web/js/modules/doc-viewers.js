@@ -1,6 +1,5 @@
 import { icon, SVG_ICONS } from './icons.js';
 import { enhanceCodeBlocksAsync, getLanguageInfo } from './markdown.js';
-import { getPaseoPublicOrigin, isPaseoEmbed, postPaseoAction } from './paseo-bridge.js';
 import { openOfflineShelfModal } from './pwa-offline.js';
 import { showPwaToast } from './pwa.js';
 import { el, state } from './state.js';
@@ -47,21 +46,6 @@ export function renderPdfDoc(rawUrl, title = '') {
   const t = window.t || ((k) => k);
   const safeUrl = escapeHtml(rawUrl);
   const fileName = (title || 'document.pdf').split('/').pop();
-  if (isPaseoEmbed()) {
-    const extUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : (getPaseoPublicOrigin() + (state.currentPath || rawUrl));
-    el.articleBody.innerHTML = `
-      <div class="embed-external-card">
-        ${icon('file-text', { size: 36, strokeWidth: 1.8 })}
-        <div style="font-weight:600;font-size:15px;">${escapeHtml(fileName)}</div>
-        <div style="font-size:12.5px;color:var(--text-muted);">Paseo 沙盒不支持内嵌 PDF 预览，请在浏览器打开完整版查看。</div>
-        <button type="button" class="btn btn-primary" id="embedOpenPdfBtn">${SVG_ICONS.externalLink}<span>在浏览器打开</span></button>
-      </div>
-    `;
-    document.getElementById('embedOpenPdfBtn')?.addEventListener('click', () => {
-      postPaseoAction('doclens:openExternal', { url: extUrl });
-    });
-    return;
-  }
   el.articleBody.innerHTML = `
     <div class="pdf-viewer-toolbar">
       <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">
@@ -85,29 +69,6 @@ export function renderHtmlDoc(path, content, overrideRawUrl = '') {
   const t = window.t || ((k) => k);
   const rawUrl = overrideRawUrl || ('/raw' + encodeRoutePath(path));
   const safeRawUrl = escapeHtml(rawUrl);
-  if (isPaseoEmbed()) {
-    const extUrl = getPaseoPublicOrigin() + (path || '');
-    el.articleBody.innerHTML = `
-      <div class="embed-external-card">
-        ${icon('code', { size: 36, strokeWidth: 1.8 })}
-        <div style="font-weight:600;font-size:15px;">${escapeHtml((path || 'page.html').split('/').pop())}</div>
-        <div style="font-size:12.5px;color:var(--text-muted);">Paseo 沙盒禁用子 iframe，可直接查看源码或在浏览器预览完整版。</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
-          <button type="button" class="btn btn-primary" id="embedOpenHtmlBtn">${SVG_ICONS.externalLink}<span>浏览器预览</span></button>
-          <button type="button" class="btn" id="viewSourceBtn">${SVG_ICONS.code}<span>${escapeHtml(t('article.htmlViewSource'))}</span></button>
-        </div>
-      </div>
-      <div id="htmlContainer" style="margin-top:12px;"></div>
-    `;
-    document.getElementById('embedOpenHtmlBtn')?.addEventListener('click', () => {
-      postPaseoAction('doclens:openExternal', { url: extUrl });
-    });
-    document.getElementById('viewSourceBtn')?.addEventListener('click', () => {
-      document.getElementById('htmlContainer').innerHTML = `<pre class="raw-source-pre" style="max-height:75vh;"><code class="language-html">${escapeHtml(content)}</code></pre>`;
-      if (window.Prism) Prism.highlightAll();
-    });
-    return;
-  }
   el.articleBody.innerHTML = `
     <div style="margin-bottom:14px;display:flex;gap:10px;">
       <button type="button" class="btn btn-primary" id="viewRenderBtn">${SVG_ICONS.html}<span>${escapeHtml(t('article.htmlSandboxPreview'))}</span></button>
@@ -148,24 +109,6 @@ export async function copyContextForAgent(doc, selectedQuote = '', triggerBtn = 
   const t = window.t || ((k) => k);
   const repoName = (doc && doc.repo_name) || (state.currentRepo && state.currentRepo.Name) || '';
   const relPath = (doc && (doc.rel_path || doc.path)) || state.currentPath || '';
-  if (isPaseoEmbed()) {
-    const docPath = (doc && doc.path) || state.currentPath || '';
-    const docUrl = getPaseoPublicOrigin() + docPath;
-    const ok = postPaseoAction('doclens:askAi', {
-      repoId: (doc && doc.repo_id) || state.currentRepo?.ID || '',
-      repoName,
-      relPath,
-      path: docPath,
-      title: (doc && doc.frontmatter && doc.frontmatter.title) || relPath.split('/').pop() || '',
-      docUrl,
-      quote: (selectedQuote || '').trim(),
-      mode: selectedQuote && selectedQuote.trim() ? 'quote' : 'doc'
-    });
-    if (ok && typeof showPwaToast === 'function') {
-      showPwaToast(selectedQuote ? '已将选中片段送至 AI 对话' : '已将当前文档送至 AI 对话', 2200);
-    }
-    return ok;
-  }
   const docUrl = window.location.href;
   const lines = [];
 

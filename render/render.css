@@ -1,0 +1,85 @@
+/* 通用纯文档渲染壳布局样式（无导航栏、无宿主耦合） */
+
+.render-scroll {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.render-article {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 12px 16px 28px;
+}
+
+.render-article .markdown-body {
+  font-size: var(--render-font-size, 15px);
+}
+
+body.is-serif .markdown-body {
+  font-family: 'Source Han Serif SC', 'Noto Serif CJK SC', 'Songti SC', Georgia, serif;
+}
+
+html.is-autoheight,
+html.is-autoheight body,
+html.is-autoheight .render-scroll {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  display: block !important;
+}
+
+html.is-autoheight .render-article {
+  max-width: none;
+  padding: 4px 2px 12px;
+}
+
+.render-img-fallback {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin: 4px 0;
+  border-radius: 6px;
+  border: 1px dashed var(--border-default);
+  background: var(--bg-surface-hover);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.render-img-fallback:hover {
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.doclens-math-block {
+  display: block;
+  margin: 14px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.doclens-math-inline {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--code-bg);
+}
+
+@media (max-width: 768px) {
+  .render-article {
+    padding: 10px 12px 24px;
+  }
+}
