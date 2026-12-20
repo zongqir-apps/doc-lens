@@ -1,7 +1,7 @@
 import { computePosition, flip, offset, shift } from './floating-ui.js';
+import { hideExcerptHandles, isDraggingExcerptHandle, showExcerptHandles, updateExcerptHandleStyle } from './excerpt-handles.js';
 import { EXCERPT_STYLES, normalizeExcerptStyle } from './excerpts-store.js';
 import { icon } from './icons.js';
-import { isMobilePwaDevice } from './pwa.js';
 import { el } from './state.js';
 import { escapeHtml } from './utils.js';
 
@@ -44,6 +44,7 @@ function ensurePopoverEl() {
       const nextStyle = normalizeExcerptStyle(btn.getAttribute('data-style'));
       activeItem = { ...item, style: nextStyle };
       updateSwatchActiveUI(node, nextStyle);
+      updateExcerptHandleStyle(nextStyle);
       await activeHandlers.onStyle?.(item, nextStyle);
       return;
     }
@@ -70,9 +71,9 @@ function ensurePopoverEl() {
   if (!globalBound) {
     globalBound = true;
     const onOutsidePointer = (e) => {
-      if (!popoverEl || popoverEl.style.display === 'none') return;
+      if (!popoverEl || popoverEl.style.display === 'none' || isDraggingExcerptHandle()) return;
       if (popoverEl.contains(e.target)) return;
-      if (e.target && e.target.closest && e.target.closest('mark.excerpt-saved-mark')) return;
+      if (e.target && e.target.closest && e.target.closest('mark.excerpt-saved-mark, .excerpt-drag-handle')) return;
       hideExcerptMarkPopover();
     };
     document.addEventListener('mousedown', onOutsidePointer);
@@ -82,18 +83,14 @@ function ensurePopoverEl() {
         hideExcerptMarkPopover();
       }
     });
-    const onScrollHide = () => {
-      if (popoverEl && popoverEl.style.display !== 'none' && !popoverEl.classList.contains('is-mobile-dock')) {
-        hideExcerptMarkPopover();
-      }
-    };
-    el.contentArea?.addEventListener('scroll', onScrollHide, { passive: true });
-    window.addEventListener('scroll', onScrollHide, { passive: true });
-    window.addEventListener('resize', () => {
+    const onScrollSync = () => {
       if (popoverEl && popoverEl.style.display !== 'none' && activeAnchorEl) {
         repositionPopover();
       }
-    }, { passive: true });
+    };
+    el.contentArea?.addEventListener('scroll', onScrollSync, { passive: true });
+    window.addEventListener('scroll', onScrollSync, { passive: true });
+    window.addEventListener('resize', onScrollSync, { passive: true });
   }
 
   popoverEl = node;
@@ -109,29 +106,16 @@ function updateSwatchActiveUI(node, style) {
 }
 
 function repositionPopover() {
-  if (!popoverEl || !activeAnchorEl) return;
-  const useMobileDock = isMobilePwaDevice();
-  popoverEl.classList.toggle('is-mobile-dock', useMobileDock);
-
-  if (useMobileDock) {
-    popoverEl.style.left = '';
-    popoverEl.style.top = '';
-    const audioBar = document.getElementById('docAudioBar');
-    const hasAudioBar = Boolean(audioBar && getComputedStyle(audioBar).display !== 'none');
-    popoverEl.classList.toggle('has-audio-bar', hasAudioBar);
-    return;
-  }
-
-  popoverEl.classList.remove('has-audio-bar');
+  if (!popoverEl || !activeAnchorEl || !activeAnchorEl.isConnected) return;
   const seq = ++posSeq;
   const anchor = activeAnchorEl;
   computePosition(anchor, popoverEl, {
     strategy: 'fixed',
     placement: 'top',
     middleware: [
-      offset(8),
-      flip({ padding: { top: 56, bottom: 72, left: 12, right: 12 } }),
-      shift({ padding: 12 })
+      offset(10),
+      flip({ padding: { top: 58, bottom: 82, left: 10, right: 10 } }),
+      shift({ padding: 10 })
     ]
   }).then(({ x, y }) => {
     if (seq !== posSeq || !popoverEl || popoverEl.style.display === 'none') return;
@@ -144,9 +128,9 @@ export function hideExcerptMarkPopover() {
   posSeq += 1;
   activeItem = null;
   activeAnchorEl = null;
+  hideExcerptHandles();
   if (popoverEl) {
     popoverEl.style.display = 'none';
-    popoverEl.classList.remove('is-mobile-dock', 'has-audio-bar');
   }
 }
 
@@ -169,7 +153,6 @@ export function openExcerptMarkPopover(anchorEl, item, handlers = {}) {
     <button type="button" class="excerpt-style-swatch is-style-${st}${curStyle === st ? ' active' : ''}" data-mark-act="style" data-style="${st}" title="${escapeHtml(styleLabels[st] || st)}" aria-label="${escapeHtml(styleLabels[st] || st)}" aria-pressed="${curStyle === st ? 'true' : 'false'}"></button>
   `).join('');
 
-  const useMobileDock = isMobilePwaDevice();
   node.setAttribute('aria-label', t('excerpts.markPopoverAria'));
   node.innerHTML = `
     <div class="excerpt-swatch-group" role="group" aria-label="${escapeHtml(t('excerpts.styleGroupAria'))}">
@@ -188,9 +171,23 @@ export function openExcerptMarkPopover(anchorEl, item, handlers = {}) {
       ${icon('trash-2', 13.5)}
       <span>${escapeHtml(t('common.delete'))}</span>
     </button>
-    ${useMobileDock ? `<button type="button" class="sel-act-btn sel-act-dismiss" data-mark-act="close" aria-label="${escapeHtml(t('common.close'))}">${icon('x', 13.5)}</button>` : ''}
   `;
 
   node.style.display = 'flex';
   repositionPopover();
+  showExcerptHandles(item, {
+    titleHint: t('excerpts.markClickHint'),
+    onResizeStep: (firstMark) => {
+      if (firstMark) {
+        activeAnchorEl = firstMark;
+        repositionPopover();
+      }
+    },
+    onCommit: async (patch, firstMark) => {
+      if (firstMark) activeAnchorEl = firstMark;
+      activeItem = { ...item, ...patch };
+      await activeHandlers?.onResize?.(item, patch);
+      repositionPopover();
+    }
+  });
 }

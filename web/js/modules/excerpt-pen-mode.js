@@ -248,9 +248,13 @@ export function setExcerptPenMode(active) {
   if (bar) {
     if (next) {
       renderPenBarContent();
+      const audioBar = document.getElementById('docAudioBar');
+      const hasAudioBar = Boolean(audioBar && getComputedStyle(audioBar).display !== 'none');
+      bar.classList.toggle('has-audio-bar', hasAudioBar);
       bar.style.display = 'flex';
     } else {
       bar.style.display = 'none';
+      bar.classList.remove('has-audio-bar');
     }
   }
 }

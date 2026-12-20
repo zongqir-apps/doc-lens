@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { syncMetaThemeColor } from '../../web/js/modules/dialog.js';
 import {
+  clampAdjustedExcerptRange,
   clearDocExcerptMarks,
   findBestBlockFuzzyMatch,
   findBestFlatMatch,
@@ -331,4 +332,10 @@ test('extractSentenceAtOffset splits CJK/English sentences accurately without br
   const shortLead = '注。后面的正文解释了全部原因。';
   const hitShort = extractSentenceAtOffset(shortLead, 0);
   assert.equal(hitShort.quote, '注。后面的正文解释了全部原因。');
+
+  // 首尾拖拽微调手柄区间夹紧：支持向左右扩缩，且严防手柄交叉反转
+  assert.deepEqual(clampAdjustedExcerptRange(10, 30, 'start', 4, 100), { start: 4, end: 30 });
+  assert.deepEqual(clampAdjustedExcerptRange(10, 30, 'start', 29, 100), { start: 28, end: 30 });
+  assert.deepEqual(clampAdjustedExcerptRange(10, 30, 'end', 45, 100), { start: 10, end: 45 });
+  assert.deepEqual(clampAdjustedExcerptRange(10, 30, 'end', 5, 100), { start: 10, end: 12 });
 });

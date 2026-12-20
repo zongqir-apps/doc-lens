@@ -314,14 +314,17 @@ function attachInstallingWorker(worker) {
   });
 }
 
-const SELECT_LOCK_KEY = 'doc_lens_select_lock_v2';
+const SELECT_LOCK_KEY = 'doc_lens_select_lock_v3';
 
 function resolveDefaultSelectMode() {
   try {
     const saved = localStorage.getItem(SELECT_LOCK_KEY);
     if (saved === 'locked' || saved === 'selectable') return saved;
   } catch (_) {}
-  // 默认全端（含手机 PWA）允许正文划词与轻摘录；需要彻底屏蔽系统选字条时可手动切回「防弹窗锁」
+  // 手机触屏默认开启防弹窗锁（彻底告别误触谷歌搜索底条与系统选字弹窗）；划线走右下角「荧光笔模式」
+  if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+    return 'locked';
+  }
   return 'selectable';
 }
 

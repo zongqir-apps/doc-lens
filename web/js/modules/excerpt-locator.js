@@ -541,6 +541,96 @@ export function renderDocExcerptMarks(docExcerpts, rootEl, titleHint = '') {
   return rendered;
 }
 
+// 纯函数：拖拽首尾微调手柄时安全夹紧起止下标（最少保留 2 个字符，防止左右手柄交叉反转）
+export function clampAdjustedExcerptRange(start, end, side, nextOffset, maxLen) {
+  const lim = Math.max(0, Number(maxLen) || 0);
+  if (lim < 2) return null;
+  let s = Math.max(0, Math.min(lim - 2, Number(start) || 0));
+  let e = Math.max(s + 2, Math.min(lim, Number(end) || lim));
+  const pos = Math.max(0, Math.min(lim, Number(nextOffset)));
+  if (!Number.isFinite(pos)) return { start: s, end: e };
+  if (side === 'start') {
+    s = Math.min(pos, e - 2);
+  } else {
+    e = Math.max(pos, s + 2);
+  }
+  return { start: s, end: e };
+}
+
+export function getExcerptFlatRangeInDom(excerptId, rootEl) {
+  if (!excerptId || !rootEl) return null;
+  const { segments, fullText } = collectVisibleTextSegments(rootEl);
+  let start = -1;
+  let end = -1;
+  for (const seg of segments) {
+    const mark = seg.node?.parentElement?.closest?.('mark.excerpt-saved-mark[data-excerpt-id]');
+    if (mark && mark.getAttribute('data-excerpt-id') === excerptId) {
+      if (start < 0) start = seg.start;
+      end = seg.end;
+    }
+  }
+  if (start < 0 || end <= start) return null;
+  return { start, end, totalLength: fullText.length };
+}
+
+export function resolveFlatOffsetAtPoint(clientX, clientY, rootEl) {
+  if (typeof document === 'undefined' || !rootEl) return -1;
+  let node = null;
+  let offset = 0;
+  try {
+    if (typeof document.caretPositionFromPoint === 'function') {
+      const pos = document.caretPositionFromPoint(clientX, clientY);
+      if (pos) { node = pos.offsetNode; offset = pos.offset || 0; }
+    } else if (typeof document.caretRangeFromPoint === 'function') {
+      const r = document.caretRangeFromPoint(clientX, clientY);
+      if (r) { node = r.startContainer; offset = r.startOffset || 0; }
+    }
+  } catch (_) {}
+  if (!node || !rootEl.contains(node)) return -1;
+  const parentEl = node.nodeType === 1 ? node : node.parentElement;
+  if (parentEl && parentEl.closest(IGNORE_WALK_SELECTOR)) return -1;
+
+  const { segments } = collectVisibleTextSegments(rootEl);
+  for (const seg of segments) {
+    if (seg.node === node) {
+      return seg.start + Math.max(0, Math.min(seg.node.nodeValue.length, offset));
+    }
+  }
+  return -1;
+}
+
+export function applyLiveExcerptRangeInDom(excerptId, start, end, style, rootEl, titleHint = '') {
+  if (!excerptId || !rootEl || typeof CSS === 'undefined') return null;
+  const existing = rootEl.querySelectorAll(`mark.excerpt-saved-mark[data-excerpt-id="${CSS.escape(excerptId)}"]`);
+  existing.forEach((mark) => {
+    const p = mark.parentNode;
+    if (!p) return;
+    p.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+    p.normalize();
+  });
+
+  const { segments, fullText } = collectVisibleTextSegments(rootEl);
+  let s = Math.max(0, Math.min(fullText.length, start));
+  let e = Math.max(s, Math.min(fullText.length, end));
+  while (s < e && /\s/.test(fullText[s])) s++;
+  while (e > s && /\s/.test(fullText[e - 1])) e--;
+  if (e - s < 2) return null;
+
+  wrapTextRangePersistent(segments, s, e, excerptId, style || 'amber', titleHint);
+  const marks = Array.from(rootEl.querySelectorAll(`mark.excerpt-saved-mark[data-excerpt-id="${CSS.escape(excerptId)}"]`));
+  if (!marks.length) return null;
+  const blockEl = marks[0].closest(BLOCK_SELECTOR);
+  return {
+    start: s,
+    end: e,
+    marks,
+    quote: fullText.slice(s, e).trim().slice(0, 1500),
+    prefix: fullText.slice(Math.max(0, s - 36), s).trim(),
+    suffix: fullText.slice(e, Math.min(fullText.length, e + 36)).trim(),
+    block_head: blockEl ? (blockEl.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60) : fullText.slice(s, s + 60).trim()
+  };
+}
+
 // 对已渲染文档执行 L1 -> L2 -> L3 -> L4 定位与瞬时高亮
 export function locateAndFlashExcerpt(excerpt, rootEl, contentArea) {
   clearTransientExcerptFlash();

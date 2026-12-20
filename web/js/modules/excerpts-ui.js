@@ -752,6 +752,9 @@ export function initExcerptsFeature() {
           if (editingExcerptId === target.id) editingExcerptId = '';
           await deleteExcerpt(target.id);
           showPwaToast(t('excerpts.deletedToast'));
+        },
+        onResize: async (target, patch) => {
+          await updateExcerpt(target.id, patch);
         }
       });
     });

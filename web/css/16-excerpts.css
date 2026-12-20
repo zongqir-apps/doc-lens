@@ -728,15 +728,15 @@ html.excerpt-pen-active .markdown-body li,
 html.excerpt-pen-active .markdown-body blockquote { cursor: pointer; }
 .excerpt-pen-bar {
   position: fixed;
-  top: calc(var(--header-height, 46px) + env(safe-area-inset-top, 0px) + 8px);
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-popover);
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: calc(100vw - 16px);
-  padding: 6px 8px 6px 11px;
+  max-width: calc(100vw - 20px);
+  padding: 6px 8px 6px 12px;
   border-radius: var(--radius-full);
   background: rgba(15, 23, 42, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -747,6 +747,7 @@ html.excerpt-pen-active .markdown-body blockquote { cursor: pointer; }
   font-size: 12px;
   white-space: nowrap;
 }
+.excerpt-pen-bar.has-audio-bar { bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
 .excerpt-pen-label { display: inline-flex; align-items: center; gap: 5px; color: #fbbf24; font-weight: 600; }
 .excerpt-pen-done-btn {
   border: none;
@@ -759,3 +760,30 @@ html.excerpt-pen-active .markdown-body blockquote { cursor: pointer; }
   cursor: pointer;
 }
 .excerpt-pen-done-btn:hover { background: rgba(255, 255, 255, 0.26); }
+/* 高亮首尾拖拽微调手柄（按字符划多/划少，零系统选区冲突） */
+.excerpt-drag-handle {
+  position: fixed;
+  z-index: calc(var(--z-popover) + 1);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.excerpt-handle-pin {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #f59e0b;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+  transition: transform var(--transition-fast);
+}
+.excerpt-drag-handle.is-dragging .excerpt-handle-pin { transform: scale(1.35); }
