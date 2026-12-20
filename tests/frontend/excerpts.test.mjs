@@ -16,6 +16,7 @@ import {
 import {
   buildExcerptsPromptForAi,
   createExcerpt,
+  filterExcerpts,
   flushPendingServerOps,
   formatExcerptsAsMarkdown,
   getAllExcerpts,
@@ -28,7 +29,8 @@ import {
   relinkExcerptsRoute,
   resetExcerptsStoreMemoryForTests,
   resolveStorageBucketKey,
-  serializeExcerptsBackupJson
+  serializeExcerptsBackupJson,
+  summarizeExcerptCounts
 } from '../../web/js/modules/excerpts-store.js';
 import { state } from '../../web/js/modules/state.js';
 
@@ -268,4 +270,18 @@ test('syncMetaThemeColor dims WCO theme-color while modal-open and restores on c
   } finally {
     globalThis.document = prevDoc;
   }
+});
+
+test('filterExcerpts & summarizeExcerptCounts support scope pills, doc/repo tags, and multi-term AND search', () => {
+  const list = [
+    { id: '1', repo_id: 'world', repo_name: '世界透视', route: '/world/a.md', doc_title: '中东格局', quote: '中东美以博弈的核心死结', note: '重点跟进' },
+    { id: '2', repo_id: 'world', repo_name: '世界透视', route: '/world/b.md', doc_title: '能源走廊', quote: '霍尔木兹海峡航运风险', note: '' },
+    { id: '3', repo_id: 'career', repo_name: '职业发展', route: '/career/c.md', doc_title: '架构复盘', quote: '问题定义决定上限', note: '值得复读' }
+  ];
+  assert.deepEqual(summarizeExcerptCounts(list, '/world/a.md'), { total: 3, currentDoc: 1, noted: 2 });
+  assert.equal(filterExcerpts(list, { scope: 'current', currentRoute: '/world/a.md' }).length, 1);
+  assert.equal(filterExcerpts(list, { scope: 'noted' }).length, 2);
+  assert.equal(filterExcerpts(list, { repoId: 'world', docRoute: '/world/b.md' }).length, 1);
+  assert.equal(filterExcerpts(list, { query: '中东 跟进' }).length, 1);
+  assert.equal(filterExcerpts(list, { query: '中东 航运' }).length, 0);
 });

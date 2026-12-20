@@ -11,6 +11,7 @@ import {
   buildExcerptsPromptForAi,
   createExcerpt,
   deleteExcerpt,
+  filterExcerpts,
   flushPendingServerOps,
   formatExcerptsAsMarkdown,
   getAllExcerpts,
@@ -25,6 +26,7 @@ import {
   relinkExcerptsRoute,
   serializeExcerptsBackupJson,
   subscribeExcerpts,
+  summarizeExcerptCounts,
   updateExcerpt
 } from './excerpts-store.js';
 import { icon } from './icons.js';
@@ -38,6 +40,8 @@ let activeTocTab = 'toc'; // 'toc' | 'excerpts'
 let activeMobileTocTab = 'toc';
 let hubFilterQuery = '';
 let hubFilterRepo = '';
+let hubFilterDocRoute = '';
+let hubFilterScope = 'all'; // 'all' | 'current' | 'noted'
 let editingExcerptId = '';
 let lastMarksSignature = '';
 let deferredMarksTimer = null;
@@ -50,17 +54,11 @@ function t(key, vars) {
 }
 
 function downloadTextFile(filename, text, mimeType = 'text/plain;charset=utf-8') {
-  const blob = new Blob([text], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
+  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
   document.body.appendChild(a);
   a.click();
-  setTimeout(() => {
-    a.remove();
-    URL.revokeObjectURL(url);
-  }, 200);
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 200);
 }
 
 function buildDateStamp() {
@@ -108,15 +106,10 @@ export function runExcerptLocateInCurrentDoc(excerpt) {
   const root = el.articleBody.querySelector('.markdown-body') || el.articleBody;
   const res = locateAndFlashExcerpt(excerpt, root, el.contentArea);
   if (!res || !res.ok) {
-    renderExcerptFallbackBanner({
-      tone: 'warn',
-      message: t('excerpts.locateUnmatched')
-    });
+    renderExcerptFallbackBanner({ tone: 'warn', message: t('excerpts.locateUnmatched') });
     return;
   }
-  if (res.level === 'L1') {
-    return;
-  }
+  if (res.level === 'L1') return;
   if (res.level === 'L2') {
     const canSyncText = !!(res.matchedText && res.matchedText !== excerpt.quote);
     renderExcerptFallbackBanner({
@@ -125,10 +118,7 @@ export function runExcerptLocateInCurrentDoc(excerpt) {
       actionLabel: canSyncText ? t('excerpts.syncParagraphBtn') : '',
       onAction: canSyncText ? async (banner) => {
         const nextQuote = res.matchedText.slice(0, 1500);
-        await updateExcerpt(excerpt.id, {
-          quote: nextQuote,
-          block_head: nextQuote.slice(0, 60)
-        });
+        await updateExcerpt(excerpt.id, { quote: nextQuote, block_head: nextQuote.slice(0, 60) });
         banner.remove();
         showPwaToast(t('excerpts.syncedParagraphToast'));
       } : null
@@ -136,20 +126,12 @@ export function runExcerptLocateInCurrentDoc(excerpt) {
     return;
   }
   if (res.level === 'L3') {
-    renderExcerptFallbackBanner({
-      tone: 'warn',
-      message: t('excerpts.locateL3Msg')
-    });
+    renderExcerptFallbackBanner({ tone: 'warn', message: t('excerpts.locateL3Msg') });
     return;
   }
   if (res.level === 'L4') {
-    const msg = res.headingText
-      ? t('excerpts.locateL4HeadingMsg', { heading: res.headingText })
-      : t('excerpts.locateL4RatioMsg');
-    renderExcerptFallbackBanner({
-      tone: 'warn',
-      message: msg
-    });
+    const msg = res.headingText ? t('excerpts.locateL4HeadingMsg', { heading: res.headingText }) : t('excerpts.locateL4RatioMsg');
+    renderExcerptFallbackBanner({ tone: 'warn', message: msg });
   }
 }
 
@@ -282,8 +264,8 @@ function renderExcerptCardHtml(item, { showDocMeta = false } = {}) {
     : '';
   const metaHeader = showDocMeta
     ? `<div class="excerpt-card-doc">
-        ${item.repo_name ? `<span class="excerpt-repo-pill">${escapeHtml(item.repo_name)}</span>` : ''}
-        <span class="excerpt-doc-name" title="${escapeHtml(item.route)}">${escapeHtml(docTitle)}</span>
+        ${item.repo_name ? `<button type="button" class="excerpt-repo-pill is-clickable${hubFilterRepo === item.repo_id ? ' is-active' : ''}" data-excerpt-action="filter-repo" data-repo-id="${escapeHtml(item.repo_id || '')}" title="${escapeHtml(t('excerpts.filterByRepoTitle'))}">${escapeHtml(item.repo_name)}</button>` : ''}
+        <button type="button" class="excerpt-doc-name is-clickable${hubFilterDocRoute === item.route ? ' is-active' : ''}" data-excerpt-action="filter-doc" data-route="${escapeHtml(item.route)}" title="${escapeHtml(t('excerpts.filterByDocTitle', { path: item.route }))}">${escapeHtml(docTitle)}</button>
         <span class="excerpt-time">${escapeHtml(timeStr)}</span>
       </div>`
     : `<div class="excerpt-card-doc is-compact">
@@ -339,6 +321,19 @@ function bindExcerptCardEvents(container) {
     const all = getAllExcerpts();
     const item = all.find((x) => x.id === id);
 
+    if (action === 'filter-repo') {
+      const rid = btn.getAttribute('data-repo-id') || '';
+      hubFilterRepo = hubFilterRepo === rid ? '' : rid;
+      renderExcerptsHubContent();
+      return;
+    }
+    if (action === 'filter-doc') {
+      const dr = btn.getAttribute('data-route') || '';
+      hubFilterDocRoute = hubFilterDocRoute === dr ? '' : dr;
+      if (hubFilterDocRoute && hubFilterScope === 'current') hubFilterScope = 'all';
+      renderExcerptsHubContent();
+      return;
+    }
     if (action === 'jump' && item) {
       await jumpToExcerpt(item);
     } else if (action === 'edit-note' && item) {
@@ -465,15 +460,13 @@ export function switchMobileTocTab(tab) {
 }
 
 function getFilteredHubItems() {
-  const all = getAllExcerpts();
-  const q = hubFilterQuery.trim().toLowerCase();
-  return all.filter((it) => {
-    if (hubFilterRepo && it.repo_id !== hubFilterRepo) return false;
-    if (q) {
-      const hay = `${it.quote}\n${it.note}\n${it.doc_title}\n${it.heading_text}\n${it.repo_name}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
+  const curRoute = (!state.isGlobalDesk && state.currentDoc && state.currentPath) ? state.currentPath : '';
+  return filterExcerpts(getAllExcerpts(), {
+    query: hubFilterQuery,
+    repoId: hubFilterRepo,
+    docRoute: hubFilterDocRoute,
+    scope: hubFilterScope,
+    currentRoute: curRoute
   });
 }
 
@@ -483,73 +476,81 @@ function renderExcerptsHubContent() {
 
   const statusBar = document.getElementById('excerptsHubStatusBar');
   const repoSelect = document.getElementById('excerptsHubRepoFilter');
+  const pillsEl = document.getElementById('excerptsHubPills');
   const listEl = document.getElementById('excerptsHubList');
   const footerNote = document.getElementById('excerptsHubFooterHint');
   const exportBtn = document.getElementById('excerptsExportMdBtn');
+  const batchAiBtn = document.getElementById('excerptsHubBatchAiBtn');
+  const batchAiLabel = document.getElementById('excerptsHubBatchAiLabel');
+  const exportMdLabel = document.getElementById('excerptsExportMdLabel');
+  const searchClearBtn = document.getElementById('excerptsHubSearchClearBtn');
 
   const all = getAllExcerpts();
+  const curRoute = (!state.isGlobalDesk && state.currentDoc && state.currentPath) ? state.currentPath : '';
+  if (hubFilterScope === 'current' && !curRoute) hubFilterScope = 'all';
+  const counts = summarizeExcerptCounts(all, curRoute);
+  const filtered = getFilteredHubItems();
   const status = getStorageStatusMeta();
 
+  if (searchClearBtn) searchClearBtn.style.display = hubFilterQuery ? 'inline-flex' : 'none';
   if (statusBar) {
     const unbackedPill = status.unbacked >= 10
       ? `<span class="excerpts-unbacked-pill">${escapeHtml(t('excerpts.unbackedBadge', { count: status.unbacked }))}</span>`
       : '';
+    const countText = filtered.length === all.length
+      ? t('excerpts.totalCount', { count: all.length })
+      : t('excerpts.filteredCount', { shown: filtered.length, total: all.length });
     statusBar.className = `excerpts-hub-status is-${status.tone}`;
-    statusBar.innerHTML = `
-      <span class="excerpts-status-dot"></span>
-      <span class="excerpts-hub-status-text">${escapeHtml(status.badge)}</span>
-      <span class="excerpts-hub-total">${escapeHtml(t('excerpts.totalCount', { count: all.length }))}</span>
-      ${unbackedPill}
-    `;
+    statusBar.innerHTML = `<span class="excerpts-status-dot"></span><span class="excerpts-hub-status-text">${escapeHtml(status.badge)}</span><span class="excerpts-hub-total">${escapeHtml(countText)}</span>${unbackedPill}`;
   }
-
+  if (batchAiLabel) batchAiLabel.textContent = filtered.length > 0 ? `${t('excerpts.batchAiBtn')} (${filtered.length})` : t('excerpts.batchAiBtn');
+  if (exportMdLabel) exportMdLabel.textContent = filtered.length > 0 ? `${t('excerpts.exportMdBtn')} (${filtered.length})` : t('excerpts.exportMdBtn');
+  if (batchAiBtn) batchAiBtn.disabled = filtered.length === 0;
   if (exportBtn) {
+    exportBtn.disabled = filtered.length === 0;
     exportBtn.classList.toggle('has-unbacked-alert', status.unbacked >= 10);
   }
-
   if (footerNote) {
-    if (status.footerHint) {
-      footerNote.textContent = status.footerHint;
-      footerNote.style.display = 'block';
-    } else {
-      footerNote.textContent = '';
-      footerNote.style.display = 'none';
-    }
+    footerNote.textContent = status.footerHint || '';
+    footerNote.style.display = status.footerHint ? 'block' : 'none';
   }
-
   if (repoSelect) {
     const repoMap = new Map();
     for (const it of all) {
-      if (it.repo_id && !repoMap.has(it.repo_id)) {
-        repoMap.set(it.repo_id, it.repo_name || it.repo_id);
-      }
+      if (it.repo_id && !repoMap.has(it.repo_id)) repoMap.set(it.repo_id, it.repo_name || it.repo_id);
     }
-    const prevVal = hubFilterRepo;
     const opts = [`<option value="">${escapeHtml(t('excerpts.allReposOption'))}</option>`];
     for (const [rid, rname] of repoMap.entries()) {
-      opts.push(`<option value="${escapeHtml(rid)}"${rid === prevVal ? ' selected' : ''}>${escapeHtml(rname)}</option>`);
+      opts.push(`<option value="${escapeHtml(rid)}"${rid === hubFilterRepo ? ' selected' : ''}>${escapeHtml(rname)}</option>`);
     }
     repoSelect.innerHTML = opts.join('');
     repoSelect.style.display = repoMap.size > 1 ? '' : 'none';
   }
-
+  if (pillsEl) {
+    const pills = [
+      `<button type="button" class="excerpts-filter-pill${hubFilterScope === 'all' ? ' active' : ''}" data-hub-scope="all">${escapeHtml(t('excerpts.scopeAll'))} <span>${counts.total}</span></button>`
+    ];
+    if (curRoute) {
+      pills.push(`<button type="button" class="excerpts-filter-pill${hubFilterScope === 'current' ? ' active' : ''}" data-hub-scope="current">${escapeHtml(t('excerpts.scopeCurrent'))} <span>${counts.currentDoc}</span></button>`);
+    }
+    pills.push(`<button type="button" class="excerpts-filter-pill${hubFilterScope === 'noted' ? ' active' : ''}" data-hub-scope="noted">${escapeHtml(t('excerpts.scopeNoted'))} <span>${counts.noted}</span></button>`);
+    if (hubFilterRepo) {
+      const rName = all.find((x) => x.repo_id === hubFilterRepo)?.repo_name || hubFilterRepo;
+      pills.push(`<button type="button" class="excerpts-filter-pill is-removable" data-clear-filter="repo" title="${escapeHtml(t('common.clear'))}">${escapeHtml(rName)} ×</button>`);
+    }
+    if (hubFilterDocRoute) {
+      const dItem = all.find((x) => x.route === hubFilterDocRoute);
+      const dTitle = cleanDocTitle(dItem?.doc_title || hubFilterDocRoute.split('/').pop() || hubFilterDocRoute);
+      pills.push(`<button type="button" class="excerpts-filter-pill is-removable" data-clear-filter="doc" title="${escapeHtml(t('common.clear'))}">${escapeHtml(dTitle)} ×</button>`);
+    }
+    pillsEl.innerHTML = pills.join('');
+  }
   if (listEl) {
     bindExcerptCardEvents(listEl);
-    const filtered = getFilteredHubItems();
     if (all.length === 0) {
-      listEl.innerHTML = `
-        <div class="excerpts-empty-state is-hub">
-          <div class="excerpts-empty-title">${escapeHtml(t('excerpts.hubEmptyTitle'))}</div>
-          <div class="excerpts-empty-desc">${escapeHtml(t('excerpts.hubEmptyDesc'))}</div>
-        </div>
-      `;
+      listEl.innerHTML = `<div class="excerpts-empty-state is-hub"><div class="excerpts-empty-title">${escapeHtml(t('excerpts.hubEmptyTitle'))}</div><div class="excerpts-empty-desc">${escapeHtml(t('excerpts.hubEmptyDesc'))}</div></div>`;
     } else if (filtered.length === 0) {
-      listEl.innerHTML = `
-        <div class="excerpts-empty-state is-hub">
-          <div class="excerpts-empty-title">${escapeHtml(t('excerpts.hubNoMatchTitle'))}</div>
-          <div class="excerpts-empty-desc">${escapeHtml(t('excerpts.hubNoMatchDesc'))}</div>
-        </div>
-      `;
+      listEl.innerHTML = `<div class="excerpts-empty-state is-hub"><div class="excerpts-empty-title">${escapeHtml(t('excerpts.hubNoMatchTitle'))}</div><div class="excerpts-empty-desc">${escapeHtml(t('excerpts.hubNoMatchDesc'))}</div></div>`;
     } else {
       listEl.innerHTML = filtered.map((it) => renderExcerptCardHtml(it, { showDocMeta: true })).join('');
     }
@@ -694,6 +695,31 @@ export function initExcerptsFeature() {
     hubFilterQuery = e.target.value || '';
     renderExcerptsHubContent();
   });
+  document.getElementById('excerptsHubSearchClearBtn')?.addEventListener('click', () => {
+    hubFilterQuery = '';
+    const inp = document.getElementById('excerptsHubSearchInput');
+    if (inp) {
+      inp.value = '';
+      inp.focus();
+    }
+    renderExcerptsHubContent();
+  });
+  document.getElementById('excerptsHubPills')?.addEventListener('click', (e) => {
+    const scopeBtn = e.target.closest('[data-hub-scope]');
+    if (scopeBtn) {
+      hubFilterScope = scopeBtn.getAttribute('data-hub-scope') || 'all';
+      if (hubFilterScope === 'current') hubFilterDocRoute = '';
+      renderExcerptsHubContent();
+      return;
+    }
+    const clrBtn = e.target.closest('[data-clear-filter]');
+    if (clrBtn) {
+      const kind = clrBtn.getAttribute('data-clear-filter');
+      if (kind === 'repo') hubFilterRepo = '';
+      if (kind === 'doc') hubFilterDocRoute = '';
+      renderExcerptsHubContent();
+    }
+  });
   document.getElementById('excerptsHubRepoFilter')?.addEventListener('change', (e) => {
     hubFilterRepo = e.target.value || '';
     renderExcerptsHubContent();
@@ -730,18 +756,13 @@ export function initExcerptsFeature() {
   }
 
   const exportJsonBtn = document.getElementById('excerptsExportJsonBtn');
-  if (exportJsonBtn) {
-    exportJsonBtn.addEventListener('click', () => {
-      const items = getAllExcerpts();
-      if (!items.length) {
-        showPwaToast(t('excerpts.hubEmptyTitle'));
-        return;
-      }
-      downloadTextFile(`doclens-excerpts-backup-${buildDateStamp()}.json`, serializeExcerptsBackupJson(items), 'application/json;charset=utf-8');
-      markLocalExported();
-      showPwaToast(t('excerpts.exportedJsonToast', { count: items.length }));
-    });
-  }
+  exportJsonBtn?.addEventListener('click', () => {
+    const items = getAllExcerpts();
+    if (!items.length) return showPwaToast(t('excerpts.hubEmptyTitle'));
+    downloadTextFile(`doclens-excerpts-backup-${buildDateStamp()}.json`, serializeExcerptsBackupJson(items), 'application/json;charset=utf-8');
+    markLocalExported();
+    showPwaToast(t('excerpts.exportedJsonToast', { count: items.length }));
+  });
 
   const importBtn = document.getElementById('excerptsImportJsonBtn');
   const importInput = document.getElementById('excerptsImportFileInput');
@@ -752,13 +773,8 @@ export function initExcerptsFeature() {
       importInput.value = '';
       if (!file) return;
       try {
-        const text = await file.text();
-        const res = await importExcerptsFromJsonText(text);
-        if (!res.ok) {
-          showPwaToast(t('excerpts.importFailedToast'));
-          return;
-        }
-        showPwaToast(t('excerpts.importedToast', { added: res.added, updated: res.updated }));
+        const res = await importExcerptsFromJsonText(await file.text());
+        showPwaToast(res.ok ? t('excerpts.importedToast', { added: res.added, updated: res.updated }) : t('excerpts.importFailedToast'));
       } catch (_) {
         showPwaToast(t('excerpts.importFailedToast'));
       }
@@ -767,13 +783,9 @@ export function initExcerptsFeature() {
 
   window.addEventListener('online', () => {
     if (getExcerptRuntimeMode() === 'server') {
-      flushPendingServerOps().then((ok) => {
-        if (ok) loadExcerpts(true);
-      });
+      flushPendingServerOps().then((ok) => { if (ok) loadExcerpts(true); });
     }
   });
-
   window.addEventListener('doclens:langchange', () => renderAllExcerptViews());
-
   renderAllExcerptViews();
 }

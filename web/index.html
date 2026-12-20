@@ -1377,17 +1377,23 @@
       <div class="modal-body excerpts-hub-body">
         <div class="excerpts-hub-status" id="excerptsHubStatusBar"></div>
         <div class="excerpts-hub-toolbar">
-          <input type="text" class="text-input excerpts-hub-search" id="excerptsHubSearchInput" placeholder="搜索摘录原话、批注或标题..." autocomplete="off" spellcheck="false" data-i18n-placeholder="excerpts.searchPlaceholder">
+          <div class="excerpts-hub-search-wrap">
+            <input type="text" class="text-input excerpts-hub-search" id="excerptsHubSearchInput" placeholder="搜索摘录原话、批注或标题（支持空格多词）..." autocomplete="off" spellcheck="false" data-i18n-placeholder="excerpts.searchPlaceholder">
+            <button type="button" class="excerpts-search-clear-btn" id="excerptsHubSearchClearBtn" style="display:none;" aria-label="清空搜索" data-i18n-aria="sidebar.clearSearch">
+              <i data-lucide="x" width="13" height="13"></i>
+            </button>
+          </div>
           <select class="share-modern-select excerpts-hub-repo-select" id="excerptsHubRepoFilter" aria-label="按知识库筛选"></select>
         </div>
+        <div class="excerpts-hub-pills" id="excerptsHubPills" role="tablist" aria-label="快捷筛选"></div>
         <div class="excerpts-hub-actions-row">
           <button type="button" class="btn btn-sm btn-primary" id="excerptsHubBatchAiBtn">
             <i data-lucide="sparkles" width="13" height="13"></i>
-            <span data-i18n="excerpts.batchAiBtn">汇总给 AI</span>
+            <span id="excerptsHubBatchAiLabel" data-i18n="excerpts.batchAiBtn">汇总给 AI</span>
           </button>
           <button type="button" class="btn btn-sm" id="excerptsExportMdBtn">
             <i data-lucide="copy" width="13" height="13"></i>
-            <span data-i18n="excerpts.exportMdBtn">复制 Markdown</span>
+            <span id="excerptsExportMdLabel" data-i18n="excerpts.exportMdBtn">复制 Markdown</span>
           </button>
           <button type="button" class="btn btn-sm" id="excerptsExportJsonBtn">
             <i data-lucide="file-json" width="13" height="13"></i>

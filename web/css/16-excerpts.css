@@ -179,8 +179,22 @@
   font-weight: 600;
   padding: 1px 6px;
   border-radius: var(--radius-xs);
+  border: 1px solid transparent;
   background: var(--bg-subtle);
   color: var(--text-primary);
+  font-family: inherit;
+}
+
+.excerpt-repo-pill.is-clickable {
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.excerpt-repo-pill.is-clickable:hover,
+.excerpt-repo-pill.is-active {
+  background: var(--accent-subtle);
+  color: var(--accent-color);
+  border-color: color-mix(in srgb, var(--accent-color) 32%, transparent);
 }
 
 .excerpt-doc-name {
@@ -191,6 +205,21 @@
   white-space: nowrap;
   font-weight: 600;
   color: var(--text-primary);
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font-size: inherit;
+  font-family: inherit;
+}
+
+.excerpt-doc-name.is-clickable {
+  cursor: pointer;
+}
+
+.excerpt-doc-name.is-clickable:hover,
+.excerpt-doc-name.is-active {
+  color: var(--accent-color);
 }
 
 .excerpt-time {
@@ -362,9 +391,88 @@
   flex-wrap: wrap;
 }
 
-.excerpts-hub-search {
+.excerpts-hub-search-wrap {
+  position: relative;
   flex: 1 1 200px;
   min-width: 140px;
+  display: flex;
+  align-items: center;
+}
+
+.excerpts-hub-search {
+  width: 100%;
+  padding-right: 30px;
+}
+
+.excerpts-search-clear-btn {
+  position: absolute;
+  right: 7px;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.excerpts-search-clear-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.excerpts-hub-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.excerpts-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.excerpts-filter-pill span {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.excerpts-filter-pill:hover {
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.excerpts-filter-pill.active {
+  background: var(--accent-subtle);
+  border-color: color-mix(in srgb, var(--accent-color) 42%, transparent);
+  color: var(--accent-color);
+  font-weight: 600;
+}
+
+.excerpts-filter-pill.is-removable {
+  background: var(--bg-subtle);
+  border-style: dashed;
+  color: var(--text-primary);
 }
 
 .excerpts-hub-repo-select {

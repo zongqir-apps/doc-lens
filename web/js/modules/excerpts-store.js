@@ -598,6 +598,43 @@ export async function importExcerptsFromJsonText(rawText, fetchImpl = globalThis
   return { ok: true, added, updated, total: itemsCache.length };
 }
 
+export function filterExcerpts(items, {
+  query = '',
+  repoId = '',
+  docRoute = '',
+  scope = 'all',
+  currentRoute = ''
+} = {}) {
+  const list = Array.isArray(items) ? items : [];
+  const terms = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return list.filter((it) => {
+    if (!it) return false;
+    if (scope === 'current' && (!currentRoute || it.route !== currentRoute)) return false;
+    if (scope === 'noted' && !String(it.note || '').trim()) return false;
+    if (repoId && it.repo_id !== repoId) return false;
+    if (docRoute && it.route !== docRoute) return false;
+    if (terms.length > 0) {
+      const hay = `${it.quote || ''}\n${it.note || ''}\n${it.doc_title || ''}\n${it.heading_text || ''}\n${it.repo_name || ''}`.toLowerCase();
+      for (const term of terms) {
+        if (!hay.includes(term)) return false;
+      }
+    }
+    return true;
+  });
+}
+
+export function summarizeExcerptCounts(items, currentRoute = '') {
+  const list = Array.isArray(items) ? items : [];
+  let currentDoc = 0;
+  let noted = 0;
+  for (const it of list) {
+    if (!it) continue;
+    if (currentRoute && it.route === currentRoute) currentDoc++;
+    if (String(it.note || '').trim()) noted++;
+  }
+  return { total: list.length, currentDoc, noted };
+}
+
 export function clearPrivateServerExcerptsCache(storage = getStorage()) {
   if (cachedMode === 'server') {
     itemsCache = [];
