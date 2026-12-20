@@ -38,7 +38,7 @@ export async function openShareModal(doc) {
   currentDocActiveShare = null;
 
   const isFolder = !!(doc.is_dir || doc.type === 'folder');
-  const title = doc.name ? cleanDocTitle(doc.name) : (doc.title || (doc.path ? doc.path.split('/').pop() : '未命名文档'));
+  const title = doc.name ? cleanDocTitle(doc.name) : (doc.title || (doc.path ? cleanDocTitle(doc.path.split('/').pop()) : '未命名文档'));
   if (el.shareModalDocTitle) el.shareModalDocTitle.textContent = title;
   if (el.shareModalDocPath) el.shareModalDocPath.textContent = (doc.rel_path || doc.path || '');
   const t = window.t || ((k) => k);
@@ -245,6 +245,28 @@ export function getShareUrl(shareId, withPasscode = false, passcode = '', channe
     url += `?pwd=${encodeURIComponent(passcode)}`;
   }
   return url;
+}
+
+export function refreshShareChannelI18n() {
+  if (!SHARE_CHANNEL_CONFIGS.current) return;
+  const t = window.t || ((k) => k);
+  const currentLabel = t('share.channelCurrent') || '当前网络';
+  SHARE_CHANNEL_CONFIGS.current = {
+    ...SHARE_CHANNEL_CONFIGS.current,
+    label: currentLabel,
+    shortLabel: t('share.channelCurrentShort') || currentLabel,
+    tip: t('share.channelCurrentTip') || '当前网络 (以当前浏览器地址栏所在的网址为准)',
+    title: t('share.channelCurrentTitle') || '使用当前网页所在的域名地址'
+  };
+  if (el.shareChannelPills) {
+    el.shareChannelPills.innerHTML = SHARE_CHANNEL_ORDER.map(key => {
+      const cfg = SHARE_CHANNEL_CONFIGS[key];
+      return `<button type="button" class="share-channel-pill" data-channel="${escapeHtml(key)}" title="${escapeHtml(cfg.title || '')}">${renderChannelPillInner(cfg)}</button>`;
+    }).join('');
+  }
+  const active = getActiveShareChannel();
+  updateShareChannelUI(active);
+  notifyShareChannelListeners(active);
 }
 
 export function setShareChannel(channelKey) {

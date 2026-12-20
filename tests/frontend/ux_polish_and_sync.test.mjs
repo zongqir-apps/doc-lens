@@ -546,3 +546,34 @@ test('pwa back button hides on mobile/touch, shows on desktop PWA only with true
   assert.equal(dashSrc.includes('history.pushState('), false, 'dashboard.js must route pushState through pushAppHistory');
   assert.equal(tocSrc.includes('history.replaceState('), false, 'toc.js must route replaceState through replaceAppHistory');
 });
+
+test('UI audit regression guards: dark selector scoping, mobile Share Hub, mindmap, TOC, share-reader, Escape, i18n & GB formatting', async () => {
+  const { formatStorageBytes } = await import('../../web/js/modules/utils.js');
+  assert.equal(formatStorageBytes(10 * 1024 * 1024 * 1024), '10.00 GB');
+
+  const baseCss = fs.readFileSync(path.join(repoRoot, 'web/css/01-base-header.css'), 'utf8');
+  const printCss = fs.readFileSync(path.join(repoRoot, 'web/css/11-polish-print.css'), 'utf8');
+  assert.equal(/^[ \t]*\[data-theme="dark"\]\s*\{/m.test(baseCss), false, '01-base-header.css must scope dark tokens to :root[data-theme="dark"]');
+  assert.equal(/^[ \t]*\[data-theme="dark"\]\s*\{/m.test(printCss), false, '11-polish-print.css must scope dark tokens to :root[data-theme="dark"]');
+  assert.ok(baseCss.includes(':root[data-theme="dark"] .btn-primary'), '01-base-header.css must keep crisp dark-mode .btn-primary contrast');
+
+  const shareMobileCss = fs.readFileSync(path.join(repoRoot, 'web/css/08c-share-hub-mobile.css'), 'utf8');
+  assert.ok(/\.shares-metrics-bar\s*\{[^}]*flex-shrink:\s*0\s*!important;/s.test(shareMobileCss), 'mobile .shares-metrics-bar must not shrink in flex column');
+  assert.ok(/\.share-card-url-left\s*\{[^}]*flex:\s*0\s+0\s+auto\s*!important;/s.test(shareMobileCss), 'mobile .share-card-url-left must not collapse to 0px height');
+
+  const mindmapCss = fs.readFileSync(path.join(repoRoot, 'web/css/05b-mindmap-auth.css'), 'utf8');
+  assert.ok(/\.markmap-foreign\s*\{[^}]*overflow:\s*visible;/s.test(mindmapCss), '.markmap-foreign must allow overflow: visible');
+  assert.equal(/\.markmap-foreign\s*\{[^}]*padding:\s*2px\s+6px;/s.test(mindmapCss), false, '.markmap-foreign must not steal foreignObject width with padding');
+
+  const tocCss = fs.readFileSync(path.join(repoRoot, 'web/css/05a-toc-modals.css'), 'utf8');
+  assert.ok(tocCss.includes('.toc-item > .toc-link.active'), '05a-toc-modals.css must override h2/h3 link specificity for active state');
+
+  const shareReaderSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/share-reader.js'), 'utf8');
+  assert.equal(shareReaderSrc.includes('setTimeout(() => scrollToAnchor(anchor), 30)'), false, 'share-reader.js must not reference undeclared anchor');
+  assert.equal(shareReaderSrc.includes('breadcrumb-sep"'), false, 'share-reader.js must use .breadcrumb-separator');
+
+  const prefsSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/preferences.js'), 'utf8');
+  assert.ok(prefsSrc.includes("moreMenu.style.display !== 'none'"), 'Escape handler must check articleMoreMenu style.display');
+  assert.ok(prefsSrc.includes('currentRepoName') && prefsSrc.includes('state.currentRepo.Name'), 'i18n listener must restore currentRepoName');
+  assert.ok(prefsSrc.includes('refreshShareChannelI18n()'), 'i18n listener must refresh share channel labels');
+});

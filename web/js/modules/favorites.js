@@ -5,7 +5,7 @@ import { routeTo } from './reader.js';
 import { el, state } from './state.js';
 import { expandPathToNode, findRepoForRoute, selectRepo, setDirExpanded } from './tree.js';
 import { pushUserStatePatch } from './user-state.js';
-import { escapeHtml, formatTimeAgo } from './utils.js';
+import { cleanDocTitle, escapeHtml, formatTimeAgo } from './utils.js';
 
 // =========================================================================
 // 收藏与书签系统 (Favorites & Directory Bookmarks)
@@ -336,7 +336,7 @@ export function renderRecentReads() {
       <div class="recent-item-icon">${SVG_ICONS.markdown}</div>
       <div class="recent-item-content">
         <div class="recent-item-top">
-          <span class="recent-item-title" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
+          <span class="recent-item-title" title="${escapeHtml(item.name)}">${escapeHtml(cleanDocTitle(item.name))}</span>
           <span class="recent-item-time">${timeAgo}</span>
         </div>
         <div class="recent-item-path" title="${escapeHtml(dirPath)}">${escapeHtml(dirPath)}</div>

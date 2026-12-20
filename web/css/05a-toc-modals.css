@@ -4,7 +4,8 @@
    ========================================================================== */
 .toc-sidebar {
   width: var(--toc-width);
-  padding: 28px 14px 48px 16px;
+  padding: 12px 14px 48px 16px;
+  border-left: 1px solid var(--border-subtle);
   overflow-y: auto;
   overflow-x: hidden;
   flex-shrink: 0;
@@ -93,15 +94,19 @@ body.is-resizing-toc .toc-sidebar {
 }
 
 .toc-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background-color: var(--bg-app);
   font-size: 12px;
   font-weight: 700;
   color: var(--text-muted);
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   letter-spacing: 0.05em;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 4px;
+  padding: 12px 4px 10px;
 }
 
 .toc-header-title {
@@ -336,6 +341,7 @@ body.is-resizing-toc .toc-sidebar {
   background-color: var(--bg-surface-hover);
 }
 
+.toc-item > .toc-link.active,
 .toc-link.active {
   color: var(--accent-color);
   font-weight: 600;

@@ -69,7 +69,7 @@
   --z-header: 100;
   --z-sidebar-backdrop: 140;
   --z-sidebar-mobile: 150;
-  --z-fab: 220;
+  --z-fab: 130;
   --z-audio-bar: 300;
   --z-popover: 400;
   --z-drawer: 500;
@@ -78,7 +78,7 @@
   --z-toast: 1400;
 }
 
-[data-theme="dark"] {
+:root[data-theme="dark"] {
   /* 深色主题 (Dark Mode - 纯粹中性碳素暗夜，消除冷蓝散焦疲劳，极度护眼) */
   --bg-app: #0e0f12;
   --bg-sidebar: #141519;
@@ -395,6 +395,17 @@ body.modal-open {
 
 .btn-primary:hover {
   box-shadow: 0 4px 14px var(--accent-glow);
+}
+
+:root[data-theme="dark"] .btn-primary {
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  border-color: #2563eb;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .btn-primary:hover {
+  background: linear-gradient(135deg, #1d4ed8, #2563eb);
+  border-color: #1d4ed8;
 }
 
 .btn-icon-only {

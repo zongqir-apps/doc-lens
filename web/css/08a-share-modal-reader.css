@@ -575,6 +575,13 @@
   padding: 10px 14px !important;
 }
 
+.passcode-input-large::placeholder {
+  letter-spacing: 0.02em;
+  font-weight: 400;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
 /* 专属免密分享阅读模式 (Shared Reader Mode) */
 body.is-share-mode:not(.is-share-folder) #sidebar,
 body.is-share-mode:not(.is-share-folder) #sidebarOverlay,

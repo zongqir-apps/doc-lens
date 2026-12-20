@@ -1,3 +1,52 @@
+/* 窄桌面与平板横屏 (901px-1280px)：防止三栏同时挤爆正文区 */
+@media (max-width: 1280px) and (min-width: 901px) {
+  .content-area {
+    padding: 28px 28px 64px;
+  }
+  .sidebar:not(.is-collapsed) {
+    width: clamp(220px, var(--sidebar-width), 256px);
+  }
+  .sidebar:not(.is-collapsed) .sidebar-header,
+  .sidebar:not(.is-collapsed) .sidebar-scrollable-content {
+    min-width: 0;
+  }
+  .toc-sidebar:not(.is-collapsed) {
+    width: clamp(190px, var(--toc-width), 228px);
+    padding: 12px 10px 40px 12px;
+  }
+}
+
+@media (max-width: 1120px) and (min-width: 901px) {
+  body:not(.is-share-mode) .toc-sidebar,
+  body.is-share-folder .toc-sidebar,
+  body:not(.is-share-mode) .desktop-toc-float-btn,
+  body.is-share-folder .desktop-toc-float-btn {
+    display: none !important;
+  }
+  .fab-container {
+    display: flex !important;
+  }
+
+  /* 移动端与竖屏平板正文强制全宽，隐藏无意义的栏宽切换项 */
+  #fontPopover .popover-label[data-i18n="header.readingWidthLabel"],
+  #fontPopover .theme-option-grid:has(.width-opt-btn) {
+    display: none;
+  }
+  .content-area {
+    padding: 24px 40px 76px 28px;
+  }
+  .article-actions {
+    gap: 4px;
+  }
+  .article-actions > .btn-ghost:not(.btn-ghost-icon),
+  .article-actions > .btn:not(.btn-icon-only) {
+    padding: 0 8px;
+  }
+  .article-actions .btn-text-full {
+    display: none;
+  }
+}
+
 /* 响应式断点适配 (彻底修复手机版挤爆与惨绝人寰视觉) */
 @media (max-width: 900px) {
   #menuBtn {
@@ -74,6 +123,12 @@
 
   .fab-container {
     display: flex !important;
+  }
+
+  /* 移动端与竖屏平板正文强制全宽，隐藏无意义的栏宽切换项 */
+  #fontPopover .popover-label[data-i18n="header.readingWidthLabel"],
+  #fontPopover .theme-option-grid:has(.width-opt-btn) {
+    display: none;
   }
 
   .header-center {
@@ -512,7 +567,7 @@
   }
 
   .font-settings-popover {
-    width: min(280px, calc(100vw - 20px));
+    width: min(296px, calc(100vw - 20px));
   }
 }
 

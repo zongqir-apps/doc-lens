@@ -9,7 +9,7 @@ import { openQuickSearchModal } from './search.js';
 import { el, state } from './state.js';
 import { buildHomeToc } from './toc.js';
 import { expandPathToNode, extractRecentDocsFromTree, findRepoForRoute, selectRepo } from './tree.js';
-import { escapeHtml, formatTimeAgo, joinRoute, safeDecodeURIComponent } from './utils.js';
+import { cleanDocTitle, escapeHtml, formatTimeAgo, joinRoute, safeDecodeURIComponent } from './utils.js';
 
 let recentDashboardSeq = 0;
 
@@ -230,7 +230,7 @@ export function renderWelcomeDashboard() {
         <div class="last-read-body">
           <div class="last-read-title-row">
             <span class="last-read-doc-icon">${SVG_ICONS.markdown}</span>
-            <a href="${escapeHtml(lastRead.path)}" class="last-read-title" id="lastReadLink">${escapeHtml(lastRead.name)}</a>
+            <a href="${escapeHtml(lastRead.path)}" class="last-read-title" id="lastReadLink">${escapeHtml(cleanDocTitle(lastRead.name))}</a>
           </div>
           <div class="last-read-path"><span class="inline-meta-svg">${SVG_ICONS.folder}</span>${escapeHtml(dirPath)}</div>
         </div>

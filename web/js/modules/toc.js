@@ -576,14 +576,23 @@ function setupScrollSpy(headings) {
     scrollSpyObserver.disconnect();
   }
 
+  const rootEl = el.contentArea || null;
+  if (headings.length > 0 && (!rootEl || rootEl.scrollTop < 24) && headings[0].id) {
+    highlightTocLink(headings[0].id);
+  }
+
   scrollSpyObserver = new IntersectionObserver((entries) => {
+    if (rootEl && rootEl.scrollTop < 24 && headings.length > 0 && headings[0].id) {
+      highlightTocLink(headings[0].id);
+      return;
+    }
     entries.forEach(entry => {
       if (entry.isIntersecting) {
         const id = entry.target.id;
         highlightTocLink(id);
       }
     });
-  }, { rootMargin: '0px 0px -70% 0px' });
+  }, { root: rootEl, rootMargin: '-8px 0px -72% 0px' });
 
   headings.forEach(h => scrollSpyObserver.observe(h));
 }

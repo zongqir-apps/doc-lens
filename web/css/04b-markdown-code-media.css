@@ -67,6 +67,10 @@
   transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
+:root[data-theme="dark"] .code-header-bar {
+  background-color: rgba(255, 255, 255, 0.035);
+}
+
 .code-header-bar:hover {
   background-color: var(--bg-surface-hover);
 }
@@ -428,7 +432,12 @@
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  padding: 2px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
   pointer-events: auto;
 }
 
@@ -436,7 +445,7 @@
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 38px 20px 22px 20px;
+  padding: 54px 20px 24px 20px;
   display: flex;
   justify-content: flex-start;
   align-items: center;
@@ -618,10 +627,10 @@
   .mermaid-toolbar {
     top: 8px;
     right: 8px;
-    gap: 8px;
+    gap: 6px;
   }
   .mermaid-viewport {
-    padding: 42px 12px 18px 12px;
+    padding: 52px 12px 18px 12px;
   }
   .mermaid-tool-btn {
     width: 36px;

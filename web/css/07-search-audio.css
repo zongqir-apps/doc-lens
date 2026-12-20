@@ -137,11 +137,17 @@
 }
 
 .search-scope-select {
+  appearance: none;
+  -webkit-appearance: none;
   font-size: 12px;
-  padding: 5px 8px;
+  padding: 5px 26px 5px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-default);
   background: var(--bg-surface);
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 12px;
   color: var(--text-secondary);
   cursor: pointer;
   outline: none;
@@ -202,8 +208,20 @@
 }
 
 .search-result-item.selected {
-  box-shadow: inset 3px 0 0 var(--accent-color);
-  background: var(--hover-surface, var(--bg-subtle));
+  position: relative;
+  border-color: var(--accent-color);
+  background: var(--accent-subtle);
+}
+
+.search-result-item.selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent-color);
 }
 
 .search-item-header {
@@ -595,6 +613,10 @@
   background-size: 12px;
   transition: all var(--transition-fast);
   max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: 26px;
 }
 
 .audio-select:hover {
@@ -611,6 +633,8 @@
   font-weight: 600;
   padding: 5px 8px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all var(--transition-fast);
 }
 
@@ -625,6 +649,7 @@
   justify-content: center;
   width: 30px;
   height: 30px;
+  flex-shrink: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   border: 1px solid transparent;
@@ -650,31 +675,43 @@
     left: 12px;
     right: 12px;
     transform: none;
+    animation: none;
     width: auto;
-    padding: 8px 10px;
+    padding: 10px 12px 12px;
+    border-radius: 14px;
   }
   .audio-bar-inner {
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
   }
   .audio-bar-left {
     max-width: none;
-    flex: 1;
+    flex: 1 1 100%;
+    width: 100%;
   }
   .audio-bar-center {
-    order: 3;
+    order: 2;
     width: 100%;
     flex: 1 1 100%;
+    padding: 2px 6px;
+    box-sizing: border-box;
   }
   .audio-bar-right {
-    order: 2;
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
   }
   .audio-voice-container {
-    max-width: 120px;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
   }
   .audio-select {
-    max-width: 120px;
-    font-size: 11px;
-    padding-right: 18px;
+    width: 100%;
+    max-width: none;
+    font-size: 12px;
+    padding: 5px 26px 5px 8px;
   }
 }

@@ -44,16 +44,22 @@
 /* 模块 1：上次阅读高亮卡片 */
 .welcome-last-read-card {
   background: var(--bg-surface);
-  border: 1.5px solid var(--accent-color);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
   padding: 18px 20px;
   margin-bottom: 30px;
-  box-shadow: 0 4px 16px rgba(59, 130, 246, 0.08);
+  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
   gap: 12px;
   position: relative;
   overflow: hidden;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.welcome-last-read-card:hover {
+  border-color: var(--accent-color);
+  box-shadow: var(--shadow-sm);
 }
 
 .welcome-last-read-card::before {
@@ -310,6 +316,12 @@
   font-weight: 600;
 }
 
+:root[data-theme="dark"] .recent-card-time.is-new {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
 .recent-card-title {
   font-size: 13.5px;
   font-weight: 600;
@@ -417,6 +429,12 @@
   font-size: 11px;
   font-weight: normal;
   color: var(--text-muted);
+}
+
+@media (min-width: 641px) {
+  .search-modal-recent-hint {
+    display: none;
+  }
 }
 
 .welcome-chapters-grid {
@@ -579,6 +597,15 @@
   flex-shrink: 0;
 }
 
+.chapter-empty-hint {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border-default);
+}
+
 .chapter-more-hint {
   font-size: 11.5px;
   color: var(--accent-color);
@@ -610,4 +637,19 @@
 
 .chapter-locate-btn:hover {
   color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+  .welcome-section-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .recent-search-wrap {
+    flex: 1 1 180px;
+  }
+  .recent-filter-input,
+  .recent-filter-input:focus {
+    width: 100%;
+    height: 34px;
+  }
 }

@@ -11,6 +11,7 @@ import { renderOfflineShelfData } from './pwa-offline.js';
 import { clearPwaPrivateCache, replaceAppHistory, showPwaToast } from './pwa.js';
 import { renderDocument, routeTo } from './reader.js';
 import { openQuickSearchModal } from './search.js';
+import { refreshShareChannelI18n } from './share-admin.js';
 import { renderSharedDocument, renderSharedFolder } from './share-reader.js';
 import { el, pwaState, state } from './state.js';
 import { toggleDesktopSidebar, toggleDesktopToc } from './toc.js';
@@ -32,8 +33,9 @@ export function bindGlobalKeybindings() {
         return;
       }
       const moreMenu = document.getElementById('articleMoreMenu');
-      if (moreMenu && moreMenu.classList.contains('open')) {
-        moreMenu.classList.remove('open');
+      if (moreMenu && moreMenu.style.display !== 'none') {
+        moreMenu.style.display = 'none';
+        document.getElementById('docMoreMenuBtn')?.setAttribute('aria-expanded', 'false');
         return;
       }
       if (el.listenQueueDrawer && el.listenQueueDrawer.style.display !== 'none') {
@@ -395,6 +397,11 @@ export function initFontPreferences() {
       applyFontSize(cur);
     }
   });
+
+  document.getElementById('fontSizeLabel')?.addEventListener('click', () => {
+    const defSize = window.innerWidth <= 768 ? 15 : 15.5;
+    applyFontSize(defSize);
+  });
 }
 
 export function initI18nListener() {
@@ -410,6 +417,12 @@ export function initI18nListener() {
       renderWelcomeDashboard,
       replaceAppHistory
     });
+
+    const repoTitleEl = document.getElementById('currentRepoName');
+    if (repoTitleEl && state.currentRepo && state.currentRepo.Name) {
+      repoTitleEl.textContent = state.currentRepo.Name;
+    }
+    refreshShareChannelI18n();
 
     // 刷新当前文档渲染或专栏渲染
     if (!switchedLocale) {
@@ -479,6 +492,10 @@ function applyFontSize(size) {
   document.documentElement.style.setProperty('--article-font-size', `${size}px`);
   const label = document.getElementById('fontSizeLabel');
   if (label) label.textContent = `${size}px`;
+  const smallerBtn = document.getElementById('fontSmallerBtn');
+  const biggerBtn = document.getElementById('fontBiggerBtn');
+  if (smallerBtn) smallerBtn.disabled = size <= 13.5;
+  if (biggerBtn) biggerBtn.disabled = size >= 20;
   try {
     localStorage.setItem(FONT_SIZE_KEY, size.toString());
   } catch (e) {}

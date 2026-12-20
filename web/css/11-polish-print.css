@@ -69,6 +69,7 @@
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
   transition: all var(--transition-fast);
 }
 
@@ -106,7 +107,7 @@ body.is-share-mode .session-popover-section {
 
 .session-popover-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 6px;
 }
 
@@ -546,7 +547,7 @@ html.tts-disabled #listenQueueDrawer {
   }
 
   :root,
-  [data-theme="dark"] {
+  :root[data-theme="dark"] {
     --bg-app: #ffffff !important;
     --bg-surface: #ffffff !important;
     --bg-surface-elevated: #ffffff !important;

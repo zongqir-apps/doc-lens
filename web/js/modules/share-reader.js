@@ -184,11 +184,7 @@ function renderShareErrorPage(msg) {
       </div>
     `;
   }
-  if (anchor) {
-    setTimeout(() => scrollToAnchor(anchor), 30);
-  } else {
-    resetDocScroll();
-  }
+  resetDocScroll();
 }
 
 function flattenSharedChapters(node) {
@@ -466,10 +462,10 @@ export function renderSharedFolder(docData, anchor = '') {
         ${icon('home', { size: 14 })}
         <span>${escapeHtml(docData.repo_name || '知识库')}</span>
       </span>
-      <span class="breadcrumb-sep">/</span>
+      <span class="breadcrumb-separator">/</span>
       <span class="breadcrumb-item"><span class="shared-column-badge" style="margin-right:2px;">${t('share.columnBadge')}</span>${escapeHtml(folderTitle)}</span>
-      <span class="breadcrumb-sep">/</span>
-      <span class="breadcrumb-item active">${escapeHtml(docTitle)}</span>
+      <span class="breadcrumb-separator">/</span>
+      <span class="breadcrumb-item breadcrumb-current">${escapeHtml(docTitle)}</span>
     `;
   }
 
@@ -634,8 +630,14 @@ export function renderSharedFolder(docData, anchor = '') {
     footerEl.style.display = 'flex';
   }
 
-  if (anchor) {
-    setTimeout(() => scrollToAnchor(anchor), 30);
+  let hashAnchor = '';
+  try {
+    hashAnchor = window.location.hash ? decodeURIComponent(window.location.hash.slice(1)) : '';
+  } catch (_) {
+    hashAnchor = window.location.hash ? window.location.hash.slice(1) : '';
+  }
+  if (hashAnchor) {
+    setTimeout(() => scrollToAnchor(hashAnchor), 30);
   } else {
     resetDocScroll();
   }
@@ -656,8 +658,8 @@ export function renderSharedDocument(docData) {
         ${icon('home', { size: 14 })}
         <span>${escapeHtml(docData.repo_name || '知识库')}</span>
       </span>
-      <span class="breadcrumb-sep">/</span>
-      <span class="breadcrumb-item active">${escapeHtml(title)}</span>
+      <span class="breadcrumb-separator">/</span>
+      <span class="breadcrumb-item breadcrumb-current">${escapeHtml(title)}</span>
     `;
   }
 
@@ -772,8 +774,14 @@ export function renderSharedDocument(docData) {
     footerEl.style.display = 'flex';
   }
 
-  if (anchor) {
-    setTimeout(() => scrollToAnchor(anchor), 30);
+  let hashAnchor = '';
+  try {
+    hashAnchor = window.location.hash ? decodeURIComponent(window.location.hash.slice(1)) : '';
+  } catch (_) {
+    hashAnchor = window.location.hash ? window.location.hash.slice(1) : '';
+  }
+  if (hashAnchor) {
+    setTimeout(() => scrollToAnchor(hashAnchor), 30);
   } else {
     resetDocScroll();
   }

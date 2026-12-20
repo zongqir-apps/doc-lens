@@ -76,7 +76,7 @@
 
 .depth-btn.active {
   background-color: var(--bg-surface) !important;
-  color: var(--accent-primary, #3b82f6) !important;
+  color: var(--accent-color, #3b82f6) !important;
   font-weight: 600 !important;
   border-color: var(--border-default) !important;
   box-shadow: var(--shadow-xs) !important;
@@ -121,8 +121,8 @@
 
 .mindmap-back-btn:hover {
   background-color: var(--accent-subtle, rgba(59, 130, 246, 0.1)) !important;
-  border-color: var(--accent-primary, #3b82f6) !important;
-  color: var(--accent-primary, #3b82f6) !important;
+  border-color: var(--accent-color, #3b82f6) !important;
+  color: var(--accent-color, #3b82f6) !important;
 }
 
 .mindmap-breadcrumbs-track {
@@ -143,7 +143,7 @@
 #mindmapSvg .markmap-node[data-depth="1"] > circle {
   r: 8px !important;
   stroke-width: 3.5px !important;
-  stroke: var(--accent-primary, #3b82f6) !important;
+  stroke: var(--accent-color, #3b82f6) !important;
   fill: var(--bg-surface) !important;
   cursor: pointer;
   filter: drop-shadow(0 2px 6px rgba(59, 130, 246, 0.4));
@@ -152,7 +152,7 @@
 
 #mindmapSvg .markmap-node[data-depth="1"]:hover > circle {
   r: 10px !important;
-  fill: var(--accent-primary, #3b82f6) !important;
+  fill: var(--accent-color, #3b82f6) !important;
   stroke: var(--bg-surface) !important;
 }
 
@@ -173,7 +173,7 @@
   border: none;
   padding: 2px 6px;
   border-radius: var(--radius-xs);
-  color: var(--accent-primary, #3b82f6);
+  color: var(--accent-color, #3b82f6);
   cursor: pointer;
   font-size: 12px;
   transition: all var(--transition-fast);
@@ -301,7 +301,7 @@
 @keyframes mindmapHighlightPulse {
   0% {
     background-color: rgba(59, 130, 246, 0.35);
-    outline: 2px solid var(--accent-primary, #3b82f6);
+    outline: 2px solid var(--accent-color, #3b82f6);
     box-shadow: 0 0 16px rgba(59, 130, 246, 0.4);
     border-radius: 4px;
   }
@@ -377,8 +377,8 @@
 
 .empty-state-close-btn:hover {
   background-color: var(--bg-surface-hover) !important;
-  border-color: var(--accent-primary, #3b82f6) !important;
-  color: var(--accent-primary, #3b82f6) !important;
+  border-color: var(--accent-color, #3b82f6) !important;
+  color: var(--accent-color, #3b82f6) !important;
 }
 
 .mindmap-loading {
@@ -399,7 +399,7 @@
   width: 24px;
   height: 24px;
   border: 2px solid var(--border-default);
-  border-top-color: var(--accent-primary, #3b82f6);
+  border-top-color: var(--accent-color, #3b82f6);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -425,14 +425,16 @@
 }
 
 .markmap-foreign {
-  padding: 2px 6px;
+  padding: 0;
+  overflow: visible;
   border-radius: 4px;
   transition: background-color 0.15s ease, filter 0.15s ease;
 }
 
-.markmap-node:hover .markmap-foreign {
+.markmap-node:hover .markmap-foreign > div {
   background-color: var(--bg-surface-hover);
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.06));
+  box-shadow: 0 0 0 4px var(--bg-surface-hover);
+  border-radius: 4px;
 }
 
 .markmap-node > circle {

@@ -138,16 +138,16 @@
   }
 
   .header-right {
-    gap: 2px;
+    gap: 3px;
   }
 
   .header-left > .btn,
   .header-right > .btn:not(.shared-home-btn):not(.btn-lang-quick),
   .header-right > .quick-search-trigger,
   .header-right > .font-dropdown-container > .btn-icon-only {
-    width: 32px !important;
-    height: 32px !important;
-    min-width: 32px !important;
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
   }
 }
 
@@ -175,7 +175,7 @@
 
 /* 5. 拆分后的系统菜单浮层 & Floating UI 定位兼容 */
 .app-menu-popover {
-  width: 256px;
+  width: min(276px, calc(100vw - 20px));
 }
 
 .app-menu-popover .pwa-popover-section {

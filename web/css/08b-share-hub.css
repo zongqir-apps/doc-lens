@@ -67,6 +67,7 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .share-metric-card {
