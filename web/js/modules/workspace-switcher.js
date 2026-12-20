@@ -1,10 +1,11 @@
 import { isMultiLocaleStaticBook } from './api.js';
 import { icon } from './icons.js';
 import { isLocalFolderActive } from './local-dir-provider.js';
-import { closeModal, openModal } from './preferences.js';
+import { closeHeaderPopovers, closeModal, openModal } from './preferences.js';
 import { routeTo } from './reader.js';
 import {
   getRepoAccent,
+  getRepoIconName,
   groupLibraryRepos,
   isRepoFresh,
   matchesRepoQuery,
@@ -81,7 +82,7 @@ function renderSwitcherList(query = '') {
     activeSwitcherItems.push({ kind: 'desk', route: '/' });
     html += `
       <button type="button" class="ws-item ws-item-desk ${deskActive ? 'is-active' : ''}" data-ws-idx="0" role="option" aria-selected="${deskActive ? 'true' : 'false'}">
-        <span class="ws-desk-icon">${icon('layout-grid', { size: 14, strokeWidth: 2 })}</span>
+        <span class="ws-desk-icon">${icon('layout-grid', { size: 14, strokeWidth: 1.9 })}</span>
         <span class="ws-item-body">
           <span class="ws-item-name">${escapeHtml(t('desk.title'))}</span>
           <span class="ws-item-desc">${escapeHtml(t('switcher.deskDesc'))}</span>
@@ -89,6 +90,9 @@ function renderSwitcherList(query = '') {
         ${deskActive ? `<span class="ws-item-check">${icon('check', { size: 13, strokeWidth: 2.4 })}</span>` : ''}
       </button>
     `;
+    if (groups.length > 0) {
+      html += '<div class="ws-divider" aria-hidden="true"></div>';
+    }
   }
 
   let hasMatchedRepo = false;
@@ -105,12 +109,13 @@ function renderSwitcherList(query = '') {
       activeSwitcherItems.push({ kind: 'repo', repo, route });
       const disp = parseRepoDisplay(repo);
       const accent = getRepoAccent(repo);
+      const iconName = getRepoIconName(repo);
       const isCur = !state.isGlobalDesk && state.currentRepo && state.currentRepo.ID === repo.ID;
       const fresh = isRepoFresh(repo.latest_mod_time);
       const count = Number(repo.doc_count) || 0;
       html += `
         <button type="button" class="ws-item ${isCur ? 'is-active' : ''}" data-ws-idx="${idx}" role="option" aria-selected="${isCur ? 'true' : 'false'}">
-          <span class="ws-spine" style="background-color:${escapeHtml(accent)};"></span>
+          <span class="ws-repo-icon" style="--repo-accent:${escapeHtml(accent)};">${icon(iconName, { size: 14, strokeWidth: 1.9 })}</span>
           <span class="ws-item-body">
             <span class="ws-item-name">
               <span class="ws-item-title">${escapeHtml(disp.shortName)}</span>
@@ -141,7 +146,7 @@ function renderSwitcherList(query = '') {
         const isCur = !state.isGlobalDesk && state.currentRepo && state.currentRepo.ID === repo.ID;
         return `
           <button type="button" class="ws-utility-btn ${isCur ? 'is-active' : ''}" data-ws-route="${escapeHtml(route)}">
-            ${icon('folder', { size: 14, strokeWidth: 1.9 })}
+            <span class="ws-utility-icon">${icon('folder', { size: 14, strokeWidth: 1.9 })}</span>
             <span class="ws-utility-body">
               <span class="ws-utility-name">${escapeHtml(disp.shortName)}</span>
               <span class="ws-utility-sub">${escapeHtml((repo.RoutePrefix || '/files') + ' · ' + t('desk.utilityHint'))}</span>
@@ -156,7 +161,7 @@ function renderSwitcherList(query = '') {
     }
   }
 
-  activeSwitcherIdx = activeSwitcherItems.length > 0 ? 0 : -1;
+  activeSwitcherIdx = q && activeSwitcherItems.length > 0 ? 0 : -1;
   syncSwitcherHighlight();
 }
 
@@ -180,6 +185,65 @@ function activateSwitcherTarget(route) {
   }
 }
 
+export function computeWorkspaceSwitcherRect({
+  triggerRect,
+  viewportWidth = 1280,
+  viewportHeight = 800,
+  cardWidth = 356,
+  isMobile = viewportWidth <= 768
+} = {}) {
+  const vw = Math.max(240, Number(viewportWidth) || 1280);
+  const vh = Math.max(240, Number(viewportHeight) || 800);
+  const tr = triggerRect || { left: 16, bottom: 46, width: 120, height: 30 };
+
+  if (isMobile) {
+    const padX = 10;
+    const width = Math.min(400, Math.max(240, vw - padX * 2));
+    const preferredLeft = Math.max(padX, Math.min(Math.round(tr.left || padX), vw - width - padX));
+    const left = vw - padX * 2 <= 400 ? padX : preferredLeft;
+    const top = Math.max(44, Math.round((tr.bottom || 46) + 6));
+    const maxHeight = Math.min(560, Math.max(180, Math.floor(vh - top - 14)));
+    return { left, top, width, maxHeight, origin: 'top left' };
+  }
+
+  const padX = 12;
+  const width = Math.min(cardWidth, Math.max(260, vw - padX * 2));
+  const rawLeft = Math.round(tr.left ?? padX);
+  const left = Math.max(padX, Math.min(rawLeft, vw - width - padX));
+  const top = Math.max(36, Math.round((tr.bottom || 46) + 6));
+  const maxHeight = Math.min(650, Math.max(240, Math.floor(vh - top - 16)));
+  return { left, top, width, maxHeight, origin: 'top left' };
+}
+
+export function positionWorkspaceSwitcher() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const modal = el.workspaceSwitcherModal || document.getElementById('workspaceSwitcherModal');
+  const btn = el.workspaceSwitcherBtn || document.getElementById('workspaceSwitcherBtn');
+  const card = modal?.querySelector('.workspace-switcher-card');
+  if (!card) return;
+
+  const vv = window.visualViewport;
+  const vw = (vv && vv.width) || window.innerWidth || 1280;
+  const vh = (vv && vv.height) || window.innerHeight || 800;
+  const triggerRect = btn && typeof btn.getBoundingClientRect === 'function'
+    ? btn.getBoundingClientRect()
+    : null;
+  const rect = computeWorkspaceSwitcherRect({
+    triggerRect: triggerRect && triggerRect.width > 0 ? triggerRect : null,
+    viewportWidth: vw,
+    viewportHeight: vh,
+    isMobile: vw <= 768
+  });
+
+  card.style.left = `${rect.left}px`;
+  card.style.top = `${rect.top}px`;
+  card.style.right = 'auto';
+  card.style.bottom = 'auto';
+  card.style.width = `${rect.width}px`;
+  card.style.maxHeight = `${rect.maxHeight}px`;
+  card.style.transformOrigin = rect.origin;
+}
+
 export function openWorkspaceSwitcher() {
   if (!isGlobalDeskEnabled() || state.isShareMode) return;
   const modal = el.workspaceSwitcherModal || document.getElementById('workspaceSwitcherModal');
@@ -188,13 +252,15 @@ export function openWorkspaceSwitcher() {
   const btn = el.workspaceSwitcherBtn || document.getElementById('workspaceSwitcherBtn');
   if (!modal) return;
 
+  closeHeaderPopovers();
   if (input) input.value = '';
   if (clearBtn) clearBtn.style.display = 'none';
   renderSwitcherList('');
+  positionWorkspaceSwitcher();
   openModal(modal);
   if (btn) btn.setAttribute('aria-expanded', 'true');
 
-  // 桌面端自动聚焦过滤框；移动端不强制弹软键盘，保留完整 BottomSheet 视野
+  // 桌面端自动聚焦过滤框；移动端不强制弹软键盘，保留完整顶部下拉视野
   if (typeof window !== 'undefined' && window.innerWidth > 768 && input) {
     requestAnimationFrame(() => {
       try { input.focus(); } catch (_) {}
@@ -244,18 +310,22 @@ export function initWorkspaceSwitcher() {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         if (activeSwitcherItems.length > 0) {
-          activeSwitcherIdx = (activeSwitcherIdx + 1) % activeSwitcherItems.length;
+          activeSwitcherIdx = activeSwitcherIdx < 0 ? 0 : (activeSwitcherIdx + 1) % activeSwitcherItems.length;
           syncSwitcherHighlight();
         }
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         if (activeSwitcherItems.length > 0) {
-          activeSwitcherIdx = (activeSwitcherIdx - 1 + activeSwitcherItems.length) % activeSwitcherItems.length;
+          activeSwitcherIdx = activeSwitcherIdx < 0
+            ? activeSwitcherItems.length - 1
+            : (activeSwitcherIdx - 1 + activeSwitcherItems.length) % activeSwitcherItems.length;
           syncSwitcherHighlight();
         }
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        const picked = activeSwitcherItems[activeSwitcherIdx];
+        const picked = activeSwitcherIdx >= 0
+          ? activeSwitcherItems[activeSwitcherIdx]
+          : (input.value.trim() ? activeSwitcherItems[0] : null);
         if (picked && picked.route) activateSwitcherTarget(picked.route);
       }
     });
@@ -271,6 +341,12 @@ export function initWorkspaceSwitcher() {
   }
 
   if (listEl) {
+    listEl.addEventListener('mousemove', () => {
+      if (activeSwitcherIdx !== -1) {
+        activeSwitcherIdx = -1;
+        syncSwitcherHighlight();
+      }
+    }, { passive: true });
     listEl.addEventListener('click', (e) => {
       const itemEl = e.target.closest('.ws-item');
       if (!itemEl) return;
@@ -295,6 +371,16 @@ export function initWorkspaceSwitcher() {
         btn?.setAttribute('aria-expanded', 'false');
       });
     });
+  }
+
+  const repositionIfOpen = () => {
+    if (modal && modal.classList.contains('open')) {
+      positionWorkspaceSwitcher();
+    }
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', repositionIfOpen, { passive: true });
+    window.visualViewport?.addEventListener('resize', repositionIfOpen, { passive: true });
   }
 
   syncWorkspaceSwitcherUI();

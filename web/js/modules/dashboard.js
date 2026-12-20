@@ -3,7 +3,7 @@ import { notifyExcerptsDocChanged } from './excerpts-ui.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { openMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
-import { getRepoAccent, getRepoIconName, getSpecialDocKind, isMetaDocName, parseRepoDisplay } from './repo-meta.js';
+import { getRepoAccent, getRepoIconName, getSpecialDocKind, parseRepoDisplay } from './repo-meta.js';
 import { openQuickSearchModal } from './search.js';
 import { el, state } from './state.js';
 import { buildHomeToc } from './toc.js';
@@ -13,6 +13,8 @@ import { cleanDocTitle, escapeHtml, formatTimeAgo, joinRoute, safeDecodeURICompo
 import { isGlobalDeskEnabled, syncWorkspaceSwitcherUI } from './workspace-switcher.js';
 
 const INITIAL_CHAPTER_DOCS = 6;
+const DOC_FILE_RE = /\.(md|markdown|mdown|html|txt|pdf)$/i;
+const ROOT_DOC_FILE_RE = /\.(md|markdown|mdown|html|pdf)$/i;
 
 function formatCompactDocDate(modTimeSec) {
   const ts = Number(modTimeSec) || 0;
@@ -26,7 +28,7 @@ function formatCompactDocDate(modTimeSec) {
   return y === nowYear ? `${m}.${day}` : `${String(y).slice(-2)}.${m}.${day}`;
 }
 
-function extractRootSpecialDocs(treeData, cleanPrefix) {
+export function extractRootSpecialDocs(treeData, cleanPrefix) {
   if (!treeData || !Array.isArray(treeData.children)) return [];
   const readmes = [];
   const agents = [];
@@ -47,27 +49,29 @@ function extractRootSpecialDocs(treeData, cleanPrefix) {
   return [...readmes, ...agents];
 }
 
-function extractChaptersFromTree(treeData, cleanPrefix) {
-  if (!treeData || !treeData.children) return [];
+export function extractChaptersFromTree(treeData, cleanPrefix, { excludeRootPaths = null, rootChapterLabel = '' } = {}) {
+  if (!treeData || !Array.isArray(treeData.children)) return [];
   const chapters = [];
-  const t = window.t || ((k) => k);
+  const t = (typeof window !== 'undefined' && window.t) ? window.t : ((k) => k);
+  const excluded = excludeRootPaths instanceof Set ? excludeRootPaths : new Set(excludeRootPaths || []);
+
+  const toDocItem = (c) => ({
+    name: cleanDocTitle(c.name),
+    rawName: c.name,
+    path: c.path,
+    fullRoute: joinRoute(cleanPrefix, c.path),
+    modTime: c.mod_time || 0,
+    size: c.size || 0,
+    ext: c.ext || ''
+  });
 
   function collectDocs(node) {
     let docs = [];
-    if (!node || !node.children) return docs;
+    if (!node || !Array.isArray(node.children)) return docs;
     node.children.forEach((c) => {
       if (!c.is_dir) {
-        if (/\.(md|markdown|mdown|html|txt|pdf)$/i.test(c.name)) {
-          const fullRoute = joinRoute(cleanPrefix, c.path);
-          docs.push({
-            name: cleanDocTitle(c.name),
-            rawName: c.name,
-            path: c.path,
-            fullRoute,
-            modTime: c.mod_time || 0,
-            size: c.size || 0,
-            ext: c.ext || ''
-          });
+        if (DOC_FILE_RE.test(c.name)) {
+          docs.push(toDocItem(c));
         }
       } else {
         docs = docs.concat(collectDocs(c));
@@ -76,41 +80,54 @@ function extractChaptersFromTree(treeData, cleanPrefix) {
     return docs;
   }
 
-  treeData.children.forEach((node) => {
-    if (node.is_dir) {
-      const subDirs = (node.children || []).filter((c) => c.is_dir);
-      if (subDirs.length > 0 && (node.name === '专题' || node.name === 'chapters' || node.name === 'docs')) {
-        subDirs.forEach((sub) => {
-          const docs = collectDocs(sub);
-          if (docs.length > 0) chapters.push({ name: sub.name, path: sub.path, docs });
-        });
-      } else {
-        const docs = collectDocs(node);
-        if (docs.length > 0) chapters.push({ name: node.name, path: node.path, docs });
+  // 纯拓扑探测顶层含文档目录与子目录分布（零目录名硬编码）
+  const dirEntries = treeData.children
+    .filter((node) => node && node.is_dir)
+    .map((node) => {
+      const directNonMetaDocs = (node.children || [])
+        .filter((c) => c && !c.is_dir && DOC_FILE_RE.test(c.name) && !getSpecialDocKind(c.name))
+        .map(toDocItem);
+      const nonEmptySubDirs = (node.children || [])
+        .filter((c) => c && c.is_dir)
+        .map((sub) => ({ node: sub, docs: collectDocs(sub) }))
+        .filter((entry) => entry.docs.length > 0);
+      const allDocs = collectDocs(node);
+      return { node, directNonMetaDocs, nonEmptySubDirs, allDocs };
+    })
+    .filter((entry) => entry.allDocs.length > 0);
+
+  const dirsWithSubDirsCount = dirEntries.filter((entry) => entry.nonEmptySubDirs.length > 0).length;
+
+  dirEntries.forEach(({ node, directNonMetaDocs, nonEmptySubDirs, allDocs }) => {
+    // 唯一顶层含文档目录，或全库唯一含 >=3 个子目录的纯容器目录：自动展开一层子目录为章节
+    const isSingleWrapper = dirEntries.length === 1 && nonEmptySubDirs.length >= 2;
+    const isSoleBranchWrapper = dirsWithSubDirsCount === 1
+      && nonEmptySubDirs.length >= 3
+      && directNonMetaDocs.length === 0;
+
+    if (isSingleWrapper || isSoleBranchWrapper) {
+      nonEmptySubDirs.forEach(({ node: sub, docs }) => {
+        chapters.push({ name: sub.name, path: sub.path, docs });
+      });
+      if (directNonMetaDocs.length > 0) {
+        chapters.push({ name: node.name, path: node.path, docs: directNonMetaDocs });
       }
+    } else {
+      chapters.push({ name: node.name, path: node.path, docs: allDocs });
     }
   });
 
-  const rootDocs = (treeData.children || [])
-    .filter((c) => !c.is_dir && /\.(md|markdown|mdown|html|pdf)$/i.test(c.name))
-    .filter((c) => !isMetaDocName(c.name));
-  const fallbackRootDocs = rootDocs.length > 0
-    ? rootDocs
-    : (treeData.children || []).filter((c) => !c.is_dir && /\.(md|markdown|mdown|html|pdf)$/i.test(c.name));
+  // 单一事实源去重：仅排除已被刊头提权展示的根目录文档，剩余普通根文档置于章末不破坏首行两栏对齐
+  const remainingRootDocs = treeData.children
+    .filter((c) => c && !c.is_dir && ROOT_DOC_FILE_RE.test(c.name))
+    .filter((c) => !excluded.has(c.path))
+    .map(toDocItem);
 
-  if (fallbackRootDocs.length > 0) {
-    chapters.unshift({
-      name: t('dashboard.rootDocsChapter'),
+  if (remainingRootDocs.length > 0) {
+    chapters.push({
+      name: rootChapterLabel || t('dashboard.rootDocsChapter'),
       path: '',
-      docs: fallbackRootDocs.map((c) => ({
-        name: cleanDocTitle(c.name),
-        rawName: c.name,
-        path: c.path,
-        fullRoute: joinRoute(cleanPrefix, c.path),
-        modTime: c.mod_time || 0,
-        size: c.size || 0,
-        ext: c.ext || ''
-      }))
+      docs: remainingRootDocs
     });
   }
 
@@ -199,10 +216,14 @@ export function renderWelcomeDashboard() {
     }
   }
 
-  // 2. 提取章节目录结构与根目录专属元文档（README / AGENTS / CLAUDE）
-  const chapters = extractChaptersFromTree(state.treeData, cleanPrefix);
+  // 2. 先提取刊头专属元文档（README / AGENTS / CLAUDE），再以单一事实源排除已提权路径生成章节目录
   const rootSpecialDocs = extractRootSpecialDocs(state.treeData, cleanPrefix);
-  const repoDocCount = Number(currentRepo.doc_count) || chapters.reduce((acc, ch) => acc + ch.docs.length, 0);
+  const promotedRootPaths = new Set(rootSpecialDocs.map((d) => d.path));
+  const chapters = extractChaptersFromTree(state.treeData, cleanPrefix, {
+    excludeRootPaths: promotedRootPaths,
+    rootChapterLabel: t('dashboard.rootDocsChapter')
+  });
+  const repoDocCount = Number(currentRepo.doc_count) || (chapters.reduce((acc, ch) => acc + ch.docs.length, 0) + rootSpecialDocs.length);
   const latestModTime = Number(currentRepo.latest_mod_time) || 0;
   const latestTimeLabel = latestModTime > 0 ? formatTimeAgo(latestModTime * 1000) : '';
 
@@ -292,7 +313,7 @@ export function renderWelcomeDashboard() {
 
       const expandBtnHtml = hasOverflow ? `
         <button type="button" class="monograph-ch-toggle" data-ch-idx="${idx}" data-total="${ch.docs.length}" aria-expanded="false">
-          <span class="monograph-ch-toggle-text">${escapeHtml(t('dashboard.expandAllDocs', { count: ch.docs.length }))}</span>
+          <span class="monograph-ch-toggle-text">${escapeHtml(t('dashboard.viewAllDocs', { count: ch.docs.length }))}</span>
           ${icon('chevron-down', { size: 13, strokeWidth: 2.1, className: 'monograph-ch-toggle-icon' })}
         </button>
       ` : '';
@@ -310,7 +331,7 @@ export function renderWelcomeDashboard() {
         </section>
       `;
     }).join('');
-  } else {
+  } else if (rootSpecialDocs.length === 0) {
     chaptersHtml = `<div class="dashboard-empty-grid-hint">${escapeHtml(t('dashboard.chaptersEmpty'))}</div>`;
   }
 
@@ -333,8 +354,7 @@ export function renderWelcomeDashboard() {
               <p class="welcome-desc">${escapeHtml(currentRepo.Description || t('dashboard.defaultDesc'))}</p>
               <div class="monograph-stats">
                 <span>${escapeHtml(t('dashboard.docsCount', { count: repoDocCount }))}</span>
-                <span aria-hidden="true">·</span>
-                <span>${escapeHtml(t('desk.sectionsCount', { count: chapters.length }))}</span>
+                ${chapters.length > 0 ? `<span aria-hidden="true">·</span><span>${escapeHtml(t('desk.sectionsCount', { count: chapters.length }))}</span>` : ''}
                 ${latestTimeLabel ? `<span aria-hidden="true">·</span><span>${escapeHtml(t('article.updatedAgo', { time: latestTimeLabel }))}</span>` : ''}
               </div>
               ${metaPillsHtml}
@@ -408,7 +428,7 @@ export function renderWelcomeDashboard() {
       if (labelEl) {
         labelEl.textContent = expanded
           ? t('dashboard.collapseDocs')
-          : t('dashboard.expandAllDocs', { count: total });
+          : t('dashboard.viewAllDocs', { count: total });
       }
     });
   });

@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { extractChaptersFromTree, extractRootSpecialDocs } from '../../web/js/modules/dashboard.js';
 import {
   LINEAR_SPINE_PALETTE,
   getRepoAccent,
@@ -21,6 +22,7 @@ import {
 } from '../../web/js/modules/repo-meta.js';
 import { mergeRecentReadsLists } from '../../web/js/modules/user-state.js';
 import { extractDocExcerpt } from '../../web/js/modules/utils.js';
+import { computeWorkspaceSwitcherRect } from '../../web/js/modules/workspace-switcher.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
@@ -170,4 +172,148 @@ test('extractDocExcerpt strips frontmatter, headings, code fences, and formattin
     [{ path: '/fin/a.md', name: 'a.md', excerpt: '首段摘录内容', timestamp: 200 }]
   );
   assert.equal(merged[0].excerpt, '首段摘录内容');
+});
+
+test('workspace switcher anchors directly below top header trigger on desktop and mobile (never bottom-sheet)', () => {
+  // Desktop WCO (38px header, trigger at left=182, bottom=34)
+  const wco = computeWorkspaceSwitcherRect({
+    triggerRect: { left: 182, bottom: 34, width: 112, height: 30 },
+    viewportWidth: 1440,
+    viewportHeight: 900
+  });
+  assert.equal(wco.left, 182);
+  assert.equal(wco.top, 40);
+  assert.equal(wco.width, 356);
+  assert.equal(wco.maxHeight, 650);
+
+  // Desktop narrow viewport clamps left safely inside viewport
+  const narrowDesk = computeWorkspaceSwitcherRect({
+    triggerRect: { left: 600, bottom: 42, width: 112, height: 30 },
+    viewportWidth: 820,
+    viewportHeight: 620
+  });
+  assert.equal(narrowDesk.left, 820 - 356 - 12);
+  assert.equal(narrowDesk.top, 48);
+  assert.equal(narrowDesk.maxHeight, 620 - 48 - 16);
+
+  // Mobile portrait (390x844) unfolds downward directly under header with 10px side inset
+  const mobile = computeWorkspaceSwitcherRect({
+    triggerRect: { left: 92, bottom: 42, width: 108, height: 30 },
+    viewportWidth: 390,
+    viewportHeight: 844
+  });
+  assert.equal(mobile.left, 10);
+  assert.equal(mobile.top, 48);
+  assert.equal(mobile.width, 370);
+  assert.equal(mobile.maxHeight, 560);
+
+  // Mobile with soft keyboard open shrinks maxHeight cleanly above keyboard
+  const mobileKbd = computeWorkspaceSwitcherRect({
+    triggerRect: { left: 92, bottom: 42, width: 108, height: 30 },
+    viewportWidth: 390,
+    viewportHeight: 420
+  });
+  assert.equal(mobileKbd.top, 48);
+  assert.equal(mobileKbd.maxHeight, 420 - 48 - 14);
+
+  // Static regression guards: no .bottom-sheet-card hijack, no bottom alignment, no bottom-sheet swipe handler
+  const html = fs.readFileSync(path.join(repoRoot, 'web/index.html'), 'utf8');
+  const wsIdx = html.indexOf('id="workspaceSwitcherModal"');
+  const wsSlice = html.slice(wsIdx, wsIdx + 420);
+  assert.equal(wsSlice.includes('bottom-sheet-card'), false, 'workspaceSwitcherModal must not inherit bottom-sheet-card fixed-bottom positioning');
+  assert.equal(wsSlice.includes('drag-handle'), false, 'top-anchored workspaceSwitcherModal must not render bottom-sheet drag-handle');
+
+  const switcherCss = fs.readFileSync(path.join(repoRoot, 'web/css/13a-workspace-switcher.css'), 'utf8');
+  assert.ok(switcherCss.includes('bottom: auto;') && switcherCss.includes('translateY(-6px)'), '13a-workspace-switcher.css must top-anchor and unfold downward');
+  assert.equal(switcherCss.includes('align-items: flex-end;'), false, '13a-workspace-switcher.css must not push workspace switcher to bottom');
+  assert.ok(switcherCss.includes('background: transparent;'), 'desktop workspace switcher overlay must stay transparent without screen blur');
+
+  const mobileJs = fs.readFileSync(path.join(repoRoot, 'web/js/modules/pwa-mobile.js'), 'utf8');
+  assert.equal(mobileJs.includes("overlayId: 'workspaceSwitcherModal'"), false, 'pwa-mobile.js must not bind bottom-sheet swipe-down to top-anchored workspaceSwitcherModal');
+});
+
+test('monograph chapter extraction deduplicates hero-promoted README/AGENTS and unwraps wrapper folders purely by tree topology', () => {
+  // 1. Repo with sole branch wrapper (like world_lens: 专题 has 3+ subdirs, siblings are flat) + root README/AGENTS
+  const worldTree = {
+    children: [
+      { name: 'README.md', path: 'README.md', is_dir: false },
+      { name: 'AGENTS.md', path: 'AGENTS.md', is_dir: false },
+      {
+        name: '任意容器名',
+        path: '任意容器名',
+        is_dir: true,
+        children: [
+          { name: '1_章一', path: '任意容器名/1_章一', is_dir: true, children: [{ name: 'a.md', path: '任意容器名/1_章一/a.md', is_dir: false }] },
+          { name: '2_章二', path: '任意容器名/2_章二', is_dir: true, children: [{ name: 'b.md', path: '任意容器名/2_章二/b.md', is_dir: false }] },
+          { name: '3_章三', path: '任意容器名/3_章三', is_dir: true, children: [{ name: 'c.md', path: '任意容器名/3_章三/c.md', is_dir: false }] }
+        ]
+      },
+      { name: '随笔', path: '随笔', is_dir: true, children: [{ name: 'd.md', path: '随笔/d.md', is_dir: false }] }
+    ]
+  };
+  const worldSpecial = extractRootSpecialDocs(worldTree, '/world');
+  assert.deepEqual(worldSpecial.map((d) => d.name), ['README.md', 'AGENTS.md']);
+  const worldChapters = extractChaptersFromTree(worldTree, '/world', {
+    excludeRootPaths: new Set(worldSpecial.map((d) => d.path)),
+    rootChapterLabel: '根目录文档'
+  });
+  assert.deepEqual(worldChapters.map((c) => c.name), ['1_章一', '2_章二', '3_章三', '随笔']);
+
+  // 2. Single wrapper folder (like vault/ or docs/) unwraps without hardcoded folder names; extra root doc appended at end
+  const vaultTree = {
+    children: [
+      { name: 'README.md', path: 'README.md', is_dir: false },
+      { name: 'NOW.md', path: 'NOW.md', is_dir: false },
+      {
+        name: 'vault',
+        path: 'vault',
+        is_dir: true,
+        children: [
+          { name: 'topic-a', path: 'vault/topic-a', is_dir: true, children: [{ name: 'r1.md', path: 'vault/topic-a/r1.md', is_dir: false }] },
+          { name: 'topic-b', path: 'vault/topic-b', is_dir: true, children: [{ name: 'r2.md', path: 'vault/topic-b/r2.md', is_dir: false }] }
+        ]
+      }
+    ]
+  };
+  const vaultSpecial = extractRootSpecialDocs(vaultTree, '/rf');
+  const vaultChapters = extractChaptersFromTree(vaultTree, '/rf', {
+    excludeRootPaths: new Set(vaultSpecial.map((d) => d.path)),
+    rootChapterLabel: '根目录文档'
+  });
+  assert.deepEqual(vaultChapters.map((c) => c.name), ['topic-a', 'topic-b', '根目录文档']);
+  assert.deepEqual(vaultChapters[2].docs.map((d) => d.rawName), ['NOW.md']);
+
+  // 3. Peer top-level dirs that each contain subdirs (like reliability) must NOT be unwrapped
+  const peerTree = {
+    children: [
+      { name: 'README.md', path: 'README.md', is_dir: false },
+      {
+        name: '01-runtime',
+        path: '01-runtime',
+        is_dir: true,
+        children: [
+          { name: 'go', path: '01-runtime/go', is_dir: true, children: [{ name: 'g.md', path: '01-runtime/go/g.md', is_dir: false }] },
+          { name: 'py', path: '01-runtime/py', is_dir: true, children: [{ name: 'p.md', path: '01-runtime/py/p.md', is_dir: false }] }
+        ]
+      },
+      {
+        name: '02-platform',
+        path: '02-platform',
+        is_dir: true,
+        children: [
+          { name: 'k8s', path: '02-platform/k8s', is_dir: true, children: [{ name: 'k.md', path: '02-platform/k8s/k.md', is_dir: false }] }
+        ]
+      }
+    ]
+  };
+  const peerSpecial = extractRootSpecialDocs(peerTree, '/rel');
+  const peerChapters = extractChaptersFromTree(peerTree, '/rel', {
+    excludeRootPaths: new Set(peerSpecial.map((d) => d.path)),
+    rootChapterLabel: '根目录文档'
+  });
+  assert.deepEqual(peerChapters.map((c) => c.name), ['01-runtime', '02-platform']);
+
+  // 4. Static guard: dashboard.js must not hardcode folder names '专题' / 'chapters' / 'docs'
+  const dashSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/dashboard.js'), 'utf8');
+  assert.equal(dashSrc.includes("node.name === '专题'"), false, 'dashboard.js must not hardcode wrapper directory names');
 });

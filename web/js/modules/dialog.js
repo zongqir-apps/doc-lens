@@ -82,7 +82,10 @@ export function syncMetaThemeColor(resolvedTheme = '') {
   const metaTheme = document.getElementById('metaThemeColor');
   if (!metaTheme) return;
   const theme = resolvedTheme || document.documentElement?.getAttribute('data-theme') || 'light';
-  const isModalOpen = !!document.body?.classList?.contains('modal-open');
+  const hasDimmedModal = typeof document.querySelector !== 'function'
+    ? true
+    : Boolean(document.querySelector('.modal-overlay.open:not(.workspace-switcher-overlay)'));
+  const isModalOpen = !!document.body?.classList?.contains('modal-open') && hasDimmedModal;
   const color = theme === 'dark'
     ? (isModalOpen ? '#0b0c0f' : '#121316')
     : (isModalOpen ? '#a0a2a4' : '#f2f3f5');

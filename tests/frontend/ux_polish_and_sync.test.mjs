@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -356,10 +357,11 @@ test('UI refinement guards: zero native dialogs/glyphs, prism load order, mobile
   const pwaSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/pwa.js'), 'utf8');
   assert.ok(pwaSrc.includes('if (state.isShareMode) return { updated: false };') && pwaSrc.includes('!state.isShareMode && \'serviceWorker\' in navigator'), 'pwa.js must skip SW registration and /api/version checks in public share mode');
 
-  // Mobile full-screen reading guard: no bottom 4-button fake tab bar, top header controls restored
+  // Mobile full-screen reading guard: no bottom 4-button fake tab bar, top header controls restored & never clip on 360-480px phones
   assert.equal(indexHtml.includes('id="mobileTabBar"'), false, 'index.html must not render bottom mobileTabBar');
   assert.equal(refineCss.includes('body:not(.is-share-mode) #menuBtn'), false, '12-ui-refinement.css must keep top header menu/search/listen buttons visible on mobile');
   assert.equal(mobileV2Css.includes('.mobile-tab-bar'), false, '10-pwa-mobile-v2.css must not keep dead mobile-tab-bar rules');
+  assert.ok(refineCss.includes('@media (max-width: 480px)') && refineCss.includes('width: 30px !important;') && refineCss.includes('min-width: 0;'), '12-ui-refinement.css must shrink mobile header icons to 30px and allow header-left to shrink so 6 right tools never clip');
 });
 
 test('share-admin multi-channel state: strips emoji labels, switches channels, and notifies hub subscribers', async () => {
@@ -659,4 +661,42 @@ test('unified reading column layout: pure geometry 3 width presets (700/780/960p
   const mermaidSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/mermaid.js'), 'utf8');
   assert.ok(mermaidSrc.includes('useMaxWidth: true') && mermaidSrc.includes('chartSvgEl.style.width = `min(${Math.ceil(vbW)}px, 100%)`;'), 'mermaid.js must scale wide diagrams smoothly to fit all viewports without horizontal drag');
   assert.equal(mermaidSrc.includes('Math.min(vbW, 600)'), false, 'mermaid.js must not force 600px horizontal overflow min-width on mobile viewports');
+});
+
+test('i18n integrity: every t() call and data-i18n attribute resolves in both zh-CN and en-US dictionaries', () => {
+  const loadDict = (relPath, globalKey) => {
+    const ctx = { window: {} };
+    vm.runInNewContext(fs.readFileSync(path.join(repoRoot, relPath), 'utf8'), ctx);
+    return ctx.window[globalKey];
+  };
+  const zh = loadDict('web/js/i18n-zh.js', '__DOCLENS_I18N_ZH__');
+  const en = loadDict('web/js/i18n-en.js', '__DOCLENS_I18N_EN__');
+  const hasKey = (dict, key) => key.split('.').reduce((o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined), dict) !== undefined;
+
+  const missing = [];
+  const jsFiles = [
+    path.join(repoRoot, 'web/js/app.js'),
+    ...fs.readdirSync(path.join(repoRoot, 'web/js/modules'))
+      .filter((f) => f.endsWith('.js') && !['floating-ui.js', 'markdown-it-github-alerts.js'].includes(f))
+      .map((f) => path.join(repoRoot, 'web/js/modules', f))
+  ];
+  for (const file of jsFiles) {
+    const src = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(repoRoot, file);
+    for (const m of src.matchAll(/\bt\(\s*['"]([a-zA-Z0-9_.-]+)['"]/g)) {
+      const key = m[1];
+      if (!key.includes('.')) continue;
+      if (!hasKey(zh, key) || !hasKey(en, key)) {
+        missing.push(`${rel}: ${key} (zh=${hasKey(zh, key)}, en=${hasKey(en, key)})`);
+      }
+    }
+  }
+  const html = fs.readFileSync(path.join(repoRoot, 'web/index.html'), 'utf8');
+  for (const m of html.matchAll(/data-i18n(?:-[a-z]+)?="([a-zA-Z0-9_.-]+)"/g)) {
+    const key = m[1];
+    if (!hasKey(zh, key) || !hasKey(en, key)) {
+      missing.push(`web/index.html: ${key} (zh=${hasKey(zh, key)}, en=${hasKey(en, key)})`);
+    }
+  }
+  assert.deepEqual(missing, [], `missing i18n keys:\n${missing.join('\n')}`);
 });
