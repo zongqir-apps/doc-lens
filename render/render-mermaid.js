@@ -17,10 +17,21 @@ import { openMermaidLightbox } from './render-lightbox.js';
 import { callHostRpc, hasHostParent } from './render-protocol.js';
 
 const mermaidStore = new Map();
+const renderedSvgCache = new Map();
+const MAX_SVG_CACHE_ENTRIES = 60;
 let currentIsDark = false;
 let mermaidObserver = null;
 let renderQueue = [];
 let activeRenders = 0;
+
+function setSvgCache(key, svg) {
+  if (renderedSvgCache.has(key)) renderedSvgCache.delete(key);
+  renderedSvgCache.set(key, svg);
+  if (renderedSvgCache.size >= MAX_SVG_CACHE_ENTRIES) {
+    const oldestKey = renderedSvgCache.keys().next().value;
+    if (oldestKey !== undefined) renderedSvgCache.delete(oldestKey);
+  }
+}
 
 export function clearMermaidStore() {
   if (mermaidObserver) {
@@ -124,20 +135,28 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null, 
     let finalSvg = null;
     let isHealed = false;
     let renderError = null;
+    const cacheKey = `${currentIsDark ? 'd' : 'l'}:${codeToRender}`;
+    const cachedSvg = renderedSvgCache.get(cacheKey);
 
-    try {
-      const out = await renderViaBackendOrLocal(codeToRender, currentIsDark);
-      finalSvg = out.svg;
-    } catch (primaryErr) {
-      renderError = primaryErr;
-      const healedCode = autoHealMermaidSyntax(codeToRender);
-      if (healedCode && healedCode !== codeToRender) {
-        try {
-          const retryOut = await renderViaBackendOrLocal(healedCode, currentIsDark);
-          finalSvg = retryOut.svg;
-          isHealed = true;
-        } catch (retryErr) {
-          renderError = retryErr;
+    if (cachedSvg) {
+      finalSvg = cachedSvg;
+    } else {
+      try {
+        const out = await renderViaBackendOrLocal(codeToRender, currentIsDark);
+        finalSvg = out.svg;
+        if (finalSvg) setSvgCache(cacheKey, finalSvg);
+      } catch (primaryErr) {
+        renderError = primaryErr;
+        const healedCode = autoHealMermaidSyntax(codeToRender);
+        if (healedCode && healedCode !== codeToRender) {
+          try {
+            const retryOut = await renderViaBackendOrLocal(healedCode, currentIsDark);
+            finalSvg = retryOut.svg;
+            isHealed = true;
+            if (finalSvg) setSvgCache(cacheKey, finalSvg);
+          } catch (retryErr) {
+            renderError = retryErr;
+          }
         }
       }
     }

@@ -70,7 +70,33 @@ let currentAutoHeight = false;
 let currentPublicOrigin = '';
 let mdParser = null;
 let articleResizeObserver = null;
+let renderSeq = 0;
 const mathStore = new Map();
+const mathHtmlCache = new Map();
+const MAX_MATH_CACHE_ENTRIES = 200;
+
+function sanitizeMathMl(rawHtml) {
+  if (typeof rawHtml !== 'string' || !rawHtml) return '';
+  if (typeof window === 'undefined' || !window.DOMPurify || typeof window.DOMPurify.sanitize !== 'function') {
+    return '';
+  }
+  const clean = window.DOMPurify.sanitize(rawHtml, {
+    USE_PROFILES: { mathMl: true, html: true },
+    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed'],
+    FORBID_ATTR: ['id', 'name'],
+    SANITIZE_NAMED_PROPS: true
+  });
+  return clean && clean.includes('<math') ? clean : '';
+}
+
+function setMathCache(key, html) {
+  if (mathHtmlCache.has(key)) mathHtmlCache.delete(key);
+  mathHtmlCache.set(key, html);
+  if (mathHtmlCache.size > MAX_MATH_CACHE_ENTRIES) {
+    const oldestKey = mathHtmlCache.keys().next().value;
+    if (oldestKey !== undefined) mathHtmlCache.delete(oldestKey);
+  }
+}
 
 function installTranslator() {
   window.t = (key, vars) => {
@@ -195,7 +221,7 @@ function bindPropertiesCardEvents() {
   });
 }
 
-function hydrateMathPlaceholders(container) {
+function hydrateMathPlaceholders(container, seq) {
   if (!container || mathStore.size === 0 || typeof document.createTreeWalker !== 'function') return;
   const tokenRe = /DOCLENS(MATHBLOCK|MATHINLINE)(\d+)END/g;
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
@@ -212,6 +238,7 @@ function hydrateMathPlaceholders(container) {
   while ((cur = walker.nextNode())) textNodes.push(cur);
 
   const blockNodes = [];
+  const pending = [];
   for (const textNode of textNodes) {
     const val = textNode.nodeValue || '';
     tokenRe.lastIndex = 0;
@@ -225,17 +252,27 @@ function hydrateMathPlaceholders(container) {
       changed = true;
       if (match.index > lastIndex) frag.appendChild(document.createTextNode(val.slice(lastIndex, match.index)));
       const isBlock = match[1] === 'MATHBLOCK';
+      const display = Boolean(entry.display);
+      const cacheKey = `${display ? 'D' : 'I'}:${entry.tex}`;
       const node = document.createElement(isBlock ? 'div' : 'span');
       node.className = isBlock ? 'doclens-math-block' : 'doclens-math-inline';
       node.dataset.mathKey = match[2];
       if (window.katex && typeof window.katex.render === 'function') {
         try {
-          window.katex.render(entry.tex, node, { displayMode: !!entry.display, throwOnError: false, strict: false, trust: false });
+          window.katex.render(entry.tex, node, { displayMode: display, throwOnError: false, strict: false, trust: false });
+          node.classList.add('is-rendered');
         } catch (_) {
           node.textContent = entry.tex;
         }
       } else {
-        node.textContent = entry.tex;
+        const cached = mathHtmlCache.get(cacheKey);
+        if (cached) {
+          node.innerHTML = cached;
+          node.classList.add('is-rendered');
+        } else {
+          node.textContent = entry.tex;
+          pending.push({ key: match[2], cacheKey, tex: entry.tex, display, node });
+        }
       }
       frag.appendChild(node);
       if (isBlock) blockNodes.push(node);
@@ -253,6 +290,31 @@ function hydrateMathPlaceholders(container) {
         parent.parentNode.replaceChild(node, parent);
       }
     }
+  }
+  if (pending.length > 0 && hasHostParent()) {
+    callHostRpc('renderMath', {
+      items: pending.map(({ key, tex, display }) => ({ key, tex, display }))
+    }).then((res) => {
+      if (seq !== renderSeq || !res || typeof res !== 'object' || !res.rendered || typeof res.rendered !== 'object') {
+        return;
+      }
+      let updated = false;
+      for (const item of pending) {
+        const rawHtml = res.rendered[item.key];
+        if (typeof rawHtml !== 'string' || !rawHtml) continue;
+        const safe = sanitizeMathMl(rawHtml);
+        if (!safe) continue;
+        setMathCache(item.cacheKey, safe);
+        if (item.node.isConnected) {
+          item.node.innerHTML = safe;
+          item.node.classList.add('is-rendered');
+          updated = true;
+        }
+      }
+      if (updated) notifyLayout();
+    }).catch(() => {
+      // Host without renderMath keeps immediate monospace TeX fallback.
+    });
   }
 }
 
@@ -439,6 +501,7 @@ function renderPayload(payload) {
     return;
   }
 
+  const seq = ++renderSeq;
   clearMermaidStore();
   mathStore.clear();
 
@@ -464,7 +527,7 @@ function renderPayload(payload) {
   articleBody.innerHTML = `<div class="markdown-body">${propertiesHtml}${html}</div>`;
   const mdContainer = articleBody.querySelector('.markdown-body');
 
-  hydrateMathPlaceholders(mdContainer);
+  hydrateMathPlaceholders(mdContainer, seq);
   hydrateMermaidBlocks(mdContainer);
   assignHeadingSlugs(mdContainer);
 

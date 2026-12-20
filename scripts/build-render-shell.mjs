@@ -42,6 +42,21 @@ function escapeInlineStyle(css) {
   return css.replace(/<\/style/gi, '<\\/style');
 }
 
+function sliceRequired(src, startMarker, endMarker, label) {
+  const startIdx = startMarker ? src.indexOf(startMarker) : 0;
+  if (startIdx === -1) {
+    throw new Error(`CSS slice start marker not found for ${label}: ${startMarker}`);
+  }
+  if (!endMarker) {
+    return src.slice(startIdx);
+  }
+  const endIdx = src.indexOf(endMarker, startIdx);
+  if (endIdx === -1) {
+    throw new Error(`CSS slice end marker not found for ${label}: ${endMarker}`);
+  }
+  return src.slice(startIdx, endIdx);
+}
+
 function buildLucideSubsetScript() {
   const requiredIcons = [
     'Copy',
@@ -86,22 +101,29 @@ function buildLucideSubsetScript() {
   return `(function(){var I=${JSON.stringify(subset)};var D={xmlns:"http://www.w3.org/2000/svg",width:24,height:24,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":2,"stroke-linecap":"round","stroke-linejoin":"round"};function P(n){return String(n||"").trim().replace(/([a-z0-9])([A-Z])/g,"$1-$2").toLowerCase().replace(/(^|-)([a-z0-9])/g,function(_,__,c){return c.toUpperCase();});}function E(node,attrs){var svg=document.createElementNS("http://www.w3.org/2000/svg","svg");var m=Object.assign({},D,attrs||{});Object.keys(m).forEach(function(k){if(m[k]!=null)svg.setAttribute(k,String(m[k]));});(node||[]).forEach(function(part){var child=document.createElementNS("http://www.w3.org/2000/svg",part[0]);var ca=part[1]||{};Object.keys(ca).forEach(function(k){if(ca[k]!=null)child.setAttribute(k,String(ca[k]));});svg.appendChild(child);});return svg;}function C(opts){var root=(opts&&opts.root)||document;var base=(opts&&opts.attrs)||{};root.querySelectorAll("[data-lucide]").forEach(function(el){var name=el.getAttribute("data-lucide");var def=I[P(name)];if(!def)return;var a=Object.assign({},base);Array.from(el.attributes).forEach(function(at){a[at.name]=at.value;});a.class=["lucide","lucide-"+name,a.class||""].filter(Boolean).join(" ");var svg=E(def,a);if(el.parentNode)el.parentNode.replaceChild(svg,el);});}window.lucide={icons:I,createElement:E,createIcons:C};})();`;
 }
 
-const cssOrder = [
-  '01-base-header.css',
-  'prism.min.css',
-  '04a-markdown-typography.css',
-  '04b-markdown-code-media.css',
-  '05a-toc-modals.css',
-  '11-polish-print.css',
-  '12-ui-refinement.css',
-];
+const esbuildBin = resolveEsbuild();
 
-const cssParts = cssOrder.map((name) => {
-  const full = path.join(webDir, 'css', name);
-  return `/* ${name} */\n` + fs.readFileSync(full, 'utf8');
+const readCss = (relPath) => fs.readFileSync(path.join(webDir, 'css', relPath), 'utf8');
+const baseHeaderCss = readCss('01-base-header.css');
+const tocModalsCss = readCss('05a-toc-modals.css');
+const uiRefinementCss = readCss('12-ui-refinement.css');
+
+const cssParts = [
+  '/* 01-base-header.css (tokens/reset) */\n' + sliceRequired(baseHeaderCss, '', '.header {', '01-base-header.css tokens/reset'),
+  '/* 01-base-header.css (buttons) */\n' + sliceRequired(baseHeaderCss, '.btn {', '', '01-base-header.css buttons'),
+  '/* prism.min.css */\n' + readCss('prism.min.css'),
+  '/* 04a-markdown-typography.css */\n' + readCss('04a-markdown-typography.css'),
+  '/* 04b-markdown-code-media.css */\n' + readCss('04b-markdown-code-media.css'),
+  '/* 05a-toc-modals.css (modals) */\n' + sliceRequired(tocModalsCss, '.modal-overlay {', '', '05a-toc-modals.css modals'),
+  '/* 12-ui-refinement.css (markdown) */\n' + sliceRequired(uiRefinementCss, '.markdown-body > :first-child', '@media (max-width: 640px)', '12-ui-refinement.css markdown'),
+  '/* render.css */\n' + fs.readFileSync(path.join(renderDir, 'render.css'), 'utf8'),
+];
+const rawCombinedCss = cssParts.join('\n');
+const minifiedCss = execFileSync(esbuildBin, ['--loader=css', '--minify'], {
+  input: rawCombinedCss,
+  encoding: 'utf8',
 });
-cssParts.push('/* render.css */\n' + fs.readFileSync(path.join(renderDir, 'render.css'), 'utf8'));
-const combinedCss = escapeInlineStyle(cssParts.join('\n'));
+const combinedCss = escapeInlineStyle(minifiedCss);
 
 const vendorScripts = [
   'markdown-it.min.js',
@@ -115,7 +137,6 @@ const vendorJs = vendorScripts
   .join('\n;\n');
 const lucideSubsetJs = buildLucideSubsetScript();
 
-const esbuildBin = resolveEsbuild();
 const tmpBundle = path.join(os.tmpdir(), `doclens-render-shell-${process.pid}.js`);
 let appBundle = '';
 try {

@@ -78,8 +78,55 @@ html.is-autoheight .render-article {
   background: var(--code-bg);
 }
 
+.doclens-math-block.is-rendered {
+  background: transparent;
+  border: none;
+  padding: 6px 0;
+  font-family: inherit;
+  font-size: 1.08em;
+}
+
+.doclens-math-inline.is-rendered {
+  background: transparent;
+  padding: 0 2px;
+  font-family: inherit;
+  font-size: 1.04em;
+}
+
+.doclens-math-block math,
+.doclens-math-inline math {
+  font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', serif;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (max-width: 768px) {
   .render-article {
     padding: 10px 12px 24px;
+  }
+
+  #mermaidModal .modal-header {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  #mermaidModal .modal-title-with-icon {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  #mermaidModal .modal-title-with-icon span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #mermaidModal .mermaid-modal-actions {
+    flex-shrink: 0;
+    gap: 6px;
   }
 }

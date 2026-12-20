@@ -123,11 +123,15 @@ test('embed_render/render.html is compact, self-contained, and decoupled', () =>
   assert.ok(fs.existsSync(renderHtmlPath), 'embed_render/render.html must exist');
   const html = fs.readFileSync(renderHtmlPath, 'utf8');
   const bytes = Buffer.byteLength(html, 'utf8');
-  assert.ok(bytes < 600 * 1024, `render.html should be < 600 KB, got ${(bytes / 1024).toFixed(1)} KB`);
+  assert.ok(bytes < 420 * 1024, `render.html should be < 420 KB, got ${(bytes / 1024).toFixed(1)} KB`);
   assert.equal(/<script[^>]+src="\//i.test(html), false, 'must not reference external / scripts');
   assert.equal(/<link[^>]+rel="stylesheet"[^>]+href="\//i.test(html), false, 'must not reference external / stylesheets');
   assert.equal(/src="\/icons\//i.test(html), false, 'must not reference /icons/');
   assert.equal(/is-paseo/i.test(html), false, 'must not contain is-paseo strings');
+  assert.equal(html.includes('@keyframes spin'), true, 'must include @keyframes spin for .spin-icon');
+  assert.equal(html.includes('.doclens-math-block.is-rendered'), true, 'must include rendered MathML styles');
+  assert.equal(html.includes('.toc-sidebar'), false, 'must not bundle dead .toc-sidebar CSS');
+  assert.equal(html.includes('.header-doc-nav-group'), false, 'must not bundle dead .header-doc-nav-group CSS');
 });
 
 test('web/js stays completely free of Paseo coupling', () => {
