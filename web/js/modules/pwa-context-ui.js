@@ -404,11 +404,20 @@ export function initPwaContextMenus() {
     }
 
     const isTouch = isMobilePwaDevice();
-    e.preventDefault();
-
     if (isTouch) {
+      // 手机允许划词时，放行正文普通段落的 contextmenu，避免 Android Chrome 长按选字被拦截导致选区极不稳定
+      const isSelectLocked = document.documentElement.classList.contains('reading-select-lock');
+      const targetEl = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
+      const inArticleText = Boolean(targetEl && targetEl.closest('.markdown-body'));
+      const isCustomLongPressObj = Boolean(targetEl && targetEl.closest(MOBILE_LONG_PRESS_SELECTOR));
+      if (!isSelectLocked && inArticleText && !isCustomLongPressObj) {
+        return;
+      }
+      e.preventDefault();
       return;
     }
+
+    e.preventDefault();
 
     const selText = window.getSelection ? window.getSelection().toString().trim() : '';
     const target = resolveContextTarget(e.target, selText, { isMobile: false });

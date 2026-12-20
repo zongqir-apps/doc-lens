@@ -20,6 +20,8 @@ export function initSelectionActionPopover() {
 
   let currentSelectedText = '';
   let currentSelectedRange = null;
+  let pinnedSelectedText = '';
+  let pinnedSelectedRange = null;
   let selTimer = null;
   let positionSeq = 0;
   let interactingWithPopoverUntil = 0;
@@ -30,6 +32,8 @@ export function initSelectionActionPopover() {
     pop.classList.remove('is-mobile-dock', 'has-audio-bar');
     currentSelectedText = '';
     currentSelectedRange = null;
+    pinnedSelectedText = '';
+    pinnedSelectedRange = null;
   };
 
   const updatePopover = () => {
@@ -138,21 +142,28 @@ export function initSelectionActionPopover() {
     if (e.key === 'Escape' && pop.style.display !== 'none') hidePopover();
   });
 
-  // 防止桌面鼠标按下或手机触屏点按底栏按钮时，浏览器提前清空选区导致点击失效
+  // 防止桌面鼠标按下或手机触屏点按工具条按钮时，浏览器提前清空选区导致点击失效
+  const pinSelectionForTap = () => {
+    interactingWithPopoverUntil = Date.now() + 900;
+    if (currentSelectedText) pinnedSelectedText = currentSelectedText;
+    if (currentSelectedRange) {
+      try { pinnedSelectedRange = currentSelectedRange.cloneRange(); } catch (_) { pinnedSelectedRange = currentSelectedRange; }
+    }
+  };
   pop.addEventListener('mousedown', (e) => {
-    interactingWithPopoverUntil = Date.now() + 600;
+    pinSelectionForTap();
     e.preventDefault();
   });
-  pop.addEventListener('touchstart', () => {
-    interactingWithPopoverUntil = Date.now() + 800;
-  }, { passive: true });
+  pop.addEventListener('touchstart', pinSelectionForTap, { passive: true });
+  pop.addEventListener('pointerdown', pinSelectionForTap, { passive: true });
 
   if (excerptBtn) {
     excerptBtn.addEventListener('click', async () => {
-      if (!currentSelectedRange && !currentSelectedText) return;
-      const targetRange = currentSelectedRange;
-      const fallbackText = currentSelectedText;
+      const targetRange = pinnedSelectedRange || currentSelectedRange;
+      const fallbackText = pinnedSelectedText || currentSelectedText;
+      if (!targetRange && !fallbackText) return;
       await captureSelectionAsExcerpt(targetRange, fallbackText);
+      interactingWithPopoverUntil = 0;
       hidePopover();
       if (window.getSelection) window.getSelection().removeAllRanges();
     });
@@ -160,9 +171,11 @@ export function initSelectionActionPopover() {
 
   if (copyPlainBtn) {
     copyPlainBtn.addEventListener('click', async () => {
-      if (!currentSelectedText) return;
+      const text = pinnedSelectedText || currentSelectedText;
+      if (!text) return;
       const t = window.t || ((k) => k);
-      const copied = await copyTextToClipboard(currentSelectedText);
+      const copied = await copyTextToClipboard(text);
+      interactingWithPopoverUntil = 0;
       hidePopover();
       if (window.getSelection) window.getSelection().removeAllRanges();
       showPwaToast(copied ? t('pwa.ctxCopiedToast') : t('pwa.copyFailToast'));
@@ -171,11 +184,13 @@ export function initSelectionActionPopover() {
 
   if (copyBtn) {
     copyBtn.addEventListener('click', async () => {
-      if (!currentSelectedText) return;
+      const text = pinnedSelectedText || currentSelectedText;
+      if (!text) return;
       const t = window.t || ((k) => k);
       const docTitle = state.currentDoc ? cleanDocTitle((state.currentDoc.rel_path || state.currentDoc.path || '').split('/').pop()) : document.title;
-      const quoted = `> ${currentSelectedText.replace(/\n/g, '\n> ')}\n\n${t('pwa.selQuoteSource', { title: docTitle, url: window.location.href })}`;
+      const quoted = `> ${text.replace(/\n/g, '\n> ')}\n\n${t('pwa.selQuoteSource', { title: docTitle, url: window.location.href })}`;
       const copied = await copyTextToClipboard(quoted);
+      interactingWithPopoverUntil = 0;
       hidePopover();
       if (window.getSelection) window.getSelection().removeAllRanges();
       showPwaToast(copied ? t('pwa.selQuoteCopiedToast') : (t('common.copyFailed') || '复制失败'));
@@ -184,7 +199,9 @@ export function initSelectionActionPopover() {
 
   if (searchBtn) {
     searchBtn.addEventListener('click', () => {
-      const kw = currentSelectedText.slice(0, 60);
+      const text = pinnedSelectedText || currentSelectedText;
+      const kw = text.slice(0, 60);
+      interactingWithPopoverUntil = 0;
       hidePopover();
       if (window.getSelection) window.getSelection().removeAllRanges();
       openQuickSearchModal(kw);
@@ -194,7 +211,9 @@ export function initSelectionActionPopover() {
 
   if (aiBtn) {
     aiBtn.addEventListener('click', async () => {
-      const snippet = currentSelectedText.slice(0, 1200);
+      const text = pinnedSelectedText || currentSelectedText;
+      const snippet = text.slice(0, 1200);
+      interactingWithPopoverUntil = 0;
       hidePopover();
       if (window.getSelection) window.getSelection().removeAllRanges();
       await copyContextForAgent(state.currentDoc, snippet);

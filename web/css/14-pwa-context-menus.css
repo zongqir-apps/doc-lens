@@ -111,11 +111,11 @@
   white-space: nowrap;
 }
 
-/* 2. 手机端划词底部停靠栏（彻底规避 Android / iOS 系统原生选字工具条遮挡） */
+/* 2. 手机端划词顶部停靠栏（停靠在顶栏正下方，彻底避开 Chrome Android 底部「Google 轻触搜索」原生遮挡与底部音频条） */
 .selection-action-popover.is-mobile-dock {
   left: 50% !important;
-  top: auto !important;
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  top: calc(var(--header-height, 46px) + env(safe-area-inset-top, 0px) + 8px) !important;
+  bottom: auto !important;
   transform: translateX(-50%);
   max-width: calc(100vw - 16px);
   padding: 5px;
@@ -132,7 +132,8 @@
 }
 
 .selection-action-popover.is-mobile-dock.has-audio-bar {
-  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  top: calc(var(--header-height, 46px) + env(safe-area-inset-top, 0px) + 8px) !important;
+  bottom: auto !important;
 }
 
 .selection-action-popover.is-mobile-dock .sel-act-btn {
