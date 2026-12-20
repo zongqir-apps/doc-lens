@@ -151,8 +151,8 @@ function buildFeedRowsHtml(items, t) {
     const disp = repo ? parseRepoDisplay(repo) : { shortName: it.repo_name || '' };
     const accent = repo ? getRepoAccent(repo) : '#475569';
     const cleanName = cleanDocTitle(it.name || '');
-    const dirParts = String(it.path || '').split('/').slice(0, -1);
-    const dirLabel = dirParts.length > 0 ? dirParts[dirParts.length - 1] : '/';
+    const dirParts = String(it.path || '').split('/').slice(0, -1).filter(Boolean);
+    const dirLabel = dirParts.length > 0 ? dirParts[dirParts.length - 1] : '';
     const fresh = isDocVeryFresh(it.mod_time, nowSec);
     const timeAgo = formatTimeAgo((it.mod_time || 0) * 1000);
     return `
@@ -162,8 +162,7 @@ function buildFeedRowsHtml(items, t) {
           <span class="desk-feed-title">${escapeHtml(cleanName)}</span>
           <span class="desk-feed-meta">
             <span class="desk-feed-repo">${escapeHtml(disp.shortName)}</span>
-            <span class="desk-feed-sep" aria-hidden="true">·</span>
-            <span class="desk-feed-dir" title="${escapeHtml(dirParts.join('/') || '/')}">${escapeHtml(dirLabel)}</span>
+            ${dirLabel ? `<span class="desk-feed-sep" aria-hidden="true">·</span><span class="desk-feed-dir" title="${escapeHtml(dirParts.join('/'))}">${escapeHtml(dirLabel)}</span>` : ''}
           </span>
         </span>
         <span class="desk-feed-time ${fresh ? 'is-fresh' : ''}">

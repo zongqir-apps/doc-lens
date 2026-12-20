@@ -6,6 +6,7 @@ data/
 bin/
 dist-pages/
 .wrangler/
+tests/browser/.artifacts/
 *.tmp
 *.log
 coverage.out

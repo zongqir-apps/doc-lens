@@ -1,3 +1,4 @@
+@layer overrides {
 /* ==========================================================================
    12-ui-refinement.css
    P0~P2 深度精修：统一顶栏 Ghost 语言、浮层拆分定位、首页宽屏释放、确认弹层、
@@ -128,12 +129,12 @@
   .header-right .btn-excerpts-hub,
   .header-right .btn-listen-queue,
   .header-right .btn-shares-hub {
-    width: 32px !important;
-    height: 32px !important;
-    min-width: 32px !important;
-    padding: 0 !important;
-    justify-content: center !important;
-    position: relative !important;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    padding: 0;
+    justify-content: center;
+    position: relative;
   }
 
   .header .quick-search-trigger {
@@ -164,16 +165,16 @@
   .header-right .btn-excerpts-hub .excerpts-count-badge,
   .header-right .btn-listen-queue .listen-count-badge,
   .header-right .btn-shares-hub .shares-count-badge {
-    position: absolute !important;
-    top: 0 !important;
-    right: -1px !important;
-    min-width: 14px !important;
-    height: 14px !important;
-    padding: 0 3px !important;
-    font-size: 9px !important;
-    line-height: 1 !important;
-    border: 1.5px solid var(--bg-app) !important;
-    box-sizing: border-box !important;
+    position: absolute;
+    top: 0;
+    right: -1px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    font-size: 9px;
+    line-height: 1;
+    border: 1.5px solid var(--bg-app);
+    box-sizing: border-box;
   }
 }
 
@@ -199,9 +200,9 @@
   .header-right .btn-excerpts-hub,
   .header-right .btn-listen-queue,
   .header-right .btn-shares-hub {
-    width: 30px !important;
-    height: 30px !important;
-    min-width: 30px !important;
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
   }
 
   .header-right > .btn:not(.shared-home-btn):not(.btn-lang-quick) svg,
@@ -453,16 +454,16 @@
 }
 
 /* 10. 手机端正文操作按钮适度扩大触控热区 (36px) */
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .header-doc-nav-group .header-nav-btn,
   .article-actions > .btn,
   .article-actions > .btn-ghost,
   .article-actions .article-more-wrap > .btn-ghost {
-    flex: 0 0 36px !important;
-    width: 36px !important;
-    height: 36px !important;
-    min-width: 36px !important;
-    max-width: 36px !important;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    max-width: 36px;
   }
 }
 
@@ -662,6 +663,17 @@ body.is-single-book #repoSwitcherBtn:hover {
 }
 
 @media (max-width: 768px) {
+  body.is-static-mode .header .brand-name {
+    display: none;
+  }
+  body.is-static-mode .header .brand-title {
+    flex-shrink: 0;
+  }
+  body.is-static-mode .header .brand-logo-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
   .btn-local-folder .btn-text,
   .btn-exit-local .btn-text,
   .btn-lang-quick svg {
@@ -679,6 +691,23 @@ body.is-single-book #repoSwitcherBtn:hover {
   }
 }
 
+@media (max-width: 480px) {
+  .btn-local-folder,
+  .btn-exit-local {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    padding: 0;
+    justify-content: center;
+  }
+  .btn-lang-quick {
+    height: 30px;
+    min-width: 30px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+}
+
 .visually-hidden-file-input {
   position: fixed;
   left: -9999px;
@@ -687,4 +716,5 @@ body.is-single-book #repoSwitcherBtn:hover {
   height: 1px;
   opacity: 0;
   pointer-events: none;
+}
 }

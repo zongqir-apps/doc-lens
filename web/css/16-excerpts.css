@@ -1,3 +1,4 @@
+@layer features {
 /* ==========================================================================
    16. 轻摘录与多级定位模块 (Excerpts Hub, TOC Tab, Transient Jump Pulse)
    对齐 Design System v2.1 中性浅色 / 石墨暗室令牌
@@ -407,6 +408,7 @@
 .excerpts-hub-search {
   width: 100%;
   padding-right: 30px;
+  text-overflow: ellipsis;
 }
 
 .excerpts-search-clear-btn {
@@ -787,3 +789,4 @@ html.excerpt-pen-active .markdown-body blockquote { cursor: pointer; }
   transition: transform var(--transition-fast);
 }
 .excerpt-drag-handle.is-dragging .excerpt-handle-pin { transform: scale(1.35); }
+}

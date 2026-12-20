@@ -1,4 +1,4 @@
-
+@layer features {
 /* ==========================================================================
    PWA 独立应用体验、安全区适配与原生浏览器菜单屏蔽
    ========================================================================== */
@@ -49,14 +49,6 @@ textarea {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
-}
-
-/* 安全区（刘海屏 / 灵动岛 / 底部 Home Indicator）无感适配 */
-.header {
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-left: calc(16px + env(safe-area-inset-left, 0px));
-  padding-right: calc(16px + env(safe-area-inset-right, 0px));
-  height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
 }
 
 /* 桌面端 Edge / Chrome PWA 一体化标题栏 (Window Controls Overlay · Linear/VS Code 极简风) */
@@ -490,4 +482,4 @@ textarea {
 .pwa-update-dismiss-btn:hover {
   color: #ffffff;
 }
-
+}

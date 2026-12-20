@@ -410,7 +410,7 @@ export function switchDesktopTocTab(tab) {
   activeTocTab = tab === 'excerpts' ? 'excerpts' : 'toc';
   const tocContainer = document.querySelector('#tocSidebar .toc-container');
   const excerptsPanel = document.getElementById('tocExcerptsPanel');
-  const levelCtrl = document.getElementById('tocLevelCtrl');
+  document.getElementById('tocSidebar')?.classList.toggle('is-excerpts-tab', activeTocTab === 'excerpts');
   document.querySelectorAll('#tocModeTabs .toc-mode-tab').forEach((btn) => {
     const active = btn.getAttribute('data-toc-tab') === activeTocTab;
     btn.classList.toggle('active', active);
@@ -418,12 +418,6 @@ export function switchDesktopTocTab(tab) {
   });
   if (tocContainer) tocContainer.style.display = activeTocTab === 'toc' ? '' : 'none';
   if (excerptsPanel) excerptsPanel.style.display = activeTocTab === 'excerpts' ? 'flex' : 'none';
-  if (levelCtrl && activeTocTab === 'excerpts') {
-    levelCtrl.dataset.prevDisplay = levelCtrl.style.display || '';
-    levelCtrl.style.display = 'none';
-  } else if (levelCtrl && activeTocTab === 'toc' && levelCtrl.dataset.prevDisplay !== undefined) {
-    levelCtrl.style.display = levelCtrl.dataset.prevDisplay;
-  }
   renderAllExcerptViews();
 }
 
@@ -431,6 +425,7 @@ export function switchMobileTocTab(tab) {
   activeMobileTocTab = tab === 'excerpts' ? 'excerpts' : 'toc';
   const tocList = document.getElementById('mobileTocList');
   const excerptsPanel = document.getElementById('mobileTocExcerptsPanel');
+  document.getElementById('mobileTocModal')?.classList.toggle('is-excerpts-tab', activeMobileTocTab === 'excerpts');
   document.querySelectorAll('#mobileTocModeTabs .toc-mode-tab').forEach((btn) => {
     const active = btn.getAttribute('data-mobile-toc-tab') === activeMobileTocTab;
     btn.classList.toggle('active', active);

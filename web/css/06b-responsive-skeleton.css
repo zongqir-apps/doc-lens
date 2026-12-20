@@ -1,3 +1,4 @@
+@layer responsive {
 /* 窄桌面与平板横屏 (901px-1280px)：防止三栏同时挤爆正文区 */
 @media (max-width: 1280px) and (min-width: 901px) {
   .content-area {
@@ -24,7 +25,7 @@
     display: none !important;
   }
   .fab-container {
-    display: flex !important;
+    display: flex;
   }
 
   /* 移动端与竖屏平板正文强制全宽，隐藏无意义的栏宽切换项 */
@@ -55,41 +56,6 @@
     justify-content: center !important;
   }
 
-  .quick-search-trigger {
-    display: inline-flex !important;
-    padding: 0 !important;
-    width: 34px !important;
-    min-width: 34px !important;
-    height: 34px !important;
-    border-radius: var(--radius-sm) !important;
-    border: 1px solid transparent !important;
-    background-color: transparent !important;
-    box-shadow: none !important;
-    align-items: center !important;
-    justify-content: center !important;
-    cursor: pointer !important;
-    flex-shrink: 0 !important;
-  }
-
-  .quick-search-trigger:hover {
-    background-color: var(--bg-surface-hover) !important;
-    border-color: transparent !important;
-  }
-
-  .quick-search-trigger:active {
-    transform: scale(0.97);
-  }
-
-  .quick-search-trigger .quick-search-text,
-  .quick-search-trigger .kbd-badge {
-    display: none !important;
-  }
-
-  .quick-search-trigger svg {
-    width: 15.5px !important;
-    height: 15.5px !important;
-    color: var(--text-secondary) !important;
-  }
 
   .sidebar {
     position: fixed;
@@ -124,7 +90,7 @@
   }
 
   .fab-container {
-    display: flex !important;
+    display: flex;
   }
 
   /* 移动端与竖屏平板正文强制全宽，隐藏无意义的栏宽切换项 */
@@ -138,171 +104,133 @@
   }
 
   .article-meta-row {
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 10px !important;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
   }
 
   .article-actions {
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: flex-end !important;
-    flex-wrap: nowrap !important;
-    width: 100% !important;
-    gap: 6px !important;
-    box-sizing: border-box !important;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    width: 100%;
+    gap: 6px;
+    box-sizing: border-box;
   }
 
   .header-doc-nav-group {
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 4px !important;
-    flex: 0 0 auto !important;
-    margin-right: auto !important;
-    padding-right: 8px !important;
-    border-right: 1px solid var(--border-subtle) !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    margin-right: auto;
+    padding-right: 8px;
+    border-right: 1px solid var(--border-subtle);
   }
 
   .header-doc-nav-group .header-nav-btn {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    width: 34px !important;
-    height: 34px !important;
-    padding: 0 !important;
-    font-size: 12px !important;
-    white-space: nowrap !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    font-size: 12px;
+    white-space: nowrap;
   }
 
   .article-actions > .btn,
   .article-actions > .btn-ghost {
-    flex: 0 1 auto !important;
-    min-width: 0 !important;
-    height: 34px !important;
-    padding: 0 10px !important;
-    font-size: 12.5px !important;
-    white-space: nowrap !important;
-    justify-content: center !important;
-    gap: 5px !important;
-    box-sizing: border-box !important;
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
+    justify-content: center;
+    gap: 5px;
+    box-sizing: border-box;
   }
 
   .article-actions > .btn-ghost-icon,
   .article-actions .article-more-wrap > .btn-ghost-icon {
-    flex: 0 0 34px !important;
-    width: 34px !important;
-    padding: 0 !important;
+    flex: 0 0 34px;
+    width: 34px;
+    padding: 0;
   }
 
   .article-actions > .btn span,
   .article-actions > .btn-ghost span {
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .article-actions > .btn svg,
   .article-actions > .btn-ghost svg {
-    flex-shrink: 0 !important;
-    width: 14px !important;
-    height: 14px !important;
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
   }
 
   .sidebar {
-    display: flex !important;
-    flex-direction: column !important;
+    display: flex;
+    flex-direction: column;
   }
 
   .sidebar-scrollable-content {
-    flex: 1 1 0% !important;
-    min-height: 0 !important;
-    height: 100% !important;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    -webkit-overflow-scrolling: touch !important;
-    touch-action: pan-y !important;
+    flex: 1 1 0%;
+    min-height: 0;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
     overscroll-behavior: contain;
   }
 
   .tree-item-row {
-    padding: 6px 8px !important;
-    min-height: 34px !important;
-    font-size: 13px !important;
+    padding: 6px 8px;
+    min-height: 34px;
+    font-size: 13px;
   }
 
   .tree-children-container {
-    padding-left: 8px !important;
-    margin-left: 6px !important;
+    padding-left: 8px;
+    margin-left: 6px;
   }
 }
 
 /* 专门针对手机屏幕（<=640px）的极致优化 */
-@media (max-width: 640px) {
-  .header {
-    padding: 0 10px;
-  }
-
-  .header-left {
-    gap: 6px;
-  }
-
-  .brand-title {
-    font-size: 14px;
-  }
-
-  .header-right {
-    gap: 6px;
-  }
-
+@media (max-width: 768px) {
   /* 手机端隐藏按钮冗长文字，全部转为 34x34 精致图标按钮，彻底杜绝换行挤爆！ */
   .btn-text {
     display: none !important;
   }
 
-  .btn-shares-hub {
-    padding: 0 !important;
-    width: 34px !important;
-    height: 34px !important;
-    min-width: 34px !important;
-    justify-content: center !important;
-    position: relative !important;
-  }
-
-  .btn-shares-hub .shares-count-badge {
-    position: absolute !important;
-    top: 1px !important;
-    right: 0 !important;
-    min-width: 14px !important;
-    height: 14px !important;
-    padding: 0 3px !important;
-    font-size: 9px !important;
-    line-height: 1 !important;
-    border: 1.5px solid var(--bg-surface) !important;
-    box-sizing: border-box !important;
-  }
-
   .content-area {
     padding: 16px calc(16px + env(safe-area-inset-right, 0px)) calc(36px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
-    overflow-x: hidden !important;
+    overflow-x: hidden;
     align-items: flex-start;
-    max-width: 100vw !important;
-    box-sizing: border-box !important;
+    max-width: 100vw;
+    box-sizing: border-box;
   }
 
   .article-container {
-    width: 100% !important;
-    max-width: 100% !important;
-    box-sizing: border-box !important;
-    overflow-x: clip !important;
-    overflow-y: visible !important;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: clip;
+    overflow-y: visible;
     padding-bottom: 48px;
   }
 
   .article-meta-row {
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 10px !important;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
   }
 
   .article-meta {
@@ -311,43 +239,43 @@
   }
 
   .article-actions {
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: flex-end !important;
-    flex-wrap: nowrap !important;
-    width: 100% !important;
-    gap: 8px !important;
-    box-sizing: border-box !important;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    width: 100%;
+    gap: 8px;
+    box-sizing: border-box;
   }
 
   /* 手机端上一篇/下一篇翻页按钮：隐藏文字仅展示纯图标箭头，居左排列与右侧操作按钮自然拉开距离，彻底解决挤爆问题 */
   .header-doc-nav-group {
-    display: inline-flex !important;
-    align-items: center !important;
-    flex: 0 0 auto !important;
-    min-width: 0 !important;
-    gap: 6px !important;
-    margin-right: auto !important;
-    padding-right: 8px !important;
-    border-right: 1px solid var(--border-subtle) !important;
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    min-width: 0;
+    gap: 6px;
+    margin-right: auto;
+    padding-right: 8px;
+    border-right: 1px solid var(--border-subtle);
   }
 
   .header-doc-nav-group .header-nav-btn {
-    flex: 0 0 34px !important;
-    width: 34px !important;
-    height: 34px !important;
-    min-width: 34px !important;
-    max-width: 34px !important;
-    padding: 0 !important;
-    font-size: 12px !important;
-    font-weight: 500 !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 0 !important;
-    border-radius: var(--radius-md) !important;
-    box-sizing: border-box !important;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    max-width: 34px;
+    padding: 0;
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    border-radius: var(--radius-md);
+    box-sizing: border-box;
   }
 
   .header-doc-nav-group .header-nav-btn:active {
@@ -359,10 +287,10 @@
   }
 
   .header-doc-nav-group .header-nav-btn svg {
-    flex-shrink: 0 !important;
-    width: 15px !important;
-    height: 15px !important;
-    margin: 0 !important;
+    flex-shrink: 0;
+    width: 15px;
+    height: 15px;
+    margin: 0;
   }
 
   /* 手机端精简收纳：思维导图融入目录抽屉 */
@@ -374,19 +302,19 @@
   .article-actions > .btn,
   .article-actions > .btn-ghost,
   .article-actions .article-more-wrap > .btn-ghost {
-    flex: 0 0 34px !important;
-    width: 34px !important;
-    height: 34px !important;
-    min-width: 34px !important;
-    max-width: 34px !important;
-    padding: 0 !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 0 !important;
-    box-sizing: border-box !important;
-    border-radius: var(--radius-md) !important;
-    transition: all var(--transition-fast) !important;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    max-width: 34px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    box-sizing: border-box;
+    border-radius: var(--radius-md);
+    transition: all var(--transition-fast);
   }
 
   /* 隐藏功能按钮内的文字，仅展示纯图标 */
@@ -397,26 +325,26 @@
 
   .article-actions > .btn svg,
   .article-actions > .btn-ghost svg {
-    flex-shrink: 0 !important;
-    width: 15px !important;
-    height: 15px !important;
-    margin: 0 !important;
+    flex-shrink: 0;
+    width: 15px;
+    height: 15px;
+    margin: 0;
   }
 
   /* 复制链接成功时的轻量视觉反馈 */
   .article-actions > .btn.copy-success {
-    border-color: #10b981 !important;
-    background-color: rgba(16, 185, 129, 0.12) !important;
-    color: #10b981 !important;
+    border-color: #10b981;
+    background-color: rgba(16, 185, 129, 0.12);
+    color: #10b981;
   }
 
   .modal-mindmap-card,
   .modal-mermaid-card {
-    width: 100vw !important;
-    max-width: 100vw !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    border-radius: 0 !important;
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
   }
 
   #mermaidModal .modal-header {
@@ -466,39 +394,39 @@
   }
 
   .mindmap-depth-controls {
-    gap: 1px !important;
-    padding: 1px 2px !important;
+    gap: 1px;
+    padding: 1px 2px;
   }
 
   .depth-btn {
-    padding: 2px 5px !important;
-    font-size: 10.5px !important;
-    height: 24px !important;
+    padding: 2px 5px;
+    font-size: 10.5px;
+    height: 24px;
   }
 
   .mindmap-modal-header {
-    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 6px !important;
-    min-height: 40px !important;
-    gap: 8px !important;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 6px;
+    min-height: 40px;
+    gap: 8px;
   }
 
   .crumb-item {
-    max-width: 130px !important;
-    font-size: 11px !important;
+    max-width: 130px;
+    font-size: 11px;
   }
 
   .crumb-link {
-    font-size: 11px !important;
-    padding: 1px 4px !important;
+    font-size: 11px;
+    padding: 1px 4px;
   }
 
   /* 手机端新主页适配 */
   .welcome-dashboard-container {
-    width: 100% !important;
-    max-width: 100% !important;
-    padding: 8px 0 40px !important;
-    box-sizing: border-box !important;
-    overflow-x: clip !important;
+    width: 100%;
+    max-width: 100%;
+    padding: 8px 0 40px;
+    box-sizing: border-box;
+    overflow-x: clip;
   }
 
   .welcome-hero-header .welcome-title {
@@ -508,9 +436,9 @@
   .welcome-last-read-card {
     padding: 14px;
     margin-bottom: 20px;
-    width: 100% !important;
-    max-width: 100% !important;
-    box-sizing: border-box !important;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
   }
 
   .last-read-actions {
@@ -526,19 +454,19 @@
   }
 
   .welcome-chapters-grid {
-    grid-template-columns: minmax(0, 1fr) !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    box-sizing: border-box !important;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
     gap: 12px;
   }
 
   .welcome-chapter-card {
-    width: 100% !important;
-    max-width: 100% !important;
-    min-width: 0 !important;
-    box-sizing: border-box !important;
-    overflow: hidden !important;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
   }
 
   /* 手机端 Markdown 正文与高密排版（尊重用户 A-/A+ 字号调节） */
@@ -567,7 +495,7 @@
     margin: 16px 0;
     padding: 12px 14px;
     font-size: 13.5px;
-    border: none !important;
+    border: none;
     border-radius: 6px;
   }
 
@@ -575,7 +503,7 @@
     padding: 12px 14px;
     margin: 16px 0;
     border-radius: 6px;
-    border: none !important;
+    border: none;
     font-size: 13.5px;
   }
 
@@ -598,7 +526,7 @@
   .mermaid-tool-btn {
     width: 36px;
     height: 36px;
-    touch-action: none !important;
+    touch-action: none;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -609,7 +537,7 @@
 
   /* 手机端输入框防止 iOS 自动变焦 (font-size 必须 >= 16px) */
   .text-input, .search-input, .custom-select, .search-modal-input, .recent-filter-input, .shares-search-input, .share-pass-drawer-input {
-    font-size: 16px !important;
+    font-size: 16px;
   }
 
   .font-settings-popover {
@@ -661,4 +589,5 @@
   0% { opacity: 0.5; }
   50% { opacity: 0.9; }
   100% { opacity: 0.5; }
+}
 }

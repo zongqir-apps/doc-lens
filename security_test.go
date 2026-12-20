@@ -150,6 +150,74 @@ func TestSecurity_SafeResolve_And_ForbiddenPaths(t *testing.T) {
 	}
 }
 
+func TestSecurity_IncludeDirsScopedOptIn(t *testing.T) {
+	tempDir := t.TempDir()
+	mustWrite := func(rel, content string) {
+		full := filepath.Join(tempDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mustWrite("vault/topic/report.md", "# Report")
+	mustWrite("vault/.env", "SECRET=1")
+	mustWrite("vault/topic/node_modules/pkg.js", "module.exports = {}")
+	mustWrite("other/vault/secret.md", "# Secret")
+	mustWrite("vault/private/secret.md", "# Private")
+
+	repo := &RepoConfig{
+		ID:          "research",
+		Name:        "Research",
+		Path:        tempDir,
+		RoutePrefix: "/research",
+		IncludeDirs: []string{"vault"},
+		IgnoreDirs:  []string{"vault/private"},
+	}
+	rm := NewRepoManager([]RepoConfig{*repo})
+	defer rm.Close()
+
+	// 1. 显式白名单内的 vault/topic/report.md 允许解析与入树
+	if _, err := rm.SafeResolve(repo, "vault/topic/report.md"); err != nil {
+		t.Fatalf("expected included vault/topic/report.md to resolve, got err: %v", err)
+	}
+	tree, err := rm.GetTree(repo.ID, true)
+	if err != nil {
+		t.Fatalf("GetTree failed: %v", err)
+	}
+	var paths []string
+	var collect func(n *TreeNode)
+	collect = func(n *TreeNode) {
+		if n == nil {
+			return
+		}
+		if !n.IsDir {
+			paths = append(paths, n.Path)
+		}
+		for _, c := range n.Children {
+			collect(c)
+		}
+	}
+	collect(tree)
+	if len(paths) != 1 || paths[0] != "vault/topic/report.md" {
+		t.Fatalf("expected only [vault/topic/report.md] in tree, got: %v", paths)
+	}
+
+	// 2. 隐藏文件、嵌套全局受限目录、未列出同级 vault 与 ignore_dirs 覆盖路径必须全部拦截
+	for _, blocked := range []string{
+		"vault/.env",
+		"vault/topic/node_modules/pkg.js",
+		"other/vault/secret.md",
+		"vault/private/secret.md",
+	} {
+		if _, err := rm.SafeResolve(repo, blocked); err == nil {
+			t.Fatalf("expected %s to remain forbidden", blocked)
+		}
+	}
+}
+
 func TestSecurity_RateLimiters(t *testing.T) {
 	limiter := NewGlobalAPILimiter()
 

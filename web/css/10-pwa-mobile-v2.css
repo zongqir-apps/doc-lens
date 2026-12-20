@@ -1,3 +1,4 @@
+@layer features {
 /* ==========================================================================
    PWA v2：移动端沉浸全屏、虚拟键盘避让、离线书架、全屏播客、睡前定时与划词浮层
    ========================================================================== */
@@ -529,7 +530,7 @@
   transform: scale(0.96);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .modal-offline-card {
     max-height: 86dvh;
   }
@@ -574,7 +575,7 @@
   }
 }
 
-@media (max-height: 500px) and (max-width: 960px) {
+@media (max-height: 500px) and (max-width: 900px) {
   :root {
     --header-height: 44px;
   }
@@ -602,8 +603,4 @@
     background-color: var(--bg-surface-active);
   }
 }
-
-
-
-
-
+}

@@ -1,4 +1,4 @@
-
+@layer components {
 /* ==========================================================================
    移动端与触控交互 (Mobile & Tablet - 针对手机严重优化的核心样式)
    ========================================================================== */
@@ -181,6 +181,8 @@
 }
 
 .mobile-toc-link {
+  position: relative;
+  overflow: hidden;
   display: block;
   text-decoration: none;
   padding: 9px 12px;
@@ -213,8 +215,20 @@
   color: var(--accent-color);
   background-color: var(--accent-subtle);
   border-color: rgba(37, 99, 235, 0.28);
-  border-left: 3px solid var(--accent-color);
   font-weight: 600;
+}
+
+.mobile-toc-item > .mobile-toc-link.active::before,
+.mobile-toc-link.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--accent-color);
+  pointer-events: none;
 }
 
 .mobile-toc-link:active {
@@ -438,4 +452,4 @@
 .markdown-body {
   font-size: var(--article-font-size, 15.5px);
 }
-
+}

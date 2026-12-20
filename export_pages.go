@@ -765,6 +765,7 @@ func exportRepoRawAssets(rm *RepoManager, repo *RepoConfig, outDir string) (copi
 		realRoot, _ = filepath.Abs(repo.Path)
 	}
 	ignoreMap := buildIgnoreMap(repo.IgnoreDirs)
+	includeMap := buildIncludeMap(repo.IncludeDirs)
 	cleanPrefix := strings.Trim(repo.RoutePrefix, "/")
 
 	err = filepath.WalkDir(realRoot, func(absPath string, d fs.DirEntry, wErr error) error {
@@ -790,7 +791,7 @@ func exportRepoRawAssets(rm *RepoManager, repo *RepoConfig, outDir string) (copi
 			if strings.Count(relSlash, "/")+1 > maxStaticRawDepth {
 				return filepath.SkipDir
 			}
-			if strings.HasPrefix(name, ".") || ignoredDirNames[name] || ignoreMap[relSlash] {
+			if isGloballyIgnoredDir(name, relSlash, includeMap) || ignoreMap[relSlash] {
 				return filepath.SkipDir
 			}
 			return nil

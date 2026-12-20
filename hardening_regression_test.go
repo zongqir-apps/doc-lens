@@ -164,18 +164,19 @@ func TestHandleSharesCRUDAndShareItemAndAudio(t *testing.T) {
 	defer app.tts.Close()
 	defer app.sm.Close()
 
-	// Verify RepoConfig JSON redacts Path and IgnoreDirs
+	// Verify RepoConfig JSON redacts Path, IgnoreDirs, and IncludeDirs
 	rawRepoJSON, err := json.Marshal(RepoConfig{
 		ID:          "docs",
 		Name:        "Docs",
 		Path:        "/secret/host/path",
 		RoutePrefix: "/docs",
 		IgnoreDirs:  []string{".git"},
+		IncludeDirs: []string{"vault_optin"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(rawRepoJSON), "/secret/host/path") || strings.Contains(string(rawRepoJSON), ".git") {
+	if strings.Contains(string(rawRepoJSON), "/secret/host/path") || strings.Contains(string(rawRepoJSON), ".git") || strings.Contains(string(rawRepoJSON), "vault_optin") {
 		t.Fatalf("RepoConfig JSON leaked private fields: %s", string(rawRepoJSON))
 	}
 

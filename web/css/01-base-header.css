@@ -1,3 +1,5 @@
+@layer vendor, base, layout, components, responsive, features, overrides;
+@layer base {
 /* ==========================================================================
    DocLens - 现代化高质感文档系统设计规范 (Design System v2.1.0 Mobile First)
    Inspired by VitePress, Linear & GitHub Mobile Docs
@@ -196,16 +198,24 @@ body.modal-open {
    ========================================================================== */
 .header {
   position: relative;
-  height: var(--header-height);
+  height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
   background-color: var(--bg-app);
   border-bottom: 1px solid transparent;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: calc(14px + env(safe-area-inset-left, 0px));
+  padding-right: calc(14px + env(safe-area-inset-right, 0px));
   z-index: var(--z-header);
   flex-shrink: 0;
   box-shadow: none;
+}
+
+@media (max-width: 900px) {
+  .header {
+    border-bottom-color: var(--border-subtle);
+  }
 }
 
 [data-theme="dark"] .header {
@@ -442,4 +452,5 @@ body.modal-open {
   padding: 0;
   border-radius: var(--radius-sm);
   flex-shrink: 0;
+}
 }

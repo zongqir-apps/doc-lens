@@ -1,3 +1,4 @@
+@layer components {
 /* ==========================================================================
    全局公开分享管理中心 (Public Shared Links Management Hub)
    ========================================================================== */
@@ -235,12 +236,12 @@
 
 .shares-search-input {
   width: 100%;
-  background: var(--bg-surface) !important;
-  padding-left: 32px !important;
-  padding-right: 28px !important;
-  height: 34px !important;
-  font-size: 13px !important;
-  border-radius: var(--radius-md) !important;
+  background: var(--bg-surface);
+  padding-left: 32px;
+  padding-right: 28px;
+  height: 34px;
+  font-size: 13px;
+  border-radius: var(--radius-md);
 }
 
 .shares-filter-group {
@@ -252,17 +253,17 @@
 
 .shares-repo-filter,
 .shares-status-filter {
-  width: auto !important;
+  width: auto;
   max-width: 190px;
-  height: 34px !important;
-  font-size: 12.5px !important;
-  padding: 0 28px 0 10px !important;
-  border-radius: var(--radius-md) !important;
-  background-color: var(--bg-surface) !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
-  background-repeat: no-repeat !important;
-  background-position: right 9px center !important;
-  background-size: 12px 12px !important;
+  height: 34px;
+  font-size: 12.5px;
+  padding: 0 28px 0 10px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 12px 12px;
   text-overflow: ellipsis;
 }
 
@@ -328,34 +329,24 @@
 
 /* 单条公开分享卡片 */
 .share-card-item {
+  position: relative;
+  overflow: hidden;
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
-  padding: 14px 16px;
+  padding: 14px 16px 14px 18px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   transition: all var(--transition-fast);
   box-shadow: var(--shadow-sm);
 }
-
-.share-card-item:hover {
-  border-color: var(--border-hover);
-  box-shadow: var(--shadow-md);
-}
-
-.share-card-item.status-active {
-  border-left: 3px solid #10b981;
-}
-
-.share-card-item.status-disabled {
-  border-left: 3px solid var(--text-muted);
-  opacity: 0.88;
-}
-
-.share-card-item.status-expired {
-  border-left: 3px solid #f59e0b;
-}
+.share-card-item:hover { border-color: var(--border-hover); box-shadow: var(--shadow-md); }
+.share-card-item::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; pointer-events: none; }
+.share-card-item.status-active::before { background-color: #10b981; }
+.share-card-item.status-disabled { opacity: 0.88; }
+.share-card-item.status-disabled::before { background-color: var(--text-muted); }
+.share-card-item.status-expired::before { background-color: #f59e0b; }
 
 .share-card-top-row {
   display: flex;
@@ -573,24 +564,24 @@
   flex: 1 1 0;
   min-width: 0;
   width: 100%;
-  background: transparent !important;
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
-  padding: 2px 4px !important;
-  margin: 0 !important;
-  font-size: 12.5px !important;
-  font-family: var(--font-mono) !important;
-  color: var(--text-primary) !important;
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  padding: 2px 4px;
+  margin: 0;
+  font-size: 12.5px;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
   cursor: pointer;
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
-  box-sizing: border-box !important;
+  box-sizing: border-box;
 }
 
 .url-input-compact:focus {
-  background: var(--bg-surface) !important;
+  background: var(--bg-surface);
   border-radius: var(--radius-xs);
 }
 
@@ -787,4 +778,4 @@
   padding: 16px 20px 20px;
   box-sizing: border-box;
 }
-
+}

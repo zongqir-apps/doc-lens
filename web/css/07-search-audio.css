@@ -1,4 +1,4 @@
-
+@layer components {
 /* ==========================================================================
    全局极速搜索模态框样式 (Command Palette & Full-Text Search)
    ========================================================================== */
@@ -230,6 +230,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 4px;
 }
 
@@ -237,9 +238,18 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
   font-size: 14.5px;
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.search-item-title-wrap > span:not(.search-item-icon) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .search-item-icon {
@@ -324,17 +334,17 @@
 /* 手机版搜索模态框全屏沉浸适配 */
 @media (max-width: 900px) {
   #searchModal {
-    align-items: flex-start !important;
-    padding: 0 !important;
+    align-items: flex-start;
+    padding: 0;
   }
   #searchModal .modal-search-card {
-    width: 100vw !important;
-    height: 100vh !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    max-width: 100vw !important;
-    border-radius: 0 !important;
-    border: none !important;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    max-width: 100vw;
+    border-radius: 0;
+    border: none;
   }
   .search-modal-header {
     padding: calc(10px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) 10px calc(12px + env(safe-area-inset-left, 0px));
@@ -420,7 +430,7 @@
 .listen-item-info strong,.listen-item-info small { display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
 .listen-item-info strong { font-size:13px;color:var(--text-primary); }
 .listen-item-info small { margin-top:4px;font-size:11px;color:var(--text-muted); }
-@media (max-width:640px) {
+@media (max-width: 768px) {
   .listen-queue-drawer { left:10px;right:10px;top:auto;bottom:calc(14px + env(safe-area-inset-bottom, 0px));width:auto;max-height:66vh;min-height:200px;border-radius:16px; }
   .btn-listen-queue .btn-text { display:none; }
 }
@@ -719,4 +729,5 @@
     font-size: 12px;
     padding: 5px 26px 5px 8px;
   }
+}
 }

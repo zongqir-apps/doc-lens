@@ -1,3 +1,4 @@
+@layer overrides {
 /* ==========================================================================
    11-polish-print.css
    阅读进度条 / 栏宽控制 / 3态主题与会话控制 / 轻量 Ghost 文章操作栏与更多菜单 /
@@ -640,4 +641,5 @@ html.tts-disabled #listenQueueDrawer {
   .markdown-body h4 {
     break-after: avoid;
   }
+}
 }

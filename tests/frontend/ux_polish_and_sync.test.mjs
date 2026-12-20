@@ -361,7 +361,7 @@ test('UI refinement guards: zero native dialogs/glyphs, prism load order, mobile
   assert.equal(indexHtml.includes('id="mobileTabBar"'), false, 'index.html must not render bottom mobileTabBar');
   assert.equal(refineCss.includes('body:not(.is-share-mode) #menuBtn'), false, '12-ui-refinement.css must keep top header menu/search/listen buttons visible on mobile');
   assert.equal(mobileV2Css.includes('.mobile-tab-bar'), false, '10-pwa-mobile-v2.css must not keep dead mobile-tab-bar rules');
-  assert.ok(refineCss.includes('@media (max-width: 480px)') && refineCss.includes('width: 30px !important;') && refineCss.includes('min-width: 0;'), '12-ui-refinement.css must shrink mobile header icons to 30px and allow header-left to shrink so 6 right tools never clip');
+  assert.ok(refineCss.includes('@media (max-width: 480px)') && /width:\s*30px(?:\s*!important)?;/.test(refineCss) && refineCss.includes('min-width: 0;'), '12-ui-refinement.css must shrink mobile header icons to 30px and allow header-left to shrink so 6 right tools never clip');
 });
 
 test('share-admin multi-channel state: strips emoji labels, switches channels, and notifies hub subscribers', async () => {
@@ -561,8 +561,8 @@ test('UI audit regression guards: dark selector scoping, mobile Share Hub, mindm
   assert.ok(baseCss.includes(':root[data-theme="dark"] .btn-primary'), '01-base-header.css must keep crisp dark-mode .btn-primary contrast');
 
   const shareMobileCss = fs.readFileSync(path.join(repoRoot, 'web/css/08c-share-hub-mobile.css'), 'utf8');
-  assert.ok(/\.shares-metrics-bar\s*\{[^}]*flex-shrink:\s*0\s*!important;/s.test(shareMobileCss), 'mobile .shares-metrics-bar must not shrink in flex column');
-  assert.ok(/\.share-card-url-left\s*\{[^}]*flex:\s*0\s+0\s+auto\s*!important;/s.test(shareMobileCss), 'mobile .share-card-url-left must not collapse to 0px height');
+  assert.ok(/\.shares-metrics-bar\s*\{[^}]*flex-shrink:\s*0(?:\s*!important)?;/s.test(shareMobileCss), 'mobile .shares-metrics-bar must not shrink in flex column');
+  assert.ok(/\.share-card-url-left\s*\{[^}]*flex:\s*0\s+0\s+auto(?:\s*!important)?;/s.test(shareMobileCss), 'mobile .share-card-url-left must not collapse to 0px height');
 
   const mindmapCss = fs.readFileSync(path.join(repoRoot, 'web/css/05b-mindmap-auth.css'), 'utf8');
   assert.ok(/\.markmap-foreign\s*\{[^}]*overflow:\s*visible;/s.test(mindmapCss), '.markmap-foreign must allow overflow: visible');
@@ -613,7 +613,7 @@ test('mobile PWA Layer 2 guards: offline header, podcast sheet, TOC active, gest
   const viewerSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/doc-viewers.js'), 'utf8');
   assert.ok(viewerSrc.includes('navigator.onLine === false') && viewerSrc.includes('openOfflineShelfModal'), 'doc-viewers.js must offer offline shelf recovery card when offline');
 
-  assert.ok(/\.article-container\s*\{[^}]*overflow-x:\s*clip\s*!important;[^}]*overflow-y:\s*visible\s*!important;/s.test(respCss), '06b-responsive-skeleton.css must use overflow-x: clip and overflow-y: visible on .article-container to avoid nested scroll trap');
+  assert.ok(/\.article-container\s*\{[^}]*overflow-x:\s*clip(?:\s*!important)?;[^}]*overflow-y:\s*visible(?:\s*!important)?;/s.test(respCss), '06b-responsive-skeleton.css must use overflow-x: clip and overflow-y: visible on .article-container to avoid nested scroll trap');
   const lightboxSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/mermaid-lightbox.js'), 'utf8');
   assert.ok(lightboxSrc.includes('Math.max(targetScale, 0.15)') && !lightboxSrc.includes('Math.max(targetScale, 0.35)'), 'mermaid-lightbox.js must allow initial fit scale down to 0.15 on narrow portrait viewports');
   assert.ok(lightboxSrc.includes('mermaidLightboxBar') && lightboxSrc.includes('renderLightboxActionBar'), 'mermaid-lightbox.js must render bottom floating media action bar inside fullscreen lightbox');
@@ -699,4 +699,46 @@ test('i18n integrity: every t() call and data-i18n attribute resolves in both zh
     }
   }
   assert.deepEqual(missing, [], `missing i18n keys:\n${missing.join('\n')}`);
+});
+
+test('CSS architecture guards: @layer coverage, ratcheting !important cap, canonical breakpoints, and header ownership', () => {
+  const cssDir = path.join(repoRoot, 'web/css');
+  const allCss = fs.readdirSync(cssDir).filter((f) => f.endsWith('.css')).sort();
+  const baseCss = fs.readFileSync(path.join(cssDir, '01-base-header.css'), 'utf8');
+  assert.ok(
+    baseCss.startsWith('@layer vendor, base, layout, components, responsive, features, overrides;'),
+    '01-base-header.css must declare canonical @layer order on line 1'
+  );
+
+  const validLayers = new Set(['vendor', 'base', 'layout', 'components', 'responsive', 'features', 'overrides']);
+  const allowedWidthBreakpoints = new Set(['480px', '768px', '769px', '900px', '901px', '1120px', '1280px', '1680px']);
+  let totalImportant = 0;
+  const unlayered = [];
+  const badBreakpoints = [];
+
+  for (const file of allCss) {
+    const src = fs.readFileSync(path.join(cssDir, file), 'utf8');
+    const layerMatch = src.match(/@layer\s+([a-z]+)\s*\{/);
+    if (!layerMatch || !validLayers.has(layerMatch[1])) {
+      unlayered.push(file);
+    }
+    if (file.endsWith('.min.css')) continue;
+    totalImportant += (src.match(/!important\b/g) || []).length;
+    for (const m of src.matchAll(/@media[^{]*\{/g)) {
+      for (const wm of m[0].matchAll(/\(\s*(?:max|min)-width:\s*(\d+px)\s*\)/g)) {
+        if (!allowedWidthBreakpoints.has(wm[1])) {
+          badBreakpoints.push(`${file}: ${wm[1]}`);
+        }
+      }
+    }
+  }
+
+  assert.deepEqual(unlayered, [], `CSS files missing valid @layer wrapper: ${unlayered.join(', ')}`);
+  assert.ok(totalImportant <= 220, `!important count regressed above ratchet cap: ${totalImportant} > 220`);
+  assert.deepEqual(badBreakpoints, [], `non-canonical @media width breakpoints found: ${badBreakpoints.join(', ')}`);
+
+  const articleCss = fs.readFileSync(path.join(cssDir, '03a-article-layout.css'), 'utf8');
+  const respCss = fs.readFileSync(path.join(cssDir, '06b-responsive-skeleton.css'), 'utf8');
+  assert.equal(/\.header\s*\{/.test(articleCss), false, '03a-article-layout.css must not own .header rules');
+  assert.equal(/\.header\s*\{/.test(respCss), false, '06b-responsive-skeleton.css must not own .header rules');
 });

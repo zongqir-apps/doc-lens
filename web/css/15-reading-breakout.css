@@ -1,3 +1,4 @@
+@layer overrides {
 /* ==========================================================================
    15-reading-breakout.css
    纯几何桌面端统一单轴阅读栏宽（700 / 780 / 960px）与容器感知大屏自适应字号
@@ -49,7 +50,7 @@
   }
 
   /* 桌面与平板正文默认读取自适应字号，用户手动 A-/A+ 时由 --article-font-size 精准覆盖 */
-  @media (min-width: 641px) {
+  @media (min-width: 769px) {
     .markdown-body {
       font-size: var(--article-font-size, var(--article-font-size-auto, 15.5px));
     }
@@ -114,4 +115,5 @@
     width: 100% !important;
     margin-inline: 0 !important;
   }
+}
 }

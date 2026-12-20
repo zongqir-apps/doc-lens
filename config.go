@@ -96,6 +96,7 @@ type RepoConfig struct {
 	Role        string   `yaml:"role,omitempty"`   // "" | "library" | "utility"
 	Accent      string   `yaml:"accent,omitempty"` // optional #RRGGBB override
 	IgnoreDirs  []string `yaml:"ignore_dirs,omitempty" json:"-"`
+	IncludeDirs []string `yaml:"include_dirs,omitempty" json:"-"`
 }
 
 func LoadConfig(configPath string) (*Config, error) {
@@ -431,6 +432,7 @@ type repoMetaFile struct {
 	Description string   `yaml:"description"`
 	RoutePrefix string   `yaml:"route_prefix"`
 	IgnoreDirs  []string `yaml:"ignore_dirs"`
+	IncludeDirs []string `yaml:"include_dirs"`
 }
 
 func normalizeRoutePrefix(p string) string {
@@ -523,6 +525,9 @@ func discoverMountRepos(reposRoot string) []RepoConfig {
 					}
 					if len(meta.IgnoreDirs) > 0 {
 						repo.IgnoreDirs = meta.IgnoreDirs
+					}
+					if len(meta.IncludeDirs) > 0 {
+						repo.IncludeDirs = meta.IncludeDirs
 					}
 					if strings.TrimSpace(meta.RoutePrefix) != "" {
 						cand := normalizeRoutePrefix(meta.RoutePrefix)

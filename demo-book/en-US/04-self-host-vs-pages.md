@@ -10,13 +10,13 @@ Keeping a tool maintainable over years means refusing to force stateful backend 
 ## When to Choose Cloudflare Pages Static Mode
 
 - You have a **finished handbook, technical guide, or column** to publish publicly with zero server cost, global CDN speed, and zero dependency on home hardware uptime.
-- You want a **login-free Live Showcase** for an open-source project so visitors can try rendering, diagrams, mindmaps, and zero-upload local file preview immediately.
+- You want a **login-free Live Showcase** for an open-source project so visitors can try rendering, diagrams, mindmaps, local **Excerpts** (saved in browser `localStorage` with 4 highlight styles and Markdown / JSON backup), and zero-upload local file preview immediately.
 
 ## When to Choose the Self-Hosted Go Binary
 
 - You need **private access control** (password auth, multi-device session revocation, and expiring passcode-protected shares for individual docs or folders).
 - You iterate rapidly on local notes and want **`fsnotify` instant live reload** without a build-and-deploy cycle.
-- You rely on **background TTS narration, listen-later queues, and cross-device scroll progress sync**.
+- You rely on **background TTS narration, listen-later queues, and cross-device cloud sync** (including reading progress, favorites, and Excerpts).
 
 ## Built-In Static Export Guardrails
 

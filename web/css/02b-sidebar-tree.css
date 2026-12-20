@@ -1,16 +1,17 @@
+@layer layout {
 /* 核心滚动视口与自适应高度（保证原生触控与滚轮流畅滚动） */
 .sidebar-scrollable-content {
   flex: 1 1 0%;
   min-height: 0;
   height: 100%;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 4px 8px 28px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  -webkit-overflow-scrolling: touch !important;
-  touch-action: pan-y !important;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   overscroll-behavior: contain;
 }
 
@@ -27,23 +28,23 @@
 }
 
 .sidebar-scrollable-content[data-active-tab="tree"] #sectionFileTree {
-  display: block !important;
-  border: none !important;
-  background: transparent !important;
-  border-radius: 0 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  height: auto !important;
-  flex: none !important;
-  flex-shrink: 0 !important;
+  display: block;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  height: auto;
+  flex: none;
+  flex-shrink: 0;
 }
 
 .sidebar-scrollable-content[data-active-tab="tree"] #sectionFileTree .sidebar-section-header {
-  background: transparent !important;
-  border: none !important;
-  border-bottom: none !important;
-  padding: 0 2px 2px !important;
-  margin-bottom: 2px !important;
+  background: transparent;
+  border: none;
+  border-bottom: none;
+  padding: 0 2px 2px;
+  margin-bottom: 2px;
   min-height: 22px;
   justify-content: flex-end;
   cursor: default;
@@ -54,10 +55,10 @@
 }
 
 .sidebar-scrollable-content[data-active-tab="tree"] #fileTreeSectionBody {
-  display: block !important;
-  padding: 0 !important;
-  height: auto !important;
-  overflow: visible !important;
+  display: block;
+  padding: 0;
+  height: auto;
+  overflow: visible;
 }
 
 /* 2. 收藏书签 Tab 独占全屏 */
@@ -68,32 +69,32 @@
 }
 
 .sidebar-scrollable-content[data-active-tab="favorites"] #sectionFavorites {
-  display: block !important;
-  border: none !important;
-  background: transparent !important;
-  border-radius: 0 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  height: auto !important;
-  flex: none !important;
-  flex-shrink: 0 !important;
+  display: block;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  height: auto;
+  flex: none;
+  flex-shrink: 0;
 }
 
 .sidebar-scrollable-content[data-active-tab="favorites"] #sectionFavorites .sidebar-section-header {
-  background: transparent !important;
-  border: none !important;
-  border-bottom: none !important;
-  padding: 2px 4px 6px !important;
-  margin-bottom: 4px !important;
+  background: transparent;
+  border: none;
+  border-bottom: none;
+  padding: 2px 4px 6px;
+  margin-bottom: 4px;
   min-height: 26px;
   cursor: default;
 }
 
 .sidebar-scrollable-content[data-active-tab="favorites"] #favoritesList {
-  display: block !important;
-  padding: 0 !important;
-  height: auto !important;
-  overflow: visible !important;
+  display: block;
+  padding: 0;
+  height: auto;
+  overflow: visible;
 }
 
 /* 3. 最近历史 Tab：支持两段式手风琴折叠与纵向顺畅滚动 */
@@ -104,40 +105,40 @@
 
 .sidebar-scrollable-content[data-active-tab="recent"] #sectionRecentReads,
 .sidebar-scrollable-content[data-active-tab="recent"] #sectionRecentCreated {
-  display: block !important;
-  border: none !important;
-  background: transparent !important;
-  border-radius: 0 !important;
-  padding: 0 !important;
-  margin-bottom: 14px !important;
-  height: auto !important;
-  flex: none !important;
-  flex-shrink: 0 !important;
+  display: block;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+  margin-bottom: 14px;
+  height: auto;
+  flex: none;
+  flex-shrink: 0;
 }
 
 .sidebar-scrollable-content[data-active-tab="recent"] .sidebar-section-header {
-  background: transparent !important;
-  border: none !important;
-  border-bottom: none !important;
-  padding: 4px 4px 6px !important;
-  margin-bottom: 4px !important;
+  background: transparent;
+  border: none;
+  border-bottom: none;
+  padding: 4px 4px 6px;
+  margin-bottom: 4px;
   min-height: 28px;
-  cursor: pointer !important;
+  cursor: pointer;
   user-select: none;
   border-radius: var(--radius-xs);
   transition: background-color var(--transition-fast);
 }
 
 .sidebar-scrollable-content[data-active-tab="recent"] .sidebar-section-header:hover {
-  background-color: var(--bg-surface-hover) !important;
+  background-color: var(--bg-surface-hover);
 }
 
 .sidebar-scrollable-content[data-active-tab="recent"] .section-toggle-chevron {
-  display: inline-flex !important;
+  display: inline-flex;
 }
 
 .sidebar-scrollable-content[data-active-tab="recent"] .sidebar-section.collapsed .section-toggle-chevron {
-  transform: rotate(-90deg) !important;
+  transform: rotate(-90deg);
 }
 
 .sidebar-scrollable-content[data-active-tab="recent"] .sidebar-section.collapsed .sidebar-section-body {
@@ -145,10 +146,10 @@
 }
 
 .sidebar-scrollable-content[data-active-tab="recent"] .sidebar-section:not(.collapsed) .sidebar-section-body {
-  display: block !important;
-  padding: 0 !important;
-  height: auto !important;
-  overflow: visible !important;
+  display: block;
+  padding: 0;
+  height: auto;
+  overflow: visible;
 }
 
 /* 侧边栏分区手风琴面板 */
@@ -260,15 +261,15 @@
 }
 
 #clearRecentReadsBtn:hover {
-  color: #ef4444 !important;
-  border-color: rgba(239, 68, 68, 0.45) !important;
-  background-color: rgba(239, 68, 68, 0.08) !important;
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.45);
+  background-color: rgba(239, 68, 68, 0.08);
 }
 
 .tree-action-icon-btn.active-fav-filter {
-  background-color: rgba(245, 158, 11, 0.16) !important;
-  color: #f59e0b !important;
-  border-color: rgba(245, 158, 11, 0.5) !important;
+  background-color: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.5);
 }
 
 .tree-action-icon-btn.active-fav-filter svg {
@@ -443,15 +444,15 @@
 }
 
 .btn-favorite-active {
-  color: #d97706 !important;
-  border-color: rgba(245, 158, 11, 0.45) !important;
-  background-color: rgba(245, 158, 11, 0.08) !important;
+  color: #d97706;
+  border-color: rgba(245, 158, 11, 0.45);
+  background-color: rgba(245, 158, 11, 0.08);
 }
 
 [data-theme="dark"] .btn-favorite-active {
-  color: #fbbf24 !important;
-  border-color: rgba(251, 191, 36, 0.45) !important;
-  background-color: rgba(251, 191, 36, 0.12) !important;
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+  background-color: rgba(251, 191, 36, 0.12);
 }
 
 .btn-favorite-active svg {
@@ -460,7 +461,7 @@
 }
 
 .btn-favorite-active:hover {
-  background-color: rgba(245, 158, 11, 0.18) !important;
+  background-color: rgba(245, 158, 11, 0.18);
 }
 
 .bookmark-type-pill {
@@ -786,4 +787,5 @@
   width: 1px;
   background-color: var(--border-default);
   opacity: 0.55;
+}
 }

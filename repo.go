@@ -556,17 +556,61 @@ func (rm *RepoManager) FindRepoByRoute(urlPath string) (*RepoConfig, string, err
 	return nil, "", errors.New("no matching repository found")
 }
 
+func buildIncludeMap(includes []string) map[string]bool {
+	if len(includes) == 0 {
+		return nil
+	}
+	m := make(map[string]bool, len(includes))
+	for _, inc := range includes {
+		clean := strings.Trim(filepath.ToSlash(filepath.Clean(filepath.FromSlash(inc))), "/")
+		if clean == "" || clean == "." {
+			continue
+		}
+		valid := true
+		for _, part := range strings.Split(clean, "/") {
+			if part == "" || part == "." || part == ".." || strings.HasPrefix(part, ".") {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			m[clean] = true
+		}
+	}
+	if len(m) == 0 {
+		return nil
+	}
+	return m
+}
+
+func isGloballyIgnoredDir(name, relSlash string, includeMap map[string]bool) bool {
+	if strings.HasPrefix(name, ".") {
+		return true
+	}
+	if ignoredDirNames[name] {
+		return !includeMap[relSlash]
+	}
+	return false
+}
+
 func isPathPermitted(repo *RepoConfig, cleanRel string) error {
 	norm := filepath.ToSlash(cleanRel)
+	includeMap := buildIncludeMap(repo.IncludeDirs)
 	parts := strings.Split(norm, "/")
+	cur := ""
 	for _, part := range parts {
 		if part == "" || part == "." {
 			continue
 		}
+		if cur == "" {
+			cur = part
+		} else {
+			cur += "/" + part
+		}
 		if strings.HasPrefix(part, ".") {
 			return errors.New("access to hidden file or directory is forbidden")
 		}
-		if ignoredDirNames[part] {
+		if isGloballyIgnoredDir(part, cur, includeMap) {
 			return fmt.Errorf("access to restricted directory '%s' is forbidden", part)
 		}
 	}
@@ -753,8 +797,9 @@ func (rm *RepoManager) scanAndStoreTree(repo *RepoConfig, forceRefresh bool, swr
 		}
 
 		ignoreMap := buildIgnoreMap(repo.IgnoreDirs)
+		includeMap := buildIncludeMap(repo.IncludeDirs)
 
-		rootNode, sErr := rm.scanDirectory(repo.Path, "", 0, maxTreeScanDepth, ignoreMap)
+		rootNode, sErr := rm.scanDirectory(repo.Path, "", 0, maxTreeScanDepth, ignoreMap, includeMap)
 		if sErr != nil {
 			if exists {
 				return c, nil
@@ -802,7 +847,7 @@ func (rm *RepoManager) GetTree(repoID string, forceRefresh bool) (*TreeNode, err
 	return cached.Root, nil
 }
 
-func (rm *RepoManager) scanDirectory(realRoot, relPath string, currentDepth, maxDepth int, ignoreMap map[string]bool) (*TreeNode, error) {
+func (rm *RepoManager) scanDirectory(realRoot, relPath string, currentDepth, maxDepth int, ignoreMap, includeMap map[string]bool) (*TreeNode, error) {
 	if currentDepth > maxDepth {
 		return nil, nil
 	}
@@ -846,7 +891,7 @@ func (rm *RepoManager) scanDirectory(realRoot, relPath string, currentDepth, max
 	var children []*TreeNode
 	for _, entry := range entries {
 		name := entry.Name()
-		if ignoredDirNames[name] || strings.HasPrefix(name, ".") {
+		if strings.HasPrefix(name, ".") {
 			continue
 		}
 
@@ -854,7 +899,7 @@ func (rm *RepoManager) scanDirectory(realRoot, relPath string, currentDepth, max
 		cleanChildRel := filepath.ToSlash(filepath.Clean(childRel))
 		cleanChildRel = strings.Trim(cleanChildRel, "/")
 
-		if ignoreMap[cleanChildRel] {
+		if isGloballyIgnoredDir(name, cleanChildRel, includeMap) || ignoreMap[cleanChildRel] {
 			continue
 		}
 
@@ -887,7 +932,7 @@ func (rm *RepoManager) scanDirectory(realRoot, relPath string, currentDepth, max
 			continue
 		}
 
-		childNode, err := rm.scanDirectory(realRoot, childRel, currentDepth+1, maxDepth, ignoreMap)
+		childNode, err := rm.scanDirectory(realRoot, childRel, currentDepth+1, maxDepth, ignoreMap, includeMap)
 		if err != nil || childNode == nil {
 			continue
 		}

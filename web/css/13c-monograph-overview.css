@@ -1,3 +1,4 @@
+@layer features {
 /* ==========================================================================
    13c-monograph-overview.css
    单刊扉页 + 内联筛选框 + 两栏书籍目录页（TOC Spread）
@@ -476,14 +477,14 @@
   }
 }
 
-@media (max-width: 920px) {
+@media (max-width: 900px) {
   .monograph-toc-spread {
     grid-template-columns: 1fr;
     gap: 26px;
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .monograph-container {
     padding: 2px 0 42px;
   }
@@ -512,4 +513,5 @@
     margin: 0;
     padding: 10px 6px;
   }
+}
 }

@@ -1,4 +1,4 @@
-
+@layer layout {
 /* ==========================================================================
    中间正文阅读区 (Craft 圆角悬浮大画布 / 移动端全幅净纸)
    ========================================================================== */
@@ -31,10 +31,6 @@
 }
 
 @media (max-width: 900px) {
-  .header {
-    border-bottom-color: var(--border-subtle);
-  }
-
   body.is-home-view .content-area {
     background-color: var(--bg-app);
   }
@@ -160,4 +156,4 @@
   vertical-align: -1px;
   flex-shrink: 0;
 }
-
+}

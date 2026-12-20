@@ -492,7 +492,10 @@ export function isCurrentDocRawMode() {
 
 export function renderDocument(doc) {
   currentDocRawMode = false;
-  if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard');
+  if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard', 'is-global-desk');
+  if (typeof document !== 'undefined' && document.body?.classList) {
+    document.body.classList.remove('is-home-view', 'is-global-desk-view', 'desk-sidebar-peek');
+  }
   if (el.articleHeader) el.articleHeader.style.display = 'block';
 
   const brandName = (typeof document !== 'undefined' && document.querySelector('.brand-name')?.textContent?.trim()) || 'DocLens';

@@ -21,10 +21,11 @@ const (
 )
 
 type repoWatchMeta struct {
-	id        string
-	realRoot  string
-	ignoreMap map[string]bool
-	mode      string // "fsnotify" | "swr"
+	id         string
+	realRoot   string
+	ignoreMap  map[string]bool
+	includeMap map[string]bool
+	mode       string // "fsnotify" | "swr"
 }
 
 // RepoWatcher 带全局 Watch 硬预算、物理路径去重、防抖合并与自动 SWR 降级的目录监听引擎
@@ -80,10 +81,11 @@ func NewRepoWatcher(parent context.Context, rm *RepoManager, cfg WatchConfig, on
 	for _, r := range rm.repos {
 		realRoot := resolveCanonicalDir(r.Path)
 		rw.repos[r.ID] = &repoWatchMeta{
-			id:        r.ID,
-			realRoot:  realRoot,
-			ignoreMap: buildIgnoreMap(r.IgnoreDirs),
-			mode:      "swr",
+			id:         r.ID,
+			realRoot:   realRoot,
+			ignoreMap:  buildIgnoreMap(r.IgnoreDirs),
+			includeMap: buildIncludeMap(r.IncludeDirs),
+			mode:       "swr",
 		}
 	}
 
@@ -128,16 +130,22 @@ func buildIgnoreMap(ignores []string) map[string]bool {
 	return m
 }
 
-func isPathIgnoredForRepo(relSlash string, ignoreMap map[string]bool) bool {
+func isPathIgnoredForRepo(relSlash string, ignoreMap, includeMap map[string]bool) bool {
 	if relSlash == "" || relSlash == "." {
 		return false
 	}
 	parts := strings.Split(relSlash, "/")
+	cur := ""
 	for _, part := range parts {
 		if part == "" || part == "." {
 			continue
 		}
-		if strings.HasPrefix(part, ".") || ignoredDirNames[part] {
+		if cur == "" {
+			cur = part
+		} else {
+			cur += "/" + part
+		}
+		if isGloballyIgnoredDir(part, cur, includeMap) {
 			return true
 		}
 	}
@@ -150,7 +158,7 @@ func isPathIgnoredForRepo(relSlash string, ignoreMap map[string]bool) bool {
 }
 
 // collectWatchableDirs 预扫描某个仓库需要监听的物理目录，一旦所需新增 watch 数超过预算即提前中止
-func (rw *RepoWatcher) collectWatchableDirsLocked(realRoot string, ignoreMap map[string]bool, remainingBudget int) ([]string, bool) {
+func (rw *RepoWatcher) collectWatchableDirsLocked(realRoot string, ignoreMap, includeMap map[string]bool, remainingBudget int) ([]string, bool) {
 	info, err := os.Stat(realRoot)
 	if err != nil || !info.IsDir() {
 		return nil, false
@@ -193,14 +201,14 @@ func (rw *RepoWatcher) collectWatchableDirsLocked(realRoot string, ignoreMap map
 				continue
 			}
 			name := entry.Name()
-			if strings.HasPrefix(name, ".") || ignoredDirNames[name] {
+			if strings.HasPrefix(name, ".") {
 				continue
 			}
 			childRel := name
 			if rel != "" {
 				childRel = rel + "/" + name
 			}
-			if ignoreMap[childRel] {
+			if isGloballyIgnoredDir(name, childRel, includeMap) || ignoreMap[childRel] {
 				continue
 			}
 			walk(childRel, depth+1)
@@ -242,7 +250,7 @@ func (rw *RepoWatcher) registerAllRepos() {
 			continue
 		}
 
-		dirs, overBudget := rw.collectWatchableDirsLocked(meta.realRoot, meta.ignoreMap, remaining)
+		dirs, overBudget := rw.collectWatchableDirsLocked(meta.realRoot, meta.ignoreMap, meta.includeMap, remaining)
 		if overBudget {
 			meta.mode = "swr"
 			slog.Info("repo exceeds watch directory budget; using on-demand SWR",
@@ -398,7 +406,7 @@ func (rw *RepoWatcher) handleEvent(event fsnotify.Event) {
 		if !ok {
 			continue
 		}
-		if isPathIgnoredForRepo(rel, meta.ignoreMap) {
+		if isPathIgnoredForRepo(rel, meta.ignoreMap, meta.includeMap) {
 			continue
 		}
 
@@ -474,11 +482,11 @@ func (rw *RepoWatcher) watchNewSubtreeLocked(meta *repoWatchMeta, absDir, relSla
 				continue
 			}
 			name := entry.Name()
-			if strings.HasPrefix(name, ".") || ignoredDirNames[name] {
-				continue
+			childRel := name
+			if curRel != "" {
+				childRel = curRel + "/" + name
 			}
-			childRel := curRel + "/" + name
-			if isPathIgnoredForRepo(childRel, meta.ignoreMap) {
+			if isGloballyIgnoredDir(name, childRel, meta.includeMap) || isPathIgnoredForRepo(childRel, meta.ignoreMap, meta.includeMap) {
 				continue
 			}
 			walk(filepath.Join(curAbs, name), childRel, curDepth+1)

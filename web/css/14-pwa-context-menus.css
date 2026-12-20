@@ -1,3 +1,4 @@
+@layer features {
 /* ==========================================================================
    PWA v3：桌面端分场景右键菜单、手机端底部操作抽屉、悬浮球工具箱与吸底划词栏
    ========================================================================== */
@@ -476,7 +477,7 @@
   min-width: 58px;
 }
 
-@media (max-width: 380px) {
+@media (max-width: 480px) {
   .quick-tools-grid {
     grid-template-columns: repeat(3, 1fr);
   }
@@ -486,4 +487,5 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
 }

@@ -1,3 +1,4 @@
+@layer components {
 /* Markdown 嵌入图片高质感渲染与点击查看 */
 .markdown-body img {
   max-width: 100%;
@@ -285,21 +286,21 @@
 /* 覆盖并统一 Prism 代码块背景与字体颜色（覆盖 Markdown 正文、代码文件与源码视图） */
 .markdown-body pre[class*="language-"],
 #articleBody pre[class*="language-"] {
-  background-color: var(--code-bg) !important;
-  color: var(--text-primary) !important;
-  margin: 0 !important;
+  background-color: var(--code-bg);
+  color: var(--text-primary);
+  margin: 0;
 }
 
 #articleBody .code-block-wrapper pre[class*="language-"] {
-  border: none !important;
+  border: none;
 }
 
 .markdown-body code[class*="language-"],
 #articleBody code[class*="language-"] {
-  color: inherit !important;
-  font-family: var(--font-mono) !important;
-  font-size: 13.5px !important;
-  text-shadow: none !important;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  text-shadow: none;
 }
 
 /* 浅色模式专属：清爽现代的 GitHub Light 语法高亮（覆盖正文与源码查看器） */
@@ -307,11 +308,11 @@
 :root:not([data-theme="dark"]) #articleBody .token.prolog,
 :root:not([data-theme="dark"]) #articleBody .token.doctype,
 :root:not([data-theme="dark"]) #articleBody .token.cdata {
-  color: #6e7781 !important;
+  color: #6e7781;
   font-style: italic;
 }
 :root:not([data-theme="dark"]) #articleBody .token.punctuation {
-  color: #24292f !important;
+  color: #24292f;
 }
 :root:not([data-theme="dark"]) #articleBody .token.property,
 :root:not([data-theme="dark"]) #articleBody .token.tag,
@@ -319,34 +320,34 @@
 :root:not([data-theme="dark"]) #articleBody .token.number,
 :root:not([data-theme="dark"]) #articleBody .token.constant,
 :root:not([data-theme="dark"]) #articleBody .token.symbol {
-  color: #0550ae !important;
+  color: #0550ae;
 }
 :root:not([data-theme="dark"]) #articleBody .token.selector,
 :root:not([data-theme="dark"]) #articleBody .token.attr-name,
 :root:not([data-theme="dark"]) #articleBody .token.string,
 :root:not([data-theme="dark"]) #articleBody .token.char,
 :root:not([data-theme="dark"]) #articleBody .token.builtin {
-  color: #0a3069 !important;
+  color: #0a3069;
 }
 :root:not([data-theme="dark"]) #articleBody .token.operator,
 :root:not([data-theme="dark"]) #articleBody .token.entity,
 :root:not([data-theme="dark"]) #articleBody .token.url {
-  color: #cf222e !important;
+  color: #cf222e;
 }
 :root:not([data-theme="dark"]) #articleBody .token.atrule,
 :root:not([data-theme="dark"]) #articleBody .token.attr-value,
 :root:not([data-theme="dark"]) #articleBody .token.keyword {
-  color: #cf222e !important;
+  color: #cf222e;
   font-weight: 600;
 }
 :root:not([data-theme="dark"]) #articleBody .token.function,
 :root:not([data-theme="dark"]) #articleBody .token.class-name {
-  color: #8250df !important;
+  color: #8250df;
 }
 :root:not([data-theme="dark"]) #articleBody .token.regex,
 :root:not([data-theme="dark"]) #articleBody .token.important,
 :root:not([data-theme="dark"]) #articleBody .token.variable {
-  color: #953800 !important;
+  color: #953800;
 }
 
 /* 行内代码：极简降噪排版（消除破坏段落阅读流的蓝色文字） */
@@ -640,4 +641,5 @@
     width: 16px;
     height: 16px;
   }
+}
 }

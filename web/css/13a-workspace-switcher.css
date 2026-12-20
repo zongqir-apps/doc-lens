@@ -1,3 +1,4 @@
+@layer features {
 /* ==========================================================================
    13-desk-switcher.css
    Linear-grade Global Reading Desk (/), Monograph Overview (/<repo>),
@@ -552,4 +553,4 @@ body.is-home-view .fab-container {
   margin-bottom: 2px;
   border-bottom: 1px solid var(--desk-hairline);
 }
-
+}

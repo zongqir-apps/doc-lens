@@ -256,7 +256,14 @@ export async function loadTree(repoID, forceRefresh = false) {
     }
     renderDocPagination();
     if (!state.currentDoc && !state.isGlobalDesk) {
-      renderWelcomeDashboard();
+      const curRepo = state.repos.find((r) => r.ID === repoID) || state.currentRepo;
+      const prefix = '/' + (curRepo?.RoutePrefix || '').replace(/^\/+|\/+$/g, '');
+      const locPath = (typeof window !== 'undefined' && window.location?.pathname)
+        ? safeDecodeURIComponent(window.location.pathname).replace(/\/+$/, '') || '/'
+        : '/';
+      if (locPath === '/' || locPath === prefix) {
+        renderWelcomeDashboard();
+      }
     }
   };
 

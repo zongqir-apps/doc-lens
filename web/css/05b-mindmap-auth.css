@@ -1,3 +1,4 @@
+@layer components {
 /* 全屏思维导图弹窗 (Mindmap Lightbox) */
 .modal-mindmap-card {
   max-width: 96vw;
@@ -57,29 +58,29 @@
 }
 
 .depth-btn {
-  padding: 3px 8px !important;
-  font-size: 11.5px !important;
-  height: 26px !important;
-  line-height: 1 !important;
-  border: 1px solid transparent !important;
-  background: transparent !important;
-  color: var(--text-secondary) !important;
-  border-radius: var(--radius-xs) !important;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  height: 26px;
+  line-height: 1;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-xs);
   cursor: pointer;
-  transition: all var(--transition-fast) !important;
+  transition: all var(--transition-fast);
 }
 
 .depth-btn:hover {
-  color: var(--text-primary) !important;
-  background-color: var(--bg-surface) !important;
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
 }
 
 .depth-btn.active {
-  background-color: var(--bg-surface) !important;
-  color: var(--accent-color, #3b82f6) !important;
-  font-weight: 600 !important;
-  border-color: var(--border-default) !important;
-  box-shadow: var(--shadow-xs) !important;
+  background-color: var(--bg-surface);
+  color: var(--accent-color, #3b82f6);
+  font-weight: 600;
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-xs);
 }
 
 .mindmap-modal-header {
@@ -106,12 +107,12 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 9px !important;
-  font-size: 11.5px !important;
-  height: 26px !important;
-  background-color: var(--bg-surface) !important;
-  border: 1px solid var(--border-default) !important;
-  color: var(--text-primary) !important;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  height: 26px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
   font-weight: 500;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -120,9 +121,9 @@
 }
 
 .mindmap-back-btn:hover {
-  background-color: var(--accent-subtle, rgba(59, 130, 246, 0.1)) !important;
-  border-color: var(--accent-color, #3b82f6) !important;
-  color: var(--accent-color, #3b82f6) !important;
+  background-color: var(--accent-subtle, rgba(59, 130, 246, 0.1));
+  border-color: var(--accent-color, #3b82f6);
+  color: var(--accent-color, #3b82f6);
 }
 
 .mindmap-breadcrumbs-track {
@@ -237,13 +238,13 @@
 
 .mindmap-pill-focus {
   background-color: rgba(59, 130, 246, 0.12);
-  color: #2563eb !important;
+  color: #2563eb;
   border-color: rgba(59, 130, 246, 0.25);
 }
 
 .mindmap-pill-focus:hover {
   background-color: #2563eb;
-  color: #fff !important;
+  color: #fff;
   border-color: #2563eb;
   box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
   transform: translateY(-1px);
@@ -251,13 +252,13 @@
 
 .mindmap-pill-locate {
   background-color: rgba(16, 185, 129, 0.12);
-  color: #059669 !important;
+  color: #059669;
   border-color: rgba(16, 185, 129, 0.25);
 }
 
 .mindmap-pill-locate:hover {
   background-color: #059669;
-  color: #fff !important;
+  color: #fff;
   border-color: #059669;
   box-shadow: 0 2px 6px rgba(16, 185, 129, 0.35);
   transform: translateY(-1px);
@@ -275,25 +276,25 @@
 
 .markmap-dark .mindmap-pill-focus {
   background-color: rgba(59, 130, 246, 0.2);
-  color: #60a5fa !important;
+  color: #60a5fa;
   border-color: rgba(96, 165, 250, 0.35);
 }
 
 .markmap-dark .mindmap-pill-focus:hover {
   background-color: #3b82f6;
-  color: #fff !important;
+  color: #fff;
   border-color: #3b82f6;
 }
 
 .markmap-dark .mindmap-pill-locate {
   background-color: rgba(16, 185, 129, 0.2);
-  color: #34d399 !important;
+  color: #34d399;
   border-color: rgba(52, 211, 153, 0.35);
 }
 
 .markmap-dark .mindmap-pill-locate:hover {
   background-color: #10b981;
-  color: #fff !important;
+  color: #fff;
   border-color: #10b981;
 }
 
@@ -365,20 +366,20 @@
 }
 
 .empty-state-close-btn {
-  padding: 6px 16px !important;
-  font-size: 12px !important;
+  padding: 6px 16px;
+  font-size: 12px;
   border-radius: var(--radius-sm);
-  background-color: var(--bg-surface) !important;
-  border: 1px solid var(--border-default) !important;
-  color: var(--text-primary) !important;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
   cursor: pointer;
   transition: all var(--transition-fast);
 }
 
 .empty-state-close-btn:hover {
-  background-color: var(--bg-surface-hover) !important;
-  border-color: var(--accent-color, #3b82f6) !important;
-  color: var(--accent-color, #3b82f6) !important;
+  background-color: var(--bg-surface-hover);
+  border-color: var(--accent-color, #3b82f6);
+  color: var(--accent-color, #3b82f6);
 }
 
 .mindmap-loading {
@@ -562,4 +563,5 @@
   color: #ef4444;
   font-size: 12px;
   margin-top: 8px;
+}
 }

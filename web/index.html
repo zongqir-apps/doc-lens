@@ -496,28 +496,32 @@
       <div class="toc-resizer" id="tocResizer" title="按住左右拖拽伸缩宽度，双击恢复默认宽度"></div>
 
       <div class="toc-header">
-        <div class="toc-header-title">
-          <div class="toc-mode-tabs" id="tocModeTabs" role="tablist" style="display:none;">
-            <button type="button" class="toc-mode-tab active" data-toc-tab="toc" role="tab" aria-selected="true" data-i18n="excerpts.tabToc">大纲</button>
-            <button type="button" class="toc-mode-tab" data-toc-tab="excerpts" role="tab" aria-selected="false">
-              <span data-i18n="excerpts.tabExcerpts">摘录</span>
-              <span class="toc-mode-count" id="tocExcerptsCount" style="display:none;">0</span>
+        <div class="toc-header-top">
+          <div class="toc-header-title">
+            <div class="toc-mode-tabs" id="tocModeTabs" role="tablist" style="display:none;">
+              <button type="button" class="toc-mode-tab active" data-toc-tab="toc" role="tab" aria-selected="true" data-i18n="excerpts.tabToc">大纲</button>
+              <button type="button" class="toc-mode-tab" data-toc-tab="excerpts" role="tab" aria-selected="false">
+                <span data-i18n="excerpts.tabExcerpts">摘录</span>
+                <span class="toc-mode-count" id="tocExcerptsCount" style="display:none;">0</span>
+              </button>
+            </div>
+            <span class="toc-title-fallback" id="tocFallbackTitle" style="display:none;">
+              <i data-lucide="list" width="14" height="14"></i>
+              <span data-i18n="toc.pageNav">本页导航</span>
+            </span>
+          </div>
+          <div class="toc-header-actions">
+            <button type="button" class="toc-collapse-btn" id="tocCollapseBtn" title="收起本页导航 (Alt+T)" aria-label="收起本页导航" data-i18n-title="toc.collapseTocTitle" data-i18n-aria="toc.collapseTocTitle">
+              <i data-lucide="chevrons-right" width="13" height="13" stroke-width="2.2"></i>
             </button>
           </div>
-          <span class="toc-title-fallback" id="tocFallbackTitle" style="display:none;">
-            <i data-lucide="list" width="14" height="14"></i>
-            <span data-i18n="toc.pageNav">本页导航</span>
-          </span>
         </div>
-        <div class="toc-header-actions">
+        <div class="toc-level-row">
           <div class="toc-level-ctrl" id="tocLevelCtrl" style="display:none;">
             <button type="button" class="toc-level-btn" data-level="1" title="仅显示一级大章节 (快速收缩)" data-i18n="toc.tocLevel1" data-i18n-title="toc.tocLevel1Title">1级</button>
             <button type="button" class="toc-level-btn active" data-level="2" title="显示一二级章节" data-i18n="toc.tocLevel2" data-i18n-title="toc.tocLevel2Title">2级</button>
             <button type="button" class="toc-level-btn" data-level="all" title="展开全部层级" data-i18n="toc.tocLevelAll" data-i18n-title="toc.tocLevelAllTitle">全部</button>
           </div>
-          <button type="button" class="toc-collapse-btn" id="tocCollapseBtn" title="收起本页导航 (Alt+T)" aria-label="收起本页导航" data-i18n-title="toc.collapseTocTitle" data-i18n-aria="toc.collapseTocTitle">
-            <i data-lucide="chevrons-right" width="13" height="13" stroke-width="2.2"></i>
-          </button>
         </div>
       </div>
       <div class="toc-container">
@@ -563,20 +567,26 @@
             <span data-i18n="toc.pageNav">本页导航</span>
           </span>
         </span>
-        <button type="button" class="btn btn-sm btn-mobile-mindmap" id="mobileMindmapBtn" title="查看文章思维导图（层级大纲脑图）" data-i18n-title="article.mindmapTitle">
-          <i data-lucide="network" width="13" height="13" stroke-width="2"></i>
-          <span data-i18n="article.mindmapShort">导图</span>
-        </button>
-        <div class="toc-level-ctrl" id="mobileTocLevelCtrl" style="display:none;margin-left:auto;margin-right:12px;">
-          <button type="button" class="toc-level-btn active" data-level="1" title="仅显示一级大纲 (快速收缩)" data-i18n="toc.tocLevel1" data-i18n-title="toc.tocLevel1Title">1级</button>
-          <button type="button" class="toc-level-btn" data-level="2" title="显示一二级大纲" data-i18n="toc.tocLevel2" data-i18n-title="toc.tocLevel2Title">2级</button>
-          <button type="button" class="toc-level-btn" data-level="all" title="展开全部" data-i18n="toc.tocLevelAll" data-i18n-title="toc.tocLevelAllTitle">全部</button>
+        <div class="mobile-toc-header-actions">
+          <span class="mobile-toc-mindmap-slot">
+            <button type="button" class="btn btn-sm btn-mobile-mindmap" id="mobileMindmapBtn" title="查看文章思维导图（层级大纲脑图）" data-i18n-title="article.mindmapTitle">
+              <i data-lucide="network" width="13" height="13" stroke-width="2"></i>
+              <span data-i18n="article.mindmapShort">导图</span>
+            </button>
+          </span>
+          <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
+            <i data-lucide="x" width="16" height="16"></i>
+          </button>
         </div>
-        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
-          <i data-lucide="x" width="16" height="16"></i>
-        </button>
       </div>
       <div class="modal-body" style="padding-top:4px;">
+        <div class="mobile-toc-level-row">
+          <div class="toc-level-ctrl" id="mobileTocLevelCtrl" style="display:none;">
+            <button type="button" class="toc-level-btn active" data-level="1" title="仅显示一级大纲 (快速收缩)" data-i18n="toc.tocLevel1" data-i18n-title="toc.tocLevel1Title">1级</button>
+            <button type="button" class="toc-level-btn" data-level="2" title="显示一二级大纲" data-i18n="toc.tocLevel2" data-i18n-title="toc.tocLevel2Title">2级</button>
+            <button type="button" class="toc-level-btn" data-level="all" title="展开全部" data-i18n="toc.tocLevelAll" data-i18n-title="toc.tocLevelAllTitle">全部</button>
+          </div>
+        </div>
         <ul id="mobileTocList" class="mobile-toc-list"></ul>
         <div class="toc-excerpts-panel" id="mobileTocExcerptsPanel" style="display:none;">
           <div class="toc-excerpts-list" id="mobileTocExcerptsList"></div>
