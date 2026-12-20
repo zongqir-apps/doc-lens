@@ -212,6 +212,11 @@ export function renderFavorites() {
     card.className = 'recent-item-card' + (isDir ? ' favorite-dir-card' : '');
     if (!isDir && state.currentPath === item.path) card.classList.add('active');
     card.href = item.fullRoute || item.path;
+    card.dataset.ctxType = isDir ? 'dir' : 'file';
+    card.dataset.ctxPath = item.path || '';
+    card.dataset.ctxFullRoute = item.fullRoute || item.path || '';
+    card.dataset.ctxRepoId = item.repoId || '';
+    card.dataset.ctxName = item.name || '';
 
     const timeAgo = formatTimeAgo(item.timestamp);
     const matchedRepo = item.repoId ? (state.repos || []).find(r => r.ID === item.repoId) : findRepoForRoute(item.fullRoute || item.path);
@@ -335,6 +340,10 @@ export function renderRecentReads() {
     card.className = 'recent-item-card';
     if (state.currentPath === item.path) card.classList.add('active');
     card.href = item.path;
+    card.dataset.ctxType = 'file';
+    card.dataset.ctxFullRoute = item.path || '';
+    card.dataset.ctxRepoId = item.repoId || '';
+    card.dataset.ctxName = item.name || '';
 
     const timeAgo = formatTimeAgo(item.timestamp);
     const dirPath = item.path.split('/').slice(0, -1).join('/') || '/';
@@ -410,6 +419,11 @@ export async function loadRecentCreated(repoID) {
       card.className = 'recent-item-card';
       if (state.currentPath === f.full_route) card.classList.add('active');
       card.href = f.full_route;
+      card.dataset.ctxType = 'file';
+      card.dataset.ctxPath = f.path || '';
+      card.dataset.ctxFullRoute = f.full_route || '';
+      card.dataset.ctxRepoId = repoID || '';
+      card.dataset.ctxName = f.name || '';
 
       const timeAgo = formatTimeAgo(f.mod_time * 1000);
       const dirPath = f.path.split('/').slice(0, -1).join('/') || '/';

@@ -27,11 +27,25 @@ export function syncFabPosition() {
 
 let isFabDragging = false;
 let fabJustDragged = false;
+let fabJustLongPressed = false;
+let fabLongPressHandler = null;
+let fabOpenTocHandler = null;
+
+export function registerFabLongPressHandler(fn) {
+  fabLongPressHandler = typeof fn === 'function' ? fn : null;
+}
+
+export function registerFabOpenTocHandler(fn) {
+  fabOpenTocHandler = typeof fn === 'function' ? fn : null;
+}
 
 export function initFabDragAndPosition() {
   if (el.fabTocBtn) {
     el.fabTocBtn.addEventListener('click', () => {
-      if (fabJustDragged) return;
+      if (fabJustDragged || fabJustLongPressed) return;
+      if (typeof fabOpenTocHandler === 'function') {
+        try { fabOpenTocHandler(); } catch (_) {}
+      }
       openModal(el.mobileTocModal);
       requestAnimationFrame(() => {
         const activeLink = el.mobileTocList?.querySelector('.mobile-toc-link.active');
@@ -71,10 +85,19 @@ export function initFabDragAndPosition() {
   let startY = 0;
   let initialLeft = 0;
   let initialTop = 0;
+  let longPressTimer = null;
+
+  const clearLongPress = () => {
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+  };
 
   const onPointerDown = (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     isFabDragging = false;
+    fabJustLongPressed = false;
     startX = e.clientX;
     startY = e.clientY;
 
@@ -83,6 +106,25 @@ export function initFabDragAndPosition() {
     initialTop = rect.top;
 
     container.classList.remove('is-snapping');
+    clearLongPress();
+    if (typeof fabLongPressHandler === 'function') {
+      longPressTimer = setTimeout(() => {
+        longPressTimer = null;
+        if (isFabDragging) return;
+        fabJustLongPressed = true;
+        try {
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(12);
+          }
+        } catch (_) {}
+        try {
+          fabLongPressHandler();
+        } catch (_) {}
+        setTimeout(() => {
+          fabJustLongPressed = false;
+        }, 400);
+      }, 420);
+    }
 
     window.addEventListener('pointermove', onPointerMove, { passive: false });
     window.addEventListener('pointerup', onPointerUp);
@@ -96,6 +138,8 @@ export function initFabDragAndPosition() {
 
     if (!isFabDragging) {
       if (dist > 6) {
+        clearLongPress();
+        if (fabJustLongPressed) return;
         isFabDragging = true;
         container.classList.add('is-dragging');
         container.classList.remove('is-snapping');
@@ -128,6 +172,7 @@ export function initFabDragAndPosition() {
   };
 
   const onPointerUp = (e) => {
+    clearLongPress();
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('pointercancel', onPointerUp);
@@ -162,9 +207,9 @@ export function initFabDragAndPosition() {
 
   container.addEventListener('pointerdown', onPointerDown);
 
-  // 捕获阶段拦截点击，严防拖拽松手时意外触发弹窗
+  // 捕获阶段拦截点击，严防拖拽松手或长按松手时意外触发弹窗
   container.addEventListener('click', (e) => {
-    if (fabJustDragged) {
+    if (fabJustDragged || fabJustLongPressed) {
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();

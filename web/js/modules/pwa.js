@@ -1,9 +1,11 @@
 import { fetchServerVersion } from './api.js';
 import { showConfirmDialog } from './dialog.js';
 import { initPodcastSheetAndSleepTimer, toggleListenQueue } from './listen-queue.js';
+import { initPwaContextMenus } from './pwa-context-ui.js';
 import { initMobileImmersiveHeader, initMobileKeyboardGuard, initMobileSheetAndDrawerGestures, initSwipeChapterGesture } from './pwa-mobile.js';
 import { initOfflineShelfEvents, openOfflineShelfModal } from './pwa-offline.js';
 import { initSelectionActionPopover } from './pwa-selection.js';
+import { routeTo } from './reader.js';
 import { openQuickSearchModal } from './search.js';
 import { audioState, offlineCachedAudioUrls, pwaState, state } from './state.js';
 import { copyTextToClipboard } from './utils.js';
@@ -325,6 +327,67 @@ function resolveDefaultSelectMode() {
   return 'selectable';
 }
 
+export function getSelectLockMode() {
+  if (typeof document !== 'undefined') {
+    return document.documentElement.classList.contains('reading-select-lock') ? 'locked' : 'selectable';
+  }
+  return resolveDefaultSelectMode();
+}
+
+export function canUseNativeShare() {
+  return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+}
+
+export async function shareViaSystem({ title = '', text = '', url = '', files = null } = {}) {
+  if (!canUseNativeShare()) {
+    return { ok: false, unsupported: true };
+  }
+  const payload = {};
+  if (title) payload.title = String(title);
+  if (text) payload.text = String(text);
+  if (url) payload.url = String(url);
+  if (Array.isArray(files) && files.length > 0 && typeof navigator.canShare === 'function') {
+    try {
+      if (navigator.canShare({ files })) {
+        payload.files = files;
+      }
+    } catch (_) {}
+  }
+  try {
+    await navigator.share(payload);
+    return { ok: true };
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      return { ok: false, cancelled: true };
+    }
+    return { ok: false, error: err };
+  }
+}
+
+export function resolveLastReadRoute(storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  if (!storage || typeof storage.getItem !== 'function') return '';
+  try {
+    const raw = storage.getItem('doc_lens_recent_reads');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const sorted = [...parsed]
+          .filter((item) => item && typeof item.path === 'string' && item.path && item.path !== '/')
+          .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        if (sorted.length > 0) return sorted[0].path;
+      }
+    }
+  } catch (_) {}
+  try {
+    const lastRepo = storage.getItem('doc_lens_last_repo');
+    if (lastRepo) {
+      const lastActive = storage.getItem('doc_lens_last_active_' + lastRepo);
+      if (lastActive && lastActive !== '/') return lastActive;
+    }
+  } catch (_) {}
+  return '';
+}
+
 export function applyReadingSelectLock(mode, notify = false) {
   const normalized = mode === 'locked' ? 'locked' : 'selectable';
   if (typeof document !== 'undefined') {
@@ -407,18 +470,8 @@ export async function refreshPwaDiagnostics(probeManifest = false) {
 }
 
 function initNativeBrowserMenuGuard() {
-  // 除输入框外全站拦截原生右键/长按浏览器菜单（避免浏览器「问AI/Copilot/审查」打扰阅读）；
-  // 移动端开启「防弹窗锁」后，正文同时禁用原生选字以根除 HyperOS/Android ActionMode 系统条。
-  const isEditableInput = (target) => {
-    if (!target || target.nodeType !== 1) return false;
-    return !!target.closest('input, textarea, [contenteditable="true"]');
-  };
-
-  document.addEventListener('contextmenu', (e) => {
-    if (!isEditableInput(e.target)) {
-      e.preventDefault();
-    }
-  });
+  // 桌面端提供分场景右键菜单（按住 Shift+右键 放行浏览器原菜单），移动端拦截原生菜单改由受控长按底部抽屉承接
+  initPwaContextMenus();
 
   // 阻止导航链接、按钮、图标、正文图片与侧边栏项被拖拽弹出浏览器幽灵预览
   document.addEventListener('dragstart', (e) => {
@@ -441,7 +494,15 @@ export function handlePwaShortcutAction() {
     const cleanSearch = params.toString();
     const nextUrl = window.location.pathname + (cleanSearch ? '?' + cleanSearch : '') + window.location.hash;
     replaceAppHistory(nextUrl);
-    if (action === 'search') {
+    if (action === 'resume') {
+      const t = window.t || ((k) => k);
+      const targetRoute = resolveLastReadRoute();
+      if (targetRoute) {
+        setTimeout(() => routeTo(targetRoute, true, { restoreScroll: true }), 80);
+      } else {
+        setTimeout(() => showPwaToast(t('pwa.resumeNoneToast'), 2800), 120);
+      }
+    } else if (action === 'search') {
       setTimeout(() => openQuickSearchModal(), 120);
     } else if (action === 'listen') {
       setTimeout(() => toggleListenQueue(), 120);
@@ -456,11 +517,18 @@ export function handlePwaShortcutAction() {
       const combined = parts.join('\n');
       if (combined) {
         setTimeout(async () => {
-          const copied = await copyTextToClipboard(combined);
-          if (copied) {
-            showPwaToast(t('pwa.shareTargetCopiedToast'), 3200);
-          } else {
-            openQuickSearchModal(sharedTitle || sharedText.slice(0, 40));
+          const copiedInitial = await copyTextToClipboard(combined);
+          const wantSearch = await showConfirmDialog({
+            title: t('pwa.shareTargetDialogTitle'),
+            message: combined.slice(0, 360) + (copiedInitial ? `\n\n(${t('pwa.shareTargetCopiedShort')})` : ''),
+            confirmText: t('pwa.shareTargetSearchBtn'),
+            cancelText: copiedInitial ? t('common.close') : t('pwa.shareTargetCopyBtn')
+          });
+          if (wantSearch) {
+            openQuickSearchModal((sharedTitle || sharedText || sharedUrl).slice(0, 48));
+          } else if (!copiedInitial) {
+            const copied = await copyTextToClipboard(combined);
+            if (copied) showPwaToast(t('pwa.shareTargetCopiedToast'), 3000);
           }
         }, 150);
       }

@@ -251,7 +251,7 @@ test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide i
     const rel = path.relative(repoRoot, file);
     if (src.includes('dl-icon')) strayDlIcons.push(rel);
     for (const m of src.matchAll(/<svg\b[^>]*>/g)) {
-      if (m[0].includes('id="mindmapSvg"')) continue;
+      if (m[0].includes('id="mindmapSvg"') || m[0].includes('class="brand-logo-svg"')) continue;
       rawSvgs.push(`${rel}: ${m[0].slice(0, 70)}`);
     }
     if (file.endsWith('index.html')) {
@@ -286,7 +286,7 @@ test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide i
     if (src.includes('dl-icon')) strayDlIcons.push(`web/css/${cssFile}`);
   }
 
-  assert.equal(htmlLucideCount, 123, `expected 123 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
+  assert.equal(htmlLucideCount, 127, `expected 127 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
   assert.deepEqual(rawSvgs, [], `found unmigrated raw <svg> tags:\n${rawSvgs.join('\n')}`);
   assert.deepEqual(unknownIcons, [], `found invalid Lucide icon names:\n${unknownIcons.join('\n')}`);
   assert.deepEqual(strayDlIcons, [], `found leftover dl-icon references:\n${strayDlIcons.join('\n')}`);

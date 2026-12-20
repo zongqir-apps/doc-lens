@@ -34,6 +34,12 @@
   ],
   "shortcuts": [
     {
+      "name": "继续上次阅读",
+      "short_name": "续读",
+      "url": "/?action=resume",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
       "name": "快速搜索文档",
       "short_name": "搜索",
       "url": "/?action=search",

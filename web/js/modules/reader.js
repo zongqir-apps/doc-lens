@@ -355,10 +355,11 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
   };
 
   // 1. 内存层 / SessionStorage 命中：0ms 秒开；超过 20 秒未校验则后台条件刷新（If-None-Match 304 零重绘）
+  const forceRefresh = Boolean(routeOpts && routeOpts.forceRefresh);
   let hasLocalDoc = false;
   let prevDoc = null;
   let localEtag = '';
-  if (state.docCache.has(decodedPath)) {
+  if (!forceRefresh && state.docCache.has(decodedPath)) {
     const memEntry = getMemoryDocEntry(decodedPath);
     const memDoc = memEntry?.doc;
     const meta = memEntry?.meta;
@@ -369,7 +370,7 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
     if (meta && (Date.now() - meta.ts) < DOC_REVALIDATE_MS) {
       return;
     }
-  } else {
+  } else if (!forceRefresh) {
     const local = getStoredDoc(decodedPath);
     if (local && local.data) {
       prevDoc = local.data;
@@ -394,8 +395,8 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
   try {
     const res = await fetchDocument(decodedPath, {
       signal: controller ? controller.signal : null,
-      revalidate: hasLocalDoc,
-      etag: localEtag
+      revalidate: hasLocalDoc || forceRefresh,
+      etag: forceRefresh ? '' : localEtag
     });
     if (loadSeq !== state.routeLoadSeq || state.currentPath !== decodedPath) {
       return;
@@ -447,7 +448,35 @@ function closeArticleMoreMenu() {
   if (btn) btn.setAttribute('aria-expanded', 'false');
 }
 
+let currentDocRawMode = false;
+
+export function toggleCurrentDocRawMode() {
+  const doc = state.currentDoc;
+  if (!doc || doc.type !== 'markdown' || !el.articleBody) return false;
+  const t = window.t || ((k) => k);
+  currentDocRawMode = !currentDocRawMode;
+  const label = document.getElementById('moreToggleRawLabel');
+  if (label) label.textContent = currentDocRawMode ? t('article.viewRendered') : t('article.viewRawSource');
+  if (currentDocRawMode) {
+    el.articleBody.innerHTML = `<pre class="raw-source-pre"><code class="language-markdown">${escapeHtml(doc.content || '')}</code></pre>`;
+    if (window.Prism) {
+      const codeEl = el.articleBody.querySelector('code');
+      if (codeEl) {
+        try { Prism.highlightElement(codeEl); } catch (_) {}
+      }
+    }
+  } else {
+    renderMarkdownDoc(doc.content, doc.frontmatter, doc.raw_frontmatter);
+  }
+  return currentDocRawMode;
+}
+
+export function isCurrentDocRawMode() {
+  return currentDocRawMode;
+}
+
 export function renderDocument(doc) {
+  currentDocRawMode = false;
   if (el.articleContainer) el.articleContainer.classList.remove('is-dashboard');
   if (el.articleHeader) el.articleHeader.style.display = 'block';
 
@@ -578,23 +607,9 @@ export function renderDocument(doc) {
     document.addEventListener('click', closeMoreMenuListener);
   }
 
-  let isRawMode = false;
   document.getElementById('moreToggleRawBtn')?.addEventListener('click', () => {
     closeArticleMoreMenu();
-    isRawMode = !isRawMode;
-    const label = document.getElementById('moreToggleRawLabel');
-    if (label) label.textContent = isRawMode ? t('article.viewRendered') : t('article.viewRawSource');
-    if (isRawMode) {
-      el.articleBody.innerHTML = `<pre class="raw-source-pre"><code class="language-markdown">${escapeHtml(doc.content || '')}</code></pre>`;
-      if (window.Prism) {
-        const codeEl = el.articleBody.querySelector('code');
-        if (codeEl) {
-          try { Prism.highlightElement(codeEl); } catch (_) {}
-        }
-      }
-    } else {
-      renderMarkdownDoc(doc.content, doc.frontmatter, doc.raw_frontmatter);
-    }
+    toggleCurrentDocRawMode();
   });
 
   document.getElementById('moreCopyMdBtn')?.addEventListener('click', async () => {

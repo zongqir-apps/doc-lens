@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-title" content="DocLens">
   <title>DocLens - 技术知识库与代码投影引擎</title>
   <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261026_2145">
-  <link rel="alternate icon" type="image/x-icon" href="/favicon.ico?v=20261026_2145">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="alternate icon" type="image/x-icon" href="/favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/css/01-base-header.css">
   <link rel="stylesheet" href="/css/prism.min.css">
@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="/css/13a-workspace-switcher.css">
   <link rel="stylesheet" href="/css/13b-global-desk.css">
   <link rel="stylesheet" href="/css/13c-monograph-overview.css">
+  <link rel="stylesheet" href="/css/14-pwa-context-menus.css">
   <script data-cfasync="false" defer src="/js/markdown-it.min.js"></script>
   <script data-cfasync="false" defer src="/js/markdown-it-task-lists.min.js"></script>
   <script data-cfasync="false" defer src="/js/purify.min.js"></script>
@@ -59,7 +60,21 @@
       </button>
       <a href="/" class="brand-title">
         <div class="brand-logo-icon">
-          <i data-lucide="book-open" width="17" height="17" stroke-width="2.1"></i>
+          <svg class="brand-logo-svg" viewBox="0 0 512 512" width="28" height="28" aria-hidden="true">
+            <defs>
+              <linearGradient id="doclensHeaderMint" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#14b8a6"/>
+                <stop offset="100%" stop-color="#0ea5e9"/>
+              </linearGradient>
+            </defs>
+            <path d="M 128.8,16.0 L 383.2,16.0 C 471.0,16.0 496.0,41.0 496.0,128.8 L 496.0,383.2 C 496.0,471.0 471.0,496.0 383.2,496.0 L 128.8,496.0 C 41.0,496.0 16.0,471.0 16.0,383.2 L 16.0,128.8 C 16.0,41.0 41.0,16.0 128.8,16.0 Z" fill="#f8fafc"/>
+            <path d="M 130.4,19.0 L 381.6,19.0 C 468.4,19.0 493.0,43.6 493.0,130.4 L 493.0,381.6 C 493.0,468.4 468.4,493.0 381.6,493.0 L 130.4,493.0 C 43.6,493.0 19.0,468.4 19.0,381.6 L 19.0,130.4 C 19.0,43.6 43.6,19.0 130.4,19.0 Z" fill="none" stroke="#cbd5e1" stroke-width="6"/>
+            <rect x="166" y="88" width="232" height="316" rx="44" transform="rotate(11 282 246)" fill="#99f6e4" fill-opacity="0.92"/>
+            <path d="M 134 110 L 240 110 C 328 110 388 168 388 256 C 388 344 328 402 240 402 L 134 402 Q 112 402 112 380 L 112 132 Q 112 110 134 110 Z" fill="url(#doclensHeaderMint)"/>
+            <path d="M 188 174 L 238 174 C 288 174 320 204 320 256 C 320 308 288 338 238 338 L 188 338 Q 178 338 178 328 L 178 184 Q 178 174 188 174 Z" fill="#ffffff"/>
+            <rect x="206" y="218" width="68" height="24" rx="12" fill="#0ea5e9"/>
+            <rect x="206" y="262" width="46" height="24" rx="12" fill="#2dd4bf"/>
+          </svg>
         </div>
         <span class="brand-name">DocLens</span>
         <span class="shared-reader-badge" id="sharedBadge" style="display:none;" data-i18n="header.sharedBadge">分享</span>
@@ -525,6 +540,7 @@
       <div class="modal-body" style="padding-top:4px;">
         <ul id="mobileTocList" class="mobile-toc-list"></ul>
       </div>
+      <div class="toc-sheet-quickbar" id="mobileTocQuickBar" style="display:none;" role="toolbar" aria-label="阅读快捷工具" data-i18n-aria="pwa.quickToolsTitle"></div>
     </div>
   </div>
 
@@ -622,6 +638,10 @@
               <button type="button" class="btn btn-secondary btn-copy-share-safe" id="safeCopyShareBtn" title="仅复制安全短链（不含密码），访客必须手动输入密码阅读" style="display:none;" data-i18n-title="share.safeCopyTitle">
                 <i data-lucide="lock" width="13" height="13" stroke-width="2.2"></i>
                 <span id="safeCopyBtnText" data-i18n="share.safeCopyBtn">安全复制</span>
+              </button>
+              <button type="button" class="btn btn-secondary btn-native-share" id="shareNativeBtn" title="调用系统分享面板转发" style="display:none;" data-i18n-title="pwa.ctxNativeShare">
+                <i data-lucide="send" width="13" height="13" stroke-width="2.1"></i>
+                <span data-i18n="pwa.ctxNativeShare">系统转发</span>
               </button>
             </div>
           </div>
@@ -1082,8 +1102,12 @@
   <!-- 左右滑切篇手势指示胶囊 -->
   <div class="swipe-nav-hint" id="swipeNavHint" style="display:none;" aria-hidden="true"></div>
 
-  <!-- 正文划词轻量动作浮层（复制引用 / 站内搜 / 复制给 Paseo AI） -->
+  <!-- 正文划词快捷动作栏（桌面跟随选区 / 手机固定吸底停靠） -->
   <div class="selection-action-popover" id="selectionActionPopover" style="display:none;" role="toolbar" aria-label="划词快捷操作" data-i18n-aria="pwa.selToolbarAria">
+    <button type="button" class="sel-act-btn" id="selCopyPlainBtn" title="复制纯文本" data-i18n-title="pwa.ctxCopyPlain">
+      <i data-lucide="copy" width="13.5" height="13.5"></i>
+      <span data-i18n="pwa.selCopyPlain">复制</span>
+    </button>
     <button type="button" class="sel-act-btn" id="selCopyQuoteBtn" title="复制带来源引用" data-i18n-title="pwa.selCopyQuoteTitle">
       <i data-lucide="quote" width="13.5" height="13.5"></i>
       <span data-i18n="pwa.selCopyQuote">引用</span>
@@ -1092,10 +1116,54 @@
       <i data-lucide="search" width="13.5" height="13.5"></i>
       <span data-i18n="pwa.selSearch">站内搜</span>
     </button>
-    <button type="button" class="sel-act-btn sel-act-ai" id="selCopyPromptBtn" title="复制含文档路径的提示词，粘贴到 Paseo 对话即可继续讨论或改稿" data-i18n-title="pwa.selCopyForAiTitle">
+    <button type="button" class="sel-act-btn sel-act-ai" id="selCopyPromptBtn" title="复制含文档路径的提示词，粘贴到 AI 对话即可继续讨论或改稿" data-i18n-title="pwa.selCopyForAiTitle">
       <i data-lucide="sparkles" width="13.5" height="13.5"></i>
       <span data-i18n="pwa.selCopyForAi">给 AI</span>
     </button>
+    <button type="button" class="sel-act-btn sel-act-dismiss" id="selDismissBtn" style="display:none;" aria-label="取消选中" title="取消选中" data-i18n-aria="common.close" data-i18n-title="common.close">
+      <i data-lucide="x" width="13.5" height="13.5" stroke-width="2.2"></i>
+    </button>
+  </div>
+
+  <!-- 桌面端分场景右键上下文菜单 -->
+  <div class="doc-context-menu" id="docContextMenu" style="display:none;" role="menu" aria-label="快捷操作菜单" data-i18n-aria="pwa.ctxMenuAria"></div>
+
+  <!-- 手机端对象长按操作抽屉 (Bottom Action Sheet) -->
+  <div class="modal-overlay" id="mobileActionSheet">
+    <div class="modal-card bottom-sheet-card action-sheet-card" role="dialog" aria-modal="true" aria-label="对象快捷操作" data-i18n-aria="pwa.ctxSheetFallbackTitle">
+      <div class="drag-handle"></div>
+      <div class="modal-header action-sheet-header">
+        <div class="action-sheet-heading">
+          <div class="action-sheet-title" id="mobileActionSheetTitle" data-i18n="pwa.ctxSheetFallbackTitle">快捷操作</div>
+          <div class="action-sheet-sub" id="mobileActionSheetSub" style="display:none;"></div>
+        </div>
+        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
+          <i data-lucide="x" width="16" height="16"></i>
+        </button>
+      </div>
+      <div class="modal-body action-sheet-body">
+        <div class="action-sheet-list" id="mobileActionSheetList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 手机端阅读快捷工具箱抽屉 (长按悬浮球 / 大纲抽屉底部「更多」唤起) -->
+  <div class="modal-overlay" id="mobileQuickToolsSheet">
+    <div class="modal-card bottom-sheet-card quick-tools-card" role="dialog" aria-modal="true" aria-label="阅读快捷工具" data-i18n-aria="pwa.quickToolsTitle">
+      <div class="drag-handle"></div>
+      <div class="modal-header">
+        <span class="modal-title-with-icon quick-tools-title-wrap">
+          <span class="quick-tools-title-text" id="mobileQuickToolsTitle" data-i18n="pwa.quickToolsTitle">阅读快捷工具</span>
+        </span>
+        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
+          <i data-lucide="x" width="16" height="16"></i>
+        </button>
+      </div>
+      <div class="modal-body quick-tools-body">
+        <div class="quick-tools-grid" id="mobileQuickToolsGrid"></div>
+        <div class="quick-tools-controls" id="mobileQuickToolsControls"></div>
+      </div>
+    </div>
   </div>
 
   <!-- 离线书架与存储管理模态框 -->

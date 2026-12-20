@@ -1,16 +1,18 @@
 import { computePosition, flip, offset, shift } from './floating-ui.js';
-import { showPwaToast } from './pwa.js';
+import { isMobilePwaDevice, showPwaToast } from './pwa.js';
 import { copyContextForAgent } from './reader.js';
 import { openQuickSearchModal, switchSearchMode } from './search.js';
 import { el, state } from './state.js';
 import { cleanDocTitle, copyTextToClipboard } from './utils.js';
 
-// 正文划词轻量动作浮层（复制带源引用 / 站内搜 / 复制给 Paseo AI）
+// 正文划词动作栏（桌面端：Floating UI 跟随选区气泡；移动端：固定吸底停靠栏，避开系统原生选字条重叠）
 export function initSelectionActionPopover() {
   const pop = document.getElementById('selectionActionPopover');
+  const copyPlainBtn = document.getElementById('selCopyPlainBtn');
   const copyBtn = document.getElementById('selCopyQuoteBtn');
   const searchBtn = document.getElementById('selSearchBtn');
   const aiBtn = document.getElementById('selCopyPromptBtn');
+  const dismissBtn = document.getElementById('selDismissBtn');
   if (!pop) return;
 
   let currentSelectedText = '';
@@ -20,6 +22,7 @@ export function initSelectionActionPopover() {
   const hidePopover = () => {
     positionSeq += 1;
     pop.style.display = 'none';
+    pop.classList.remove('is-mobile-dock', 'has-audio-bar');
     currentSelectedText = '';
   };
 
@@ -59,9 +62,25 @@ export function initSelectionActionPopover() {
     if (aiBtn) {
       aiBtn.style.display = !state.isShareMode ? 'inline-flex' : 'none';
     }
+
+    const useMobileDock = isMobilePwaDevice();
+    pop.classList.toggle('is-mobile-dock', useMobileDock);
+    if (dismissBtn) {
+      dismissBtn.style.display = useMobileDock ? 'inline-flex' : 'none';
+    }
     pop.style.display = 'flex';
 
-    // 使用 Floating UI 虚拟参考元素，自动完成视口防溢出、上下翻转与边缘偏移修正
+    if (useMobileDock) {
+      pop.style.left = '';
+      pop.style.top = '';
+      const audioBar = document.getElementById('docAudioBar');
+      const hasAudioBar = Boolean(audioBar && getComputedStyle(audioBar).display !== 'none');
+      pop.classList.toggle('has-audio-bar', hasAudioBar);
+      return;
+    }
+
+    // 桌面端：使用 Floating UI 虚拟参考元素，自动完成视口防溢出、上下翻转与边缘偏移修正
+    pop.classList.remove('has-audio-bar');
     const virtualRef = { getBoundingClientRect: () => rect };
     computePosition(virtualRef, pop, {
       strategy: 'fixed',
@@ -84,16 +103,37 @@ export function initSelectionActionPopover() {
   });
 
   if (el.contentArea) {
-    el.contentArea.addEventListener('scroll', hidePopover, { passive: true });
+    el.contentArea.addEventListener('scroll', () => {
+      if (!pop.classList.contains('is-mobile-dock')) {
+        hidePopover();
+      }
+    }, { passive: true });
   }
-  window.addEventListener('scroll', hidePopover, { passive: true });
-  window.addEventListener('resize', hidePopover, { passive: true });
+  window.addEventListener('scroll', () => {
+    if (!pop.classList.contains('is-mobile-dock')) {
+      hidePopover();
+    }
+  }, { passive: true });
+  window.addEventListener('resize', () => {
+    if (pop.style.display !== 'none') updatePopover();
+  }, { passive: true });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && pop.style.display !== 'none') hidePopover();
   });
 
   // 防止点击浮层按钮时提前清空选区
   pop.addEventListener('mousedown', (e) => e.preventDefault());
+
+  if (copyPlainBtn) {
+    copyPlainBtn.addEventListener('click', async () => {
+      if (!currentSelectedText) return;
+      const t = window.t || ((k) => k);
+      const copied = await copyTextToClipboard(currentSelectedText);
+      hidePopover();
+      if (window.getSelection) window.getSelection().removeAllRanges();
+      showPwaToast(copied ? t('pwa.ctxCopiedToast') : t('pwa.copyFailToast'));
+    });
+  }
 
   if (copyBtn) {
     copyBtn.addEventListener('click', async () => {
@@ -124,6 +164,13 @@ export function initSelectionActionPopover() {
       hidePopover();
       if (window.getSelection) window.getSelection().removeAllRanges();
       await copyContextForAgent(state.currentDoc, snippet);
+    });
+  }
+
+  if (dismissBtn) {
+    dismissBtn.addEventListener('click', () => {
+      hidePopover();
+      if (window.getSelection) window.getSelection().removeAllRanges();
     });
   }
 }

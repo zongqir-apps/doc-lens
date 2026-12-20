@@ -25,6 +25,11 @@ export { initFabDragAndPosition } from './fab.js';
 export function bindGlobalKeybindings() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      const ctxMenu = document.getElementById('docContextMenu');
+      if (ctxMenu && ctxMenu.style.display !== 'none') {
+        ctxMenu.style.display = 'none';
+        return;
+      }
       if (isConfirmDialogOpen()) {
         resolveConfirmDialog(false);
         return;
@@ -385,24 +390,15 @@ export function initFontPreferences() {
   });
 
   document.getElementById('fontSmallerBtn')?.addEventListener('click', () => {
-    let cur = parseFloat(document.documentElement.style.getPropertyValue('--article-font-size')) || (window.innerWidth <= 768 ? 15 : 15.5);
-    if (cur > 13.5) {
-      cur = Math.round((cur - 0.5) * 10) / 10;
-      applyFontSize(cur);
-    }
+    stepFontSize(-0.5);
   });
 
   document.getElementById('fontBiggerBtn')?.addEventListener('click', () => {
-    let cur = parseFloat(document.documentElement.style.getPropertyValue('--article-font-size')) || (window.innerWidth <= 768 ? 15 : 15.5);
-    if (cur < 20) {
-      cur = Math.round((cur + 0.5) * 10) / 10;
-      applyFontSize(cur);
-    }
+    stepFontSize(0.5);
   });
 
   document.getElementById('fontSizeLabel')?.addEventListener('click', () => {
-    const defSize = window.innerWidth <= 768 ? 15 : 15.5;
-    applyFontSize(defSize);
+    resetFontSize();
   });
 }
 
@@ -490,6 +486,26 @@ function applyFontStyle(font) {
   document.querySelectorAll('.font-opt-btn').forEach(b => {
     b.classList.toggle('active', b.getAttribute('data-font') === font);
   });
+}
+
+export function getCurrentFontSize() {
+  const defSize = (typeof window !== 'undefined' && window.innerWidth <= 768) ? 15 : 15.5;
+  if (typeof document === 'undefined') return defSize;
+  return parseFloat(document.documentElement.style.getPropertyValue('--article-font-size')) || defSize;
+}
+
+export function stepFontSize(delta) {
+  const cur = getCurrentFontSize();
+  const next = Math.round((cur + delta) * 10) / 10;
+  const clamped = Math.max(13.5, Math.min(20, next));
+  if (clamped !== cur) applyFontSize(clamped);
+  return clamped;
+}
+
+export function resetFontSize() {
+  const defSize = (typeof window !== 'undefined' && window.innerWidth <= 768) ? 15 : 15.5;
+  applyFontSize(defSize);
+  return defSize;
 }
 
 function applyFontSize(size) {

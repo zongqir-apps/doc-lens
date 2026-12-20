@@ -349,7 +349,7 @@ function renderHighlightedText(text, query) {
 
 // 核心优化：按需惰性渲染（Lazy Mounting on Demand）
 // 首屏仅创建直属第一级节点，展开目录时才动态挂载子级，使 DOM 节点从 14 万个暴降到 50 个！
-function renderFileTree(rootNode, container, forceExpand = false, highlightQuery = '') {
+export function renderFileTree(rootNode, container, forceExpand = false, highlightQuery = '') {
   container.innerHTML = '';
   if (!rootNode || !rootNode.children || rootNode.children.length === 0) {
     container.innerHTML = '<div class="section-empty-hint">暂无匹配文档</div>';
@@ -391,6 +391,9 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
     item = document.createElement('div');
     item.className = 'tree-item-row tree-dir-row';
     item.dataset.path = node.path;
+    item.dataset.name = node.name || '';
+    item.dataset.fullRoute = fullRoute;
+    item.dataset.repoId = state.currentRepo ? state.currentRepo.ID : '';
     item.dataset.isRepo = node.is_repo ? 'true' : 'false';
     item.setAttribute('role', 'treeitem');
     item.setAttribute('tabindex', '0');
@@ -533,6 +536,9 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
     item = document.createElement('a');
     item.className = 'tree-item-row tree-file-row';
     item.dataset.path = node.path;
+    item.dataset.name = node.name || '';
+    item.dataset.fullRoute = fullRoute;
+    item.dataset.repoId = state.currentRepo ? state.currentRepo.ID : '';
     item.href = fullRoute;
     item.setAttribute('role', 'treeitem');
 

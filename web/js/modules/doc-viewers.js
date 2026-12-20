@@ -109,7 +109,7 @@ export async function copyContextForAgent(doc, selectedQuote = '', triggerBtn = 
   const t = window.t || ((k) => k);
   const repoName = (doc && doc.repo_name) || (state.currentRepo && state.currentRepo.Name) || '';
   const relPath = (doc && (doc.rel_path || doc.path)) || state.currentPath || '';
-  const docUrl = window.location.href;
+  const docUrl = (doc && doc.custom_url) || window.location.href;
   const lines = [];
 
   if (selectedQuote && selectedQuote.trim()) {

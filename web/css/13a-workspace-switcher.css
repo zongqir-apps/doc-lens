@@ -108,8 +108,8 @@ body.is-home-view .fab-container {
   }
 
   body.is-multi-repo .header .brand-logo-icon svg {
-    width: 15px;
-    height: 15px;
+    width: 100%;
+    height: 100%;
   }
 
   body.is-multi-repo .workspace-ctx-btn {

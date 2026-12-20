@@ -15,7 +15,7 @@ import { handlePwaShortcutAction, initPwaExperience, replaceAppHistory, showPwaT
 import { initReadingProgressTracker, routeTo } from './modules/reader.js';
 import { isUtilityRepo } from './modules/repo-meta.js';
 import { clearModalSearch, onModalSearchInput, onModalSearchKeydown, openQuickSearchModal, switchSearchMode, triggerModalSearch } from './modules/search.js';
-import { copyActiveSharePasscode, copyMainShareUrl, copySafeShareUrl, generateRandomPasscode, getCurrentShareTargetUrl, handleActiveExpireChange, handleActiveRemovePasscode, handleActiveSavePasscode, handleCancelShare, handleStartShare, setShareChannel } from './modules/share-admin.js';
+import { copyActiveSharePasscode, copyMainShareUrl, copySafeShareUrl, generateRandomPasscode, getCurrentShareTargetUrl, handleActiveExpireChange, handleActiveRemovePasscode, handleActiveSavePasscode, handleCancelShare, handleStartShare, setShareChannel, shareActiveLinkNatively } from './modules/share-admin.js';
 import { loadAllShares, openSharesHub } from './modules/share-hub.js';
 import { getStoredSharePasscode, handleGuestPasscodeSubmit, loadSharedDoc, setStoredSharePasscode, switchSharedChapter } from './modules/share-reader.js';
 import { el, state } from './modules/state.js';
@@ -311,6 +311,7 @@ function bindDOMElements() {
   el.mainCopyShareBtn = document.getElementById('mainCopyShareBtn');
   el.copyBtnText = document.getElementById('copyBtnText');
   el.safeCopyShareBtn = document.getElementById('safeCopyShareBtn');
+  el.shareNativeBtn = document.getElementById('shareNativeBtn');
   el.safeCopyBtnText = document.getElementById('safeCopyBtnText');
   el.activeShareCopyPassBtn = document.getElementById('activeShareCopyPassBtn');
   el.shareViewCounter = document.getElementById('shareViewCounter');
@@ -476,6 +477,10 @@ function bindDOMElements() {
 
   if (el.safeCopyShareBtn) {
     el.safeCopyShareBtn.addEventListener('click', copySafeShareUrl);
+  }
+
+  if (el.shareNativeBtn) {
+    el.shareNativeBtn.addEventListener('click', shareActiveLinkNatively);
   }
 
   if (el.activeShareCopyPassBtn) {

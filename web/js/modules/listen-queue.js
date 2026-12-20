@@ -87,7 +87,13 @@ function updateListenQueueUI() {
   renderListenQueue();
 }
 
-async function addToListenQueue(doc) {
+export function isDocInListenQueue(repoId, relPath) {
+  const cleanRel = String(relPath || '').replace(/^\/+/, '');
+  if (!cleanRel) return false;
+  return getQueueItems().some((item) => (!repoId || item.repo_id === repoId) && item.path === cleanRel);
+}
+
+export async function addToListenQueue(doc) {
   const repoId = doc.repo_id || (state.currentRepo ? state.currentRepo.ID : '');
   const relPath = (doc.rel_path || doc.path || '').replace(/^\/+/, '');
   const title = relPath.split('/').pop().replace(/\.md$/i, '');

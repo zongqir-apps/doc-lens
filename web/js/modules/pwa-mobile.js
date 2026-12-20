@@ -124,7 +124,9 @@ export function initMobileSheetAndDrawerGestures() {
   const sheets = [
     { overlayId: 'mobileTocModal', scrollSelector: '#mobileTocList' },
     { overlayId: 'audioPlayerSheet', scrollSelector: '.podcast-sheet-body' },
-    { overlayId: 'workspaceSwitcherModal', scrollSelector: '#workspaceSwitcherList' }
+    { overlayId: 'workspaceSwitcherModal', scrollSelector: '#workspaceSwitcherList' },
+    { overlayId: 'mobileActionSheet', scrollSelector: '.action-sheet-body' },
+    { overlayId: 'mobileQuickToolsSheet', scrollSelector: '.quick-tools-body' }
   ];
 
   sheets.forEach(({ overlayId, scrollSelector }) => {

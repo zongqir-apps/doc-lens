@@ -1,7 +1,7 @@
 import { showConfirmDialog } from './dialog.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { openModal } from './preferences.js';
-import { showPwaToast } from './pwa.js';
+import { canUseNativeShare, shareViaSystem, showPwaToast } from './pwa.js';
 import { loadAllShares } from './share-hub.js';
 import { el, state } from './state.js';
 import { cleanDocTitle, copyTextToClipboard, encodeRoutePath, escapeHtml, joinRoute } from './utils.js';
@@ -380,6 +380,9 @@ function renderActiveSharePanel(share) {
     if (el.activeShareRemovePassBtn) el.activeShareRemovePassBtn.style.display = 'none';
     if (el.activeSharePassInput) el.activeSharePassInput.value = '';
   }
+  if (el.shareNativeBtn) {
+    el.shareNativeBtn.style.display = canUseNativeShare() ? 'inline-flex' : 'none';
+  }
 }
 
 // 取消分享：注销当前文档的公开分享短链接并恢复未分享面板
@@ -582,6 +585,23 @@ function flashMainCopyFeedback(tipText, isOk, durationMs = 2000) {
         : restoreLabel;
     }
   }, durationMs);
+}
+
+export async function shareActiveLinkNatively() {
+  if (!currentDocActiveShare) return false;
+  const t = window.t || ((k) => k);
+  const url = getShareUrl(currentDocActiveShare.id, true, currentDocActiveShare.passcode);
+  const title = (el.shareModalDocTitle && el.shareModalDocTitle.textContent) || currentDocActiveShare.doc_title || document.title;
+  const res = await shareViaSystem({ title, url });
+  if (res && res.unsupported) {
+    await copyMainShareUrl();
+    return false;
+  }
+  if (res && res.ok) {
+    showPwaToast(t('pwa.nativeShareDoneToast'));
+    return true;
+  }
+  return false;
 }
 
 export async function copyMainShareUrl() {

@@ -6,6 +6,9 @@ const OFFLINE_DATA_CACHE = 'doclens-private-offline-v1';
 
 const MAX_OFFLINE_JSON_ENTRIES = 250;
 const MAX_OFFLINE_AUDIO_ENTRIES = 30;
+const MAX_OFFLINE_ASSET_ENTRIES = 160;
+const MAX_SINGLE_OFFLINE_ASSET_BYTES = 5 * 1024 * 1024;
+const OFFLINE_RAW_IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif', '.bmp', '.ico'];
 
 const PRECACHE_SHELL = /*__DOCLENS_PRECACHE_SHELL__*/;
 
@@ -76,6 +79,20 @@ function isAudioStreamPath(pathname) {
   return pathname === '/api/audio.mp3' || pathname === '/api/audio';
 }
 
+function isOfflineRawAssetPath(pathname) {
+  if (!pathname || !pathname.startsWith('/raw/')) return false;
+  const lower = pathname.toLowerCase();
+  return OFFLINE_RAW_IMAGE_EXTS.some((ext) => lower.endsWith(ext));
+}
+
+function isWithinOfflineAssetSizeLimit(resp) {
+  if (!resp || !resp.headers) return false;
+  const rawLen = resp.headers.get('Content-Length');
+  if (!rawLen) return true;
+  const n = parseInt(rawLen, 10);
+  return Number.isNaN(n) || n <= MAX_SINGLE_OFFLINE_ASSET_BYTES;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE).then((cache) =>
@@ -109,7 +126,7 @@ self.addEventListener('activate', (event) => {
           await Promise.all(
             staticKeys.map((req) => {
               const u = new URL(req.url);
-              if (u.searchParams.has('v')) {
+              if (u.searchParams.has('v') || u.pathname.startsWith('/icons/') || u.pathname.startsWith('/favicon.')) {
                 return staticCache.delete(req);
               }
               return Promise.resolve();
@@ -126,10 +143,13 @@ async function pruneOfflineCache(cache) {
   const keys = await cache.keys();
   const jsonKeys = [];
   const audioKeys = [];
+  const assetKeys = [];
   for (const req of keys) {
     const u = new URL(req.url);
     if (isAudioStreamPath(u.pathname)) {
       audioKeys.push(req);
+    } else if (isOfflineRawAssetPath(u.pathname)) {
+      assetKeys.push(req);
     } else {
       jsonKeys.push(req);
     }
@@ -140,6 +160,10 @@ async function pruneOfflineCache(cache) {
   }
   if (audioKeys.length > MAX_OFFLINE_AUDIO_ENTRIES) {
     const overflow = audioKeys.slice(0, audioKeys.length - MAX_OFFLINE_AUDIO_ENTRIES);
+    await Promise.all(overflow.map((k) => cache.delete(k)));
+  }
+  if (assetKeys.length > MAX_OFFLINE_ASSET_ENTRIES) {
+    const overflow = assetKeys.slice(0, assetKeys.length - MAX_OFFLINE_ASSET_ENTRIES);
     await Promise.all(overflow.map((k) => cache.delete(k)));
   }
 }
@@ -338,6 +362,36 @@ async function handleOfflineApi(request) {
   }
 }
 
+async function handleOfflineRawAsset(request) {
+  const cache = await caches.open(OFFLINE_DATA_CACHE);
+  try {
+    const networkResp = await fetch(request);
+    if (networkResp.status === 401) {
+      caches.delete(OFFLINE_DATA_CACHE).catch(() => {});
+      return networkResp;
+    }
+    if (isCacheableSameOriginResponse(networkResp, 'image/') && isWithinOfflineAssetSizeLimit(networkResp)) {
+      cache.put(request, networkResp.clone()).then(() => pruneOfflineCache(cache)).catch(() => {});
+    }
+    return networkResp;
+  } catch (_) {
+    const cached = await cache.match(request, { ignoreVary: true });
+    if (cached) {
+      const headers = new Headers(cached.headers);
+      headers.set('X-DocLens-Offline-Cache', '1');
+      return new Response(cached.body, {
+        status: cached.status,
+        statusText: cached.statusText,
+        headers
+      });
+    }
+    return new Response('Offline image unavailable', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+    });
+  }
+}
+
 async function handleAudioRequest(request) {
   const url = new URL(request.url);
   const cacheKey = url.origin + url.pathname + url.search;
@@ -385,6 +439,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (isOfflineRawAssetPath(url.pathname)) {
+    event.respondWith(handleOfflineRawAsset(request));
+    return;
+  }
+
   if (isOfflineApiPath(url.pathname)) {
     event.respondWith(handleOfflineApi(request));
     return;
@@ -424,6 +483,8 @@ self.addEventListener('message', (event) => {
         const keys = await cache.keys();
         const docs = [];
         const audios = [];
+        let assetCount = 0;
+        let assetBytes = 0;
         for (const req of keys) {
           const u = new URL(req.url);
           if (u.pathname === '/api/content' || u.pathname.startsWith('/static-data/docs/')) {
@@ -463,9 +524,16 @@ self.addEventListener('message', (event) => {
               title: pathParam.split('/').pop() || pathParam,
               size
             });
+          } else if (isOfflineRawAssetPath(u.pathname)) {
+            assetCount++;
+            const res = await cache.match(req, { ignoreVary: true });
+            if (res) {
+              const cl = res.headers.get('content-length');
+              if (cl) assetBytes += parseInt(cl, 10) || 0;
+            }
           }
         }
-        reply({ docs, audios });
+        reply({ docs, audios, assetCount, assetBytes });
       })()
     );
     return;
@@ -524,13 +592,16 @@ self.addEventListener('message', (event) => {
               continue;
             }
             let expectType = '';
+            const isRawAsset = isOfflineRawAssetPath(u.pathname);
             if (isAudioStreamPath(u.pathname)) {
               expectType = 'audio/';
+            } else if (isRawAsset) {
+              expectType = 'image/';
             } else if (u.pathname.startsWith('/api/') || u.pathname.startsWith('/static-data/')) {
               expectType = 'application/json';
             }
             const resp = await fetch(new Request(abs, { credentials: 'same-origin' }));
-            if (isCacheableSameOriginResponse(resp, expectType)) {
+            if (isCacheableSameOriginResponse(resp, expectType) && (!isRawAsset || isWithinOfflineAssetSizeLimit(resp))) {
               await cache.put(abs, resp.clone());
               cachedCount++;
               cachedUrls.push(rawUrl);
