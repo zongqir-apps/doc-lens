@@ -1,5 +1,6 @@
 import { fetchRecentDocs } from './api.js';
 import { icon, SVG_ICONS } from './icons.js';
+import { notifyExcerptsDocChanged } from './excerpts-ui.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { routeTo } from './reader.js';
 import {
@@ -408,4 +409,5 @@ export function renderGlobalDesk() {
   }
   refreshGlobalRecentFeed(libraryRepos, t);
   buildDeskToc(!!resumeHtml, hasGroups ? groups : []);
+  notifyExcerptsDocChanged();
 }

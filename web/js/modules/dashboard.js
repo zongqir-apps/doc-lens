@@ -1,4 +1,5 @@
 import { icon, SVG_ICONS } from './icons.js';
+import { notifyExcerptsDocChanged } from './excerpts-ui.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { openMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
@@ -463,6 +464,7 @@ export function renderWelcomeDashboard() {
     });
   }
 
-  // 右侧大纲同步本刊章节跳转
+  // 右侧大纲同步本刊章节跳转，同时将侧栏「摘录」切为本知识库作用域
   buildHomeToc(lastRead, [], chapters);
+  notifyExcerptsDocChanged();
 }

@@ -635,6 +635,42 @@ export function summarizeExcerptCounts(items, currentRoute = '') {
   return { total: list.length, currentDoc, noted };
 }
 
+// 侧栏「摘录」Tab 三级上下文自动对齐（全局书桌 -> 全站摘录；知识库扉页 -> 本库摘录；具体文章 -> 本篇摘录）
+export function resolveSidePanelExcerptContext(allItems, overrideState = null) {
+  const st = overrideState || state;
+  const list = Array.isArray(allItems) ? allItems : [];
+
+  if (st.isGlobalDesk) {
+    return { scope: 'global', items: list, label: '' };
+  }
+
+  if (st.currentDoc && st.currentPath) {
+    return {
+      scope: 'doc',
+      items: list.filter((it) => it && it.route === st.currentPath),
+      label: st.currentDoc.rel_path || st.currentDoc.path || ''
+    };
+  }
+
+  if (st.currentRepo) {
+    const repoId = st.currentRepo.ID || '';
+    const prefix = String(st.currentRepo.RoutePrefix || '').replace(/\/+$/, '');
+    const repoItems = list.filter((it) => {
+      if (!it) return false;
+      if (repoId && it.repo_id === repoId) return true;
+      if (prefix && typeof it.route === 'string' && (it.route === prefix || it.route.startsWith(prefix + '/'))) return true;
+      return false;
+    });
+    return {
+      scope: 'repo',
+      items: repoItems,
+      label: st.currentRepo.Name || repoId
+    };
+  }
+
+  return { scope: 'global', items: list, label: '' };
+}
+
 export function clearPrivateServerExcerptsCache(storage = getStorage()) {
   if (cachedMode === 'server') {
     itemsCache = [];

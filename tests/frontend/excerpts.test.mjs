@@ -28,6 +28,7 @@ import {
   markLocalExported,
   relinkExcerptsRoute,
   resetExcerptsStoreMemoryForTests,
+  resolveSidePanelExcerptContext,
   resolveStorageBucketKey,
   serializeExcerptsBackupJson,
   summarizeExcerptCounts
@@ -284,4 +285,17 @@ test('filterExcerpts & summarizeExcerptCounts support scope pills, doc/repo tags
   assert.equal(filterExcerpts(list, { repoId: 'world', docRoute: '/world/b.md' }).length, 1);
   assert.equal(filterExcerpts(list, { query: '中东 跟进' }).length, 1);
   assert.equal(filterExcerpts(list, { query: '中东 航运' }).length, 0);
+
+  // 三级侧栏上下文自动适配：全局书桌 -> 全站；知识库扉页 -> 本库；具体文档 -> 本篇
+  const ctxGlobal = resolveSidePanelExcerptContext(list, { isGlobalDesk: true, currentDoc: null, currentRepo: { ID: 'world', RoutePrefix: '/world' } });
+  assert.equal(ctxGlobal.scope, 'global');
+  assert.equal(ctxGlobal.items.length, 3);
+
+  const ctxRepo = resolveSidePanelExcerptContext(list, { isGlobalDesk: false, currentDoc: null, currentPath: '/world', currentRepo: { ID: 'world', Name: '世界透视', RoutePrefix: '/world' } });
+  assert.equal(ctxRepo.scope, 'repo');
+  assert.equal(ctxRepo.items.length, 2);
+
+  const ctxDoc = resolveSidePanelExcerptContext(list, { isGlobalDesk: false, currentDoc: { path: '/world/a.md' }, currentPath: '/world/a.md', currentRepo: { ID: 'world', RoutePrefix: '/world' } });
+  assert.equal(ctxDoc.scope, 'doc');
+  assert.equal(ctxDoc.items.length, 1);
 });

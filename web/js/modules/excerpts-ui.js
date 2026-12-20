@@ -1,33 +1,12 @@
 import { searchDocuments } from './api.js';
 import { showConfirmDialog } from './dialog.js';
+import { clearDocExcerptMarks, clearTransientExcerptFlash, extractSelectionAnchors, locateAndFlashExcerpt, renderDocExcerptMarks } from './excerpt-locator.js';
 import {
-  clearDocExcerptMarks,
-  clearTransientExcerptFlash,
-  extractSelectionAnchors,
-  locateAndFlashExcerpt,
-  renderDocExcerptMarks
-} from './excerpt-locator.js';
-import {
-  buildExcerptsPromptForAi,
-  createExcerpt,
-  deleteExcerpt,
-  filterExcerpts,
-  flushPendingServerOps,
-  formatExcerptsAsMarkdown,
-  getAllExcerpts,
-  getDocExcerpts,
-  getExcerptRuntimeMode,
-  getPendingServerOpsCount,
-  getUnbackedLocalCount,
-  importExcerptsFromJsonText,
-  isExcerptsEnabled,
-  loadExcerpts,
-  markLocalExported,
-  relinkExcerptsRoute,
-  serializeExcerptsBackupJson,
-  subscribeExcerpts,
-  summarizeExcerptCounts,
-  updateExcerpt
+  buildExcerptsPromptForAi, createExcerpt, deleteExcerpt, filterExcerpts, flushPendingServerOps,
+  formatExcerptsAsMarkdown, getAllExcerpts, getDocExcerpts, getExcerptRuntimeMode, getPendingServerOpsCount,
+  getUnbackedLocalCount, importExcerptsFromJsonText, isExcerptsEnabled, loadExcerpts, markLocalExported,
+  relinkExcerptsRoute, resolveSidePanelExcerptContext, serializeExcerptsBackupJson, subscribeExcerpts,
+  summarizeExcerptCounts, updateExcerpt
 } from './excerpts-store.js';
 import { icon } from './icons.js';
 import { closeAllModals, closeModal, openModal } from './preferences.js';
@@ -255,19 +234,23 @@ function getStorageStatusMeta() {
   return { tone: 'warn', badge: t('excerpts.statusStaticLocal'), footerHint: t('excerpts.selfHostStaticHint'), unbacked };
 }
 
-function renderExcerptCardHtml(item, { showDocMeta = false } = {}) {
+function renderExcerptCardHtml(item, { showDocMeta = false, showRepoPill = true, clickableMeta = false } = {}) {
   const isEditing = editingExcerptId === item.id;
   const docTitle = cleanDocTitle(item.doc_title || item.route.split('/').pop() || '');
   const timeStr = formatTimeAgo(item.created_at);
   const headingChip = item.heading_text
     ? `<span class="excerpt-heading-chip" title="${escapeHtml(item.heading_text)}"># ${escapeHtml(item.heading_text)}</span>`
     : '';
+  const repoEl = (showRepoPill && item.repo_name)
+    ? (clickableMeta
+      ? `<button type="button" class="excerpt-repo-pill is-clickable${hubFilterRepo === item.repo_id ? ' is-active' : ''}" data-excerpt-action="filter-repo" data-repo-id="${escapeHtml(item.repo_id || '')}" title="${escapeHtml(t('excerpts.filterByRepoTitle'))}">${escapeHtml(item.repo_name)}</button>`
+      : `<span class="excerpt-repo-pill">${escapeHtml(item.repo_name)}</span>`)
+    : '';
+  const docEl = clickableMeta
+    ? `<button type="button" class="excerpt-doc-name is-clickable${hubFilterDocRoute === item.route ? ' is-active' : ''}" data-excerpt-action="filter-doc" data-route="${escapeHtml(item.route)}" title="${escapeHtml(t('excerpts.filterByDocTitle', { path: item.route }))}">${escapeHtml(docTitle)}</button>`
+    : `<span class="excerpt-doc-name" title="${escapeHtml(item.route)}">${escapeHtml(docTitle)}</span>`;
   const metaHeader = showDocMeta
-    ? `<div class="excerpt-card-doc">
-        ${item.repo_name ? `<button type="button" class="excerpt-repo-pill is-clickable${hubFilterRepo === item.repo_id ? ' is-active' : ''}" data-excerpt-action="filter-repo" data-repo-id="${escapeHtml(item.repo_id || '')}" title="${escapeHtml(t('excerpts.filterByRepoTitle'))}">${escapeHtml(item.repo_name)}</button>` : ''}
-        <button type="button" class="excerpt-doc-name is-clickable${hubFilterDocRoute === item.route ? ' is-active' : ''}" data-excerpt-action="filter-doc" data-route="${escapeHtml(item.route)}" title="${escapeHtml(t('excerpts.filterByDocTitle', { path: item.route }))}">${escapeHtml(docTitle)}</button>
-        <span class="excerpt-time">${escapeHtml(timeStr)}</span>
-      </div>`
+    ? `<div class="excerpt-card-doc">${repoEl}${docEl}<span class="excerpt-time">${escapeHtml(timeStr)}</span></div>`
     : `<div class="excerpt-card-doc is-compact">
         ${headingChip || `<span class="excerpt-time">${escapeHtml(timeStr)}</span>`}
         ${headingChip ? `<span class="excerpt-time">${escapeHtml(timeStr)}</span>` : ''}
@@ -374,26 +357,28 @@ function bindExcerptCardEvents(container) {
   });
 }
 
-function renderDocPanelInto(listEl, footerEl, docItems) {
+function renderDocPanelInto(listEl, footerEl, panelCtx) {
   if (!listEl) return;
   bindExcerptCardEvents(listEl);
-  if (!docItems || docItems.length === 0) {
-    listEl.innerHTML = `
-      <div class="excerpts-empty-state">
-        <div class="excerpts-empty-title">${escapeHtml(t('excerpts.docEmptyTitle'))}</div>
-        <div class="excerpts-empty-desc">${escapeHtml(t('excerpts.docEmptyDesc'))}</div>
-      </div>
-    `;
+  const items = panelCtx?.items || [];
+  const scope = panelCtx?.scope || 'doc';
+  if (items.length === 0) {
+    const emptyTitleKey = scope === 'repo' ? 'excerpts.repoEmptyTitle' : (scope === 'global' ? 'excerpts.hubEmptyTitle' : 'excerpts.docEmptyTitle');
+    const emptyDescKey = scope === 'repo' ? 'excerpts.repoEmptyDesc' : (scope === 'global' ? 'excerpts.hubEmptyDesc' : 'excerpts.docEmptyDesc');
+    listEl.innerHTML = `<div class="excerpts-empty-state"><div class="excerpts-empty-title">${escapeHtml(t(emptyTitleKey))}</div><div class="excerpts-empty-desc">${escapeHtml(t(emptyDescKey))}</div></div>`;
   } else {
-    listEl.innerHTML = docItems.map((it) => renderExcerptCardHtml(it, { showDocMeta: false })).join('');
+    const cardOpts = scope === 'global'
+      ? { showDocMeta: true, showRepoPill: true, clickableMeta: false }
+      : (scope === 'repo' ? { showDocMeta: true, showRepoPill: false, clickableMeta: false } : { showDocMeta: false });
+    listEl.innerHTML = items.map((it) => renderExcerptCardHtml(it, cardOpts)).join('');
   }
 
   if (footerEl) {
     const status = getStorageStatusMeta();
-    const docTitle = state.currentDoc ? cleanDocTitle((state.currentDoc.rel_path || state.currentDoc.path || '').split('/').pop() || '') : '';
     const unbackedTag = status.unbacked >= 10
       ? `<span class="excerpts-unbacked-pill">${escapeHtml(t('excerpts.unbackedBadge', { count: status.unbacked }))}</span>`
       : '';
+    const batchBtnKey = scope === 'repo' ? 'excerpts.batchAiRepoBtn' : (scope === 'global' ? 'excerpts.batchAiBtn' : 'excerpts.batchAiDocBtn');
     footerEl.innerHTML = `
       <div class="excerpts-panel-status is-${status.tone}">
         <span class="excerpts-status-dot"></span>
@@ -401,7 +386,7 @@ function renderDocPanelInto(listEl, footerEl, docItems) {
         ${unbackedTag}
       </div>
       <div class="excerpts-panel-footer-actions">
-        ${docItems.length > 0 ? `<button type="button" class="btn btn-xs btn-primary" data-panel-act="doc-ai">${icon('sparkles', 12.5)}<span>${escapeHtml(t('excerpts.batchAiDocBtn'))}</span></button>` : ''}
+        ${items.length > 0 ? `<button type="button" class="btn btn-xs btn-primary" data-panel-act="scope-ai">${icon('sparkles', 12.5)}<span>${escapeHtml(t(batchBtnKey))} (${items.length})</span></button>` : ''}
         <button type="button" class="btn btn-xs" data-panel-act="open-hub">${icon('bookmark', 12.5)}<span>${escapeHtml(t('excerpts.openAllBtn'))}</span></button>
       </div>
     `;
@@ -413,11 +398,12 @@ function renderDocPanelInto(listEl, footerEl, docItems) {
         const act = b.getAttribute('data-panel-act');
         if (act === 'open-hub') {
           openExcerptsHub();
-        } else if (act === 'doc-ai') {
-          const curItems = getDocExcerpts(state.currentPath);
-          if (!curItems.length) return;
-          const ok = await copyTextToClipboard(buildExcerptsPromptForAi(curItems, docTitle));
-          showPwaToast(ok ? t('excerpts.copiedBatchAiToast', { count: curItems.length }) : t('pwa.copyFailToast'));
+        } else if (act === 'scope-ai') {
+          const curCtx = resolveSidePanelExcerptContext(getAllExcerpts());
+          if (!curCtx.items.length) return;
+          const title = curCtx.scope === 'doc' ? cleanDocTitle((curCtx.label || '').split('/').pop() || '') : curCtx.label;
+          const ok = await copyTextToClipboard(buildExcerptsPromptForAi(curCtx.items, title));
+          showPwaToast(ok ? t('excerpts.copiedBatchAiToast', { count: curCtx.items.length }) : t('pwa.copyFailToast'));
         }
       });
     }
@@ -552,7 +538,7 @@ function renderExcerptsHubContent() {
     } else if (filtered.length === 0) {
       listEl.innerHTML = `<div class="excerpts-empty-state is-hub"><div class="excerpts-empty-title">${escapeHtml(t('excerpts.hubNoMatchTitle'))}</div><div class="excerpts-empty-desc">${escapeHtml(t('excerpts.hubNoMatchDesc'))}</div></div>`;
     } else {
-      listEl.innerHTML = filtered.map((it) => renderExcerptCardHtml(it, { showDocMeta: true })).join('');
+      listEl.innerHTML = filtered.map((it) => renderExcerptCardHtml(it, { showDocMeta: true, showRepoPill: true, clickableMeta: true })).join('');
     }
   }
 }
@@ -624,7 +610,8 @@ export function renderAllExcerptViews() {
   }
 
   const all = getAllExcerpts();
-  const docItems = state.currentPath ? getDocExcerpts(state.currentPath) : [];
+  const panelCtx = resolveSidePanelExcerptContext(all);
+  const sideCount = panelCtx.items.length;
 
   if (headerBadge) {
     headerBadge.textContent = String(all.length);
@@ -632,24 +619,24 @@ export function renderAllExcerptViews() {
   }
   const desktopDocCount = document.getElementById('tocExcerptsCount');
   if (desktopDocCount) {
-    desktopDocCount.textContent = String(docItems.length);
-    desktopDocCount.style.display = docItems.length > 0 ? 'inline-flex' : 'none';
+    desktopDocCount.textContent = String(sideCount);
+    desktopDocCount.style.display = sideCount > 0 ? 'inline-flex' : 'none';
   }
   const mobileDocCount = document.getElementById('mobileTocExcerptsCount');
   if (mobileDocCount) {
-    mobileDocCount.textContent = String(docItems.length);
-    mobileDocCount.style.display = docItems.length > 0 ? 'inline-flex' : 'none';
+    mobileDocCount.textContent = String(sideCount);
+    mobileDocCount.style.display = sideCount > 0 ? 'inline-flex' : 'none';
   }
 
   renderDocPanelInto(
     document.getElementById('tocExcerptsList'),
     document.getElementById('tocExcerptsFooter'),
-    docItems
+    panelCtx
   );
   renderDocPanelInto(
     document.getElementById('mobileTocExcerptsList'),
     document.getElementById('mobileTocExcerptsFooter'),
-    docItems
+    panelCtx
   );
   renderExcerptsHubContent();
   syncCurrentDocExcerptMarks(false);
