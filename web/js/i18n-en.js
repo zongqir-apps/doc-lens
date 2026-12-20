@@ -26,7 +26,8 @@ window.__DOCLENS_I18N_EN__ = {
         noticeTitle: 'Notice',
         networkError: 'Network error, please try again',
         operationFailed: 'Operation failed, please try again',
-        deleteFailed: 'Delete failed, please try again'
+        deleteFailed: 'Delete failed, please try again',
+        retry: 'Retry'
       },
       header: {
         backBtn: 'Go back',
@@ -455,7 +456,10 @@ window.__DOCLENS_I18N_EN__ = {
         diagSwBlocked: 'Blocked (Redirected)',
         diagManifestOk: 'OK (JSON 200)',
         diagManifestRedirect: 'Blocked by Auth Redirect',
-        diagManifestError: 'Unreachable'
+        diagManifestError: 'Unreachable',
+        offlineDocTitle: 'You Are Offline',
+        offlineDocDesc: 'This document is not saved in your offline shelf yet. Open cached docs or retry once back online.',
+        openShelfBtn: 'Open Offline Shelf'
       },
       share: {
         modalHeading: 'Share This Document',

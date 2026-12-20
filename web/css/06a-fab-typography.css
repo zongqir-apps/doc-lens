@@ -151,10 +151,11 @@
 
 .mobile-toc-list {
   list-style: none;
-  padding: 6px 12px 32px;
+  padding: 6px 12px calc(28px + env(safe-area-inset-bottom, 0px));
   margin: 0;
   max-height: 65vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -204,6 +205,20 @@
   color: var(--text-secondary);
   border-bottom: 1px solid var(--border-subtle);
   border-radius: 0;
+}
+
+.mobile-toc-item > .mobile-toc-link.active,
+.mobile-toc-link.active {
+  color: var(--accent-color);
+  background-color: var(--accent-subtle);
+  border-color: rgba(37, 99, 235, 0.28);
+  border-left: 3px solid var(--accent-color);
+  font-weight: 600;
+}
+
+.mobile-toc-link:active {
+  background-color: var(--bg-surface-active);
+  transform: scale(0.99);
 }
 
 /* ==========================================================================

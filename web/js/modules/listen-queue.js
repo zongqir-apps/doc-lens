@@ -10,6 +10,7 @@ import {
   toggleDocAudio
 } from './audio.js';
 import { showConfirmDialog } from './dialog.js';
+import { syncFabPosition } from './fab.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { closeAllModals, openModal } from './preferences.js';
 import { refreshListenQueueOfflineStatus } from './pwa-offline.js';
@@ -364,7 +365,10 @@ export function playListenItem(item, immediate) {
         playListenItem(item, true);
       }
     });
-    if (el.docAudioBar) el.docAudioBar.style.display = 'block';
+    if (el.docAudioBar) {
+      el.docAudioBar.style.display = 'block';
+      requestAnimationFrame(() => syncFabPosition());
+    }
     if (el.audioTrackTitle) {
       el.audioTrackTitle.textContent = item.title;
       el.audioTrackTitle.title = item.title;
@@ -380,7 +384,10 @@ export function playListenItem(item, immediate) {
     cancelPendingAudioFetch();
     setActiveSharedAudio(null);
     audioState.currentDoc = doc;
-    if (el.docAudioBar) el.docAudioBar.style.display = 'block';
+    if (el.docAudioBar) {
+      el.docAudioBar.style.display = 'block';
+      requestAnimationFrame(() => syncFabPosition());
+    }
     if (el.audioTrackTitle) {
       el.audioTrackTitle.textContent = item.title;
       el.audioTrackTitle.title = item.title;

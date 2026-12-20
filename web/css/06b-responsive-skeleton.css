@@ -103,6 +103,8 @@
     box-shadow: var(--shadow-lg);
     width: 88vw;
     max-width: 360px;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     z-index: var(--z-sidebar-mobile);
     overscroll-behavior: contain;
     touch-action: pan-y;
@@ -281,8 +283,9 @@
   }
 
   .content-area {
-    padding: 18px 12px;
+    padding: 16px calc(16px + env(safe-area-inset-right, 0px)) calc(36px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
     overflow-x: hidden !important;
+    align-items: flex-start;
     max-width: 100vw !important;
     box-sizing: border-box !important;
   }
@@ -291,7 +294,8 @@
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
-    overflow-x: hidden !important;
+    overflow-x: clip !important;
+    overflow-y: visible !important;
     padding-bottom: 48px;
   }
 
@@ -410,9 +414,51 @@
   .modal-mermaid-card {
     width: 100vw !important;
     max-width: 100vw !important;
-    height: 100vh !important;
-    max-height: 100vh !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
     border-radius: 0 !important;
+  }
+
+  #mermaidModal .modal-header {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
+    gap: 6px;
+  }
+
+  #mermaidModal .modal-title-with-icon {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  #mermaidModal .mermaid-modal-actions {
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  #mermaidModal .modal-title-with-icon span {
+    font-size: 13px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #mermaidFitBtn span {
+    display: none;
+  }
+
+  .mindmap-toolbar-mount {
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    right: calc(14px + env(safe-area-inset-right, 0px));
+  }
+
+  .article-more-item {
+    min-height: 42px;
+    padding: 10px 12px;
+    font-size: 13.5px;
+  }
+
+  .article-more-item:active {
+    background: var(--bg-surface-active);
   }
 
   .depth-ctrl-label {
@@ -431,7 +477,7 @@
   }
 
   .mindmap-modal-header {
-    padding: 6px 10px !important;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 6px !important;
     min-height: 40px !important;
     gap: 8px !important;
   }
@@ -452,7 +498,7 @@
     max-width: 100% !important;
     padding: 8px 0 40px !important;
     box-sizing: border-box !important;
-    overflow-x: hidden !important;
+    overflow-x: clip !important;
   }
 
   .welcome-hero-header .welcome-title {

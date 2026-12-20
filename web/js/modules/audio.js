@@ -11,6 +11,7 @@ import {
   syncPodcastSheetUI,
   toggleListenQueue
 } from './listen-queue.js';
+import { syncFabPosition } from './fab.js';
 import { icon } from './icons.js';
 import { cacheListenQueueOffline } from './pwa-offline.js';
 import { postMessageToSW, showPwaToast } from './pwa.js';
@@ -282,6 +283,7 @@ export function initAudioPlayer() {
         el.docAudioBar.style.display = 'none';
       }
       positionListenQueue();
+      requestAnimationFrame(() => syncFabPosition());
       if (el.listenQueueBtn) el.listenQueueBtn.classList.remove('is-playing');
       const sharedBtn = document.getElementById('sharedAudioBtn');
       if (sharedBtn) sharedBtn.classList.remove('is-playing');
@@ -489,6 +491,7 @@ export async function playDocAudio(doc, forceRegenerate) {
 export function startAudioPlayback(url, title) {
   if (!audioState.audio) return;
   positionListenQueue();
+  requestAnimationFrame(() => syncFabPosition());
   audioState.audio.src = url;
   audioState.audio.load();
   audioState.audio.playbackRate = audioState.speed;

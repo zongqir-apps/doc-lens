@@ -525,6 +525,10 @@
     align-items: stretch;
   }
 
+  .share-url-input {
+    font-size: 13px !important;
+  }
+
   .share-url-actions {
     display: flex;
     gap: 8px;

@@ -1,7 +1,7 @@
 import { fetchServerVersion } from './api.js';
 import { showConfirmDialog } from './dialog.js';
 import { initPodcastSheetAndSleepTimer, toggleListenQueue } from './listen-queue.js';
-import { initMobileKeyboardGuard, initSwipeChapterGesture } from './pwa-mobile.js';
+import { initMobileImmersiveHeader, initMobileKeyboardGuard, initMobileSheetAndDrawerGestures, initSwipeChapterGesture } from './pwa-mobile.js';
 import { initOfflineShelfEvents, openOfflineShelfModal } from './pwa-offline.js';
 import { initSelectionActionPopover } from './pwa-selection.js';
 import { openQuickSearchModal } from './search.js';
@@ -200,6 +200,9 @@ export function updatePwaBackBtnVisibility() {
 }
 
 function updateOnlineBadge() {
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.toggle('is-offline', !navigator.onLine);
+  }
   const badge = document.getElementById('pwaOfflineBadge');
   if (!badge) return;
   badge.style.display = navigator.onLine ? 'none' : 'inline-flex';
@@ -495,6 +498,8 @@ export function syncAppBadge() {
 function initPwaV2Features() {
   initMobileKeyboardGuard();
   initSwipeChapterGesture();
+  initMobileSheetAndDrawerGestures();
+  initMobileImmersiveHeader();
   initOfflineShelfEvents();
   initPodcastSheetAndSleepTimer();
   initSelectionActionPopover();

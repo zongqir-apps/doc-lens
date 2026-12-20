@@ -274,7 +274,7 @@ textarea {
 }
 
 .doc-audio-bar {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
 }
 
 .bottom-sheet-card {
@@ -320,6 +320,17 @@ textarea {
 [data-theme="dark"] .pwa-offline-badge {
   color: #fbbf24;
   background: rgba(245, 158, 11, 0.18);
+}
+
+@media (max-width: 480px) {
+  .pwa-offline-badge {
+    padding: 2px 6px;
+    font-size: 10.5px;
+  }
+  body.is-offline .header .brand-name,
+  .header:has(.pwa-offline-badge[style*="inline-flex"]) .brand-name {
+    display: none;
+  }
 }
 
 /* 外观菜单中的 PWA 区块 */

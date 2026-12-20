@@ -26,7 +26,8 @@ window.__DOCLENS_I18N_ZH__ = {
         noticeTitle: '提示',
         networkError: '网络通信异常，请重试',
         operationFailed: '操作失败，请重试',
-        deleteFailed: '删除失败，请稍后重试'
+        deleteFailed: '删除失败，请稍后重试',
+        retry: '重新加载'
       },
       header: {
         backBtn: '返回上一页',
@@ -455,7 +456,10 @@ window.__DOCLENS_I18N_ZH__ = {
         diagSwBlocked: '注册受阻 (疑似重定向)',
         diagManifestOk: '正常 (JSON 200)',
         diagManifestRedirect: '被登录跳转拦截 (302)',
-        diagManifestError: '无法读取'
+        diagManifestError: '无法读取',
+        offlineDocTitle: '当前处于离线状态',
+        offlineDocDesc: '该文档尚未缓存到本机离线书架。你可以先阅读已离线文档，或恢复网络后重试。',
+        openShelfBtn: '打开离线书架'
       },
       share: {
         modalHeading: '分享此文档',

@@ -426,15 +426,7 @@
 }
 
 .search-modal-recent-hint {
-  font-size: 11px;
-  font-weight: normal;
-  color: var(--text-muted);
-}
-
-@media (min-width: 641px) {
-  .search-modal-recent-hint {
-    display: none;
-  }
+  display: none;
 }
 
 .welcome-chapters-grid {

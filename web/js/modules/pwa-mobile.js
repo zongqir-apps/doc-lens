@@ -1,3 +1,4 @@
+import { closeMobileSidebar, closeModal } from './preferences.js';
 import { routeTo } from './reader.js';
 import { el, state } from './state.js';
 import { cleanDocTitle } from './utils.js';
@@ -116,4 +117,197 @@ export function initSwipeChapterGesture() {
     tracking = false;
     hideHint();
   }, { passive: true });
+}
+
+// --- 3. 底部抽屉下滑关闭 + 侧边栏左滑关闭 ---
+export function initMobileSheetAndDrawerGestures() {
+  const sheets = [
+    { overlayId: 'mobileTocModal', scrollSelector: '#mobileTocList' },
+    { overlayId: 'audioPlayerSheet', scrollSelector: '.podcast-sheet-body' }
+  ];
+
+  sheets.forEach(({ overlayId, scrollSelector }) => {
+    const overlay = document.getElementById(overlayId);
+    const card = overlay?.querySelector('.bottom-sheet-card');
+    if (!overlay || !card) return;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let active = false;
+    let lastDy = 0;
+
+    card.addEventListener('touchstart', (e) => {
+      if (!overlay.classList.contains('open') || !e.touches || e.touches.length !== 1) return;
+      const inHandle = !!e.target.closest('.drag-handle, .modal-header, .podcast-sheet-header');
+      const scroller = card.querySelector(scrollSelector);
+      const atTop = !scroller || scroller.scrollTop <= 0;
+      if (!inHandle && !atTop) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      startTime = Date.now();
+      lastDy = 0;
+      active = true;
+    }, { passive: true });
+
+    card.addEventListener('touchmove', (e) => {
+      if (!active || !e.touches || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - startX;
+      const dy = e.touches[0].clientY - startY;
+      if (dy <= 0 || Math.abs(dy) < Math.abs(dx) * 1.2) {
+        if (lastDy > 0) {
+          card.style.transition = '';
+          card.style.transform = '';
+          overlay.style.opacity = '';
+          lastDy = 0;
+        }
+        return;
+      }
+      lastDy = dy;
+      card.style.transition = 'none';
+      card.style.transform = `translateY(${dy}px)`;
+      const fade = Math.max(0.35, 1 - dy / 360);
+      overlay.style.opacity = String(fade);
+    }, { passive: true });
+
+    const finish = () => {
+      if (!active) return;
+      active = false;
+      const elapsed = Math.max(1, Date.now() - startTime);
+      const velocity = lastDy / elapsed;
+      const shouldClose = lastDy >= 72 || (lastDy > 32 && velocity > 0.55);
+      card.style.transition = '';
+      card.style.transform = '';
+      overlay.style.opacity = '';
+      lastDy = 0;
+      if (shouldClose) closeModal(overlay);
+    };
+    card.addEventListener('touchend', finish, { passive: true });
+    card.addEventListener('touchcancel', finish, { passive: true });
+  });
+
+  if (el.sidebar) {
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let active = false;
+    let lastDx = 0;
+
+    el.sidebar.addEventListener('touchstart', (e) => {
+      if (window.innerWidth > 900 || !el.sidebar.classList.contains('open')) return;
+      if (!e.touches || e.touches.length !== 1) return;
+      if (e.target.closest('input, textarea, select')) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      startTime = Date.now();
+      lastDx = 0;
+      active = true;
+    }, { passive: true });
+
+    el.sidebar.addEventListener('touchmove', (e) => {
+      if (!active || !e.touches || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - startX;
+      const dy = e.touches[0].clientY - startY;
+      if (dx < -14 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+        lastDx = dx;
+        el.sidebar.style.transition = 'none';
+        el.sidebar.style.transform = `translateX(${Math.min(0, dx)}px)`;
+      }
+    }, { passive: true });
+
+    const finishDrawer = () => {
+      if (!active) return;
+      active = false;
+      const elapsed = Math.max(1, Date.now() - startTime);
+      const velocity = Math.abs(lastDx) / elapsed;
+      const shouldClose = lastDx <= -72 || (lastDx < -32 && velocity > 0.55);
+      el.sidebar.style.transition = '';
+      el.sidebar.style.transform = '';
+      lastDx = 0;
+      if (shouldClose) closeMobileSidebar();
+    };
+    el.sidebar.addEventListener('touchend', finishDrawer, { passive: true });
+    el.sidebar.addEventListener('touchcancel', finishDrawer, { passive: true });
+  }
+}
+
+// --- 4. 移动端沉浸式自动收起顶栏 + 点击空白顶栏回顶部 ---
+export function initMobileImmersiveHeader() {
+  if (!el.contentArea) return;
+  let lastY = el.contentArea.scrollTop || 0;
+  let downAcc = 0;
+  let upAcc = 0;
+  let toggleCooldownUntil = 0;
+
+  const isHeaderPopoverOpen = () => {
+    const ids = ['fontPopover', 'appMenuPopover', 'listenQueueDrawer'];
+    return ids.some((id) => {
+      const node = document.getElementById(id);
+      return node && node.style.display !== 'none';
+    });
+  };
+
+  const setHeaderHidden = (hidden) => {
+    const wasHidden = document.body.classList.contains('mobile-header-hidden');
+    if (wasHidden === hidden) return;
+    document.body.classList.toggle('mobile-header-hidden', hidden);
+    toggleCooldownUntil = Date.now() + 280;
+  };
+
+  el.contentArea.addEventListener('scroll', () => {
+    const curY = el.contentArea.scrollTop || 0;
+    if (Date.now() < toggleCooldownUntil) {
+      lastY = curY;
+      return;
+    }
+
+    const isReadingDoc = !!(state.currentDoc || state.currentShareDoc) && !el.articleContainer?.classList.contains('is-dashboard');
+    if (window.innerWidth > 900 || document.body.classList.contains('modal-open') || !isReadingDoc) {
+      setHeaderHidden(false);
+      lastY = curY;
+      downAcc = 0;
+      upAcc = 0;
+      return;
+    }
+
+    const delta = curY - lastY;
+    lastY = curY;
+
+    const nearBottom = curY + el.contentArea.clientHeight >= el.contentArea.scrollHeight - 32;
+    if (curY <= 40 || nearBottom) {
+      setHeaderHidden(false);
+      downAcc = 0;
+      upAcc = 0;
+      return;
+    }
+
+    const scrollableSlack = el.contentArea.scrollHeight - el.contentArea.clientHeight;
+    if (delta > 0) {
+      downAcc += delta;
+      upAcc = 0;
+      if (curY > 110 && downAcc >= 28 && scrollableSlack >= 220 && !isHeaderPopoverOpen()) {
+        setHeaderHidden(true);
+      }
+    } else if (delta < 0) {
+      upAcc += Math.abs(delta);
+      downAcc = 0;
+      if (upAcc >= 18) {
+        setHeaderHidden(false);
+      }
+    }
+  }, { passive: true });
+
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 900) {
+      document.body.classList.remove('mobile-header-hidden');
+    }
+  }, { passive: true });
+
+  const header = document.querySelector('.header');
+  if (header) {
+    header.addEventListener('click', (e) => {
+      if (window.innerWidth > 900) return;
+      if (e.target.closest('button, a, input, select, .quick-search-trigger')) return;
+      el.contentArea?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
 }

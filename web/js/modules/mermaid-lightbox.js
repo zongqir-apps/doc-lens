@@ -59,7 +59,7 @@ function fitLightboxContent(isInitial = false) {
   let targetScale = Math.min(availableW / contentWidth, availableH / contentHeight);
   if (isInitial) {
     if (targetScale < 1.0) {
-      targetScale = Math.max(targetScale, 0.35);
+      targetScale = Math.max(targetScale, 0.15);
     } else {
       targetScale = Math.min(targetScale * 1.2, 2.0);
     }

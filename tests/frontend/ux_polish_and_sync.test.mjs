@@ -577,3 +577,36 @@ test('UI audit regression guards: dark selector scoping, mobile Share Hub, mindm
   assert.ok(prefsSrc.includes('currentRepoName') && prefsSrc.includes('state.currentRepo.Name'), 'i18n listener must restore currentRepoName');
   assert.ok(prefsSrc.includes('refreshShareChannelI18n()'), 'i18n listener must refresh share channel labels');
 });
+
+test('mobile PWA Layer 2 guards: offline header, podcast sheet, TOC active, gestures, FAB clearance & offline error card', () => {
+  const wcoCss = fs.readFileSync(path.join(repoRoot, 'web/css/09-pwa-wco.css'), 'utf8');
+  assert.ok(wcoCss.includes('padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));'), '09-pwa-wco.css must preserve 10px bottom padding on .doc-audio-bar');
+  assert.ok(wcoCss.includes('body.is-offline .header .brand-name'), '09-pwa-wco.css must tuck brand-name on narrow offline header');
+
+  const fabCss = fs.readFileSync(path.join(repoRoot, 'web/css/06a-fab-typography.css'), 'utf8');
+  assert.ok(fabCss.includes('.mobile-toc-link.active'), '06a-fab-typography.css must style active mobile TOC link');
+
+  const mobileV2Css = fs.readFileSync(path.join(repoRoot, 'web/css/10-pwa-mobile-v2.css'), 'utf8');
+  assert.ok(/\.podcast-sheet-header\s*\{[^}]*grid-template-columns:\s*1fr auto 1fr;/s.test(mobileV2Css), '.podcast-sheet-header must use centered 3-column grid');
+  assert.ok(/\.podcast-ctrl-btn\s*\{[^}]*display:\s*inline-flex;/s.test(mobileV2Css), '.podcast-ctrl-btn must center icons with inline-flex');
+  assert.ok(mobileV2Css.includes('mobile-header-hidden'), '10-pwa-mobile-v2.css must support immersive mobile-header-hidden');
+  assert.ok(/\.offline-storage-actions\s*\{[^}]*grid-template-columns:\s*1fr 1fr;/s.test(mobileV2Css), 'mobile .offline-storage-actions must use 2-col grid');
+
+  const respCss = fs.readFileSync(path.join(repoRoot, 'web/css/06b-responsive-skeleton.css'), 'utf8');
+  assert.ok(/\.modal-mindmap-card,\s*\.modal-mermaid-card\s*\{[^}]*100dvh/s.test(respCss), 'fullscreen mobile lightboxes must use 100dvh');
+
+  const pwaMobileSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/pwa-mobile.js'), 'utf8');
+  assert.ok(pwaMobileSrc.includes('export function initMobileSheetAndDrawerGestures()'), 'pwa-mobile.js must export initMobileSheetAndDrawerGestures');
+  assert.ok(pwaMobileSrc.includes('export function initMobileImmersiveHeader()'), 'pwa-mobile.js must export initMobileImmersiveHeader');
+
+  const fabSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/fab.js'), 'utf8');
+  assert.ok(fabSrc.includes('export function syncFabPosition()') && fabSrc.includes('docAudioBar'), 'fab.js must export syncFabPosition and clear docAudioBar');
+
+  const viewerSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/doc-viewers.js'), 'utf8');
+  assert.ok(viewerSrc.includes('navigator.onLine === false') && viewerSrc.includes('openOfflineShelfModal'), 'doc-viewers.js must offer offline shelf recovery card when offline');
+
+  assert.ok(/\.article-container\s*\{[^}]*overflow-x:\s*clip\s*!important;[^}]*overflow-y:\s*visible\s*!important;/s.test(respCss), '06b-responsive-skeleton.css must use overflow-x: clip and overflow-y: visible on .article-container to avoid nested scroll trap');
+  const lightboxSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/mermaid-lightbox.js'), 'utf8');
+  assert.ok(lightboxSrc.includes('Math.max(targetScale, 0.15)') && !lightboxSrc.includes('Math.max(targetScale, 0.35)'), 'mermaid-lightbox.js must allow initial fit scale down to 0.15 on narrow portrait viewports');
+  assert.equal(/body\.mobile-header-hidden:not\(\.modal-open\)\s+\.reading-progress-bar\s*\{[^}]*position:\s*fixed/s.test(mobileV2Css), false, '10-pwa-mobile-v2.css must not use position: fixed for .reading-progress-bar inside backdrop-filter .header');
+});

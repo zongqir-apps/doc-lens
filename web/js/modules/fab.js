@@ -4,12 +4,25 @@ import { el } from './state.js';
 function getFabBounds(container) {
   const btnW = container.offsetWidth || 44;
   const btnH = container.offsetHeight || 44;
-  const bottomClearance = 20;
+  const bar = typeof document !== 'undefined' ? document.getElementById('docAudioBar') : null;
+  let bottomClearance = 20;
+  if (bar && typeof getComputedStyle === 'function' && getComputedStyle(bar).display !== 'none') {
+    const barH = bar.getBoundingClientRect().height || 0;
+    if (barH > 0) bottomClearance = Math.round(barH + 22);
+  }
+  const hdr = typeof document !== 'undefined' ? document.querySelector('.header') : null;
+  const hdrH = hdr ? (hdr.getBoundingClientRect().height || 56) : 56;
   const minX = 8;
   const maxX = Math.max(minX, window.innerWidth - btnW - 8);
-  const minY = 56;
+  const minY = Math.max(56, Math.round(hdrH));
   const maxY = Math.max(minY, window.innerHeight - btnH - bottomClearance);
   return { btnW, btnH, minX, maxX, minY, maxY };
+}
+
+export function syncFabPosition() {
+  if (!isFabDragging && el.fabContainer) {
+    restoreFabPosition();
+  }
 }
 
 let isFabDragging = false;
@@ -20,6 +33,12 @@ export function initFabDragAndPosition() {
     el.fabTocBtn.addEventListener('click', () => {
       if (fabJustDragged) return;
       openModal(el.mobileTocModal);
+      requestAnimationFrame(() => {
+        const activeLink = el.mobileTocList?.querySelector('.mobile-toc-link.active');
+        if (activeLink && typeof activeLink.scrollIntoView === 'function') {
+          activeLink.scrollIntoView({ block: 'center', behavior: 'instant' });
+        }
+      });
     });
   }
   // 手机端悬浮球微交互 (向下翻阅时半透明微缩小避让正文，静止或向上回滚时恢复)
