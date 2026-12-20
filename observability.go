@@ -112,8 +112,11 @@ var knownAPIRouteLabels = map[string]struct{}{
 	"/api/audio.mp3":       {},
 	"/api/listen-queue":    {},
 	"/api/listen-progress": {},
-	"/api/user-state":      {},
-	"/api/shares":          {},
+	"/api/user-state":         {},
+	"/api/annotations":        {},
+	"/api/annotations/relink": {},
+	"/api/annotations/import": {},
+	"/api/shares":             {},
 	"/api/share/content":   {},
 	"/api/share/audio.mp3": {},
 	"/api/share/raw":       {},
@@ -135,6 +138,11 @@ func NormalizeRouteLabel(path string) string {
 		return path
 	case strings.HasPrefix(path, "/api/shares/"):
 		return "/api/shares/:id"
+	case strings.HasPrefix(path, "/api/annotations/"):
+		if _, ok := knownAPIRouteLabels[path]; ok {
+			return path
+		}
+		return "/api/annotations/:id"
 	case strings.HasPrefix(path, "/api/"):
 		if _, ok := knownAPIRouteLabels[path]; ok {
 			return path

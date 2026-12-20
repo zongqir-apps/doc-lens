@@ -287,7 +287,7 @@ test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide i
     if (src.includes('dl-icon')) strayDlIcons.push(`web/css/${cssFile}`);
   }
 
-  assert.equal(htmlLucideCount, 128, `expected 128 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
+  assert.equal(htmlLucideCount, 136, `expected 136 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
   assert.deepEqual(rawSvgs, [], `found unmigrated raw <svg> tags:\n${rawSvgs.join('\n')}`);
   assert.deepEqual(unknownIcons, [], `found invalid Lucide icon names:\n${unknownIcons.join('\n')}`);
   assert.deepEqual(strayDlIcons, [], `found leftover dl-icon references:\n${strayDlIcons.join('\n')}`);

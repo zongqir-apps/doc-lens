@@ -1,6 +1,7 @@
 import { fetchAuthMe } from './api.js';
 import { renderWelcomeDashboard } from './dashboard.js';
 import { clearMemoryDocCache } from './doc-cache.js';
+import { clearPrivateServerExcerptsCache, loadExcerpts } from './excerpts-store.js';
 import { loadRecentCreated, renderFavorites, renderRecentReads } from './favorites.js';
 import { isLocalFolderActive } from './local-dir-provider.js';
 import { loadListenQueue } from './listen-queue.js';
@@ -14,6 +15,7 @@ import { syncUserStateFromServer } from './user-state.js';
 
 export function clearPrivateSessionState() {
   clearMemoryDocCache();
+  clearPrivateServerExcerptsCache();
   if (state.repoTreeCache && typeof state.repoTreeCache.clear === 'function') {
     state.repoTreeCache.clear();
   }
@@ -102,6 +104,7 @@ export async function handleLoginSubmit(e) {
     closeModal(el.loginModal);
     if (el.loginPass) el.loginPass.value = '';
     await syncUserStateFromServer();
+    loadExcerpts(true).catch(() => {});
     renderFavorites();
     renderRecentReads();
     if (state.ttsEnabled && !state.isShareMode && !state.isStaticMode && !isLocalFolderActive()) {

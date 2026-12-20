@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  findBestBlockFuzzyMatch,
+  findBestFlatMatch,
+  findContextClampMatch,
+  findHeadingFallback
+} from '../../web/js/modules/excerpt-locator.js';
+import {
+  buildExcerptsPromptForAi,
+  createExcerpt,
+  flushPendingServerOps,
+  formatExcerptsAsMarkdown,
+  getAllExcerpts,
+  getExcerptRuntimeMode,
+  getPendingServerOpsCount,
+  getUnbackedLocalCount,
+  importExcerptsFromJsonText,
+  isExcerptsEnabled,
+  markLocalExported,
+  relinkExcerptsRoute,
+  resetExcerptsStoreMemoryForTests,
+  resolveStorageBucketKey,
+  serializeExcerptsBackupJson
+} from '../../web/js/modules/excerpts-store.js';
+import { state } from '../../web/js/modules/state.js';
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem(k) { return map.has(k) ? map.get(k) : null; },
+    setItem(k, v) { map.set(k, String(v)); },
+    removeItem(k) { map.delete(k); },
+    clear() { map.clear(); }
+  };
+}
+
+test('L1 exact match disambiguates duplicate quotes using prefix/suffix context', () => {
+  const doc = '第一章讲到：核心原则是保持简单。后面又说：在架构演进中，核心原则是保持简单。切记过度设计。';
+  const quote = '核心原则是保持简单';
+  const hitSecond = findBestFlatMatch(doc, quote, '在架构演进中，', '。切记过度设计');
+  assert.equal(hitSecond.level, 'L1');
+  assert.equal(doc.slice(hitSecond.start, hitSecond.end), quote);
+  assert.ok(hitSecond.start > 15, `expected second occurrence, got start=${hitSecond.start}`);
+});
+
+test('L2a normalized match tolerates punctuation, linebreaks, and spacing edits', () => {
+  const doc = '我们认为，「轻摘录」比永久涂色更稳妥——原因在于 Markdown 原文经常改动！';
+  const editedQuote = '轻摘录 比永久涂色更稳妥, 原因在于Markdown原文经常改动';
+  const hit = findBestFlatMatch(doc, editedQuote);
+  assert.ok(hit, 'expected L2a normalized hit');
+  assert.equal(hit.level, 'L2');
+  assert.equal(hit.reason, 'normalized');
+  assert.ok(doc.slice(hit.start, hit.end).includes('轻摘录'));
+});
+
+test('L2b fuzzy block match locates edited paragraph and prioritizes matching heading', () => {
+  const blocks = [
+    { text: '这里是完全无关的背景介绍段落，讲述历史沿革。', headingId: 'intro', headingText: '背景' },
+    { text: '在复杂工程实践中，真正拉上限的是问题定义能力，而不仅是写代码的速度与工具熟练度。', headingId: 'core', headingText: '核心原则' },
+    { text: '最后总结一下部署流程和监控指标。', headingId: 'ops', headingText: '运维' }
+  ];
+  const hit = findBestBlockFuzzyMatch(blocks, {
+    quote: '在复杂工程实践里，真正决定产出上限的是问题定义能力，而不是写代码速度。',
+    headingId: 'core',
+    headingText: '核心原则'
+  });
+  assert.ok(hit, 'expected L2b block match');
+  assert.equal(hit.level, 'L2');
+  assert.equal(hit.blockIndex, 1);
+});
+
+test('L3 context clamp finds surrounding passage when quoted sentence was deleted', () => {
+  const doc = '前文明确指出要避免状态膨胀。接下来的关键做法是独立拆分存储文件并做单条增量同步。';
+  const hit = findContextClampMatch(doc, '前文明确指出要避免状态膨胀。', '独立拆分存储文件并做单条增量');
+  assert.ok(hit, 'expected L3 clamp hit');
+  assert.equal(hit.level, 'L3');
+});
+
+test('L4 heading fallback resolves by id, normalized text, and partial text', () => {
+  const headings = [
+    { id: 'overview', text: '1. 系统总览' },
+    { id: 'locator-v2', text: '2. 五级定位漏斗设计' }
+  ];
+  const byId = findHeadingFallback(headings, 'locator-v2', '');
+  assert.equal(byId.level, 'L4');
+  assert.equal(byId.headingIndex, 1);
+
+  const byText = findHeadingFallback(headings, 'old-slug', '2 五级定位漏斗设计');
+  assert.equal(byText.level, 'L4');
+  assert.equal(byText.headingIndex, 1);
+
+  const byPartial = findHeadingFallback(headings, 'old-slug', '五级定位漏斗');
+  assert.equal(byPartial.level, 'L4');
+  assert.equal(byPartial.headingIndex, 1);
+});
+
+test('4-mode runtime detection, share isolation, and storage bucket separation', () => {
+  const serverSt = { isShareMode: false, isLocalFolderMode: false, isStaticMode: false, authenticated: true, capabilities: { serverUserState: true } };
+  const staticSt = { isShareMode: false, isLocalFolderMode: false, isStaticMode: true, authenticated: true, capabilities: { serverUserState: false }, staticManifest: { site_title: 'BookA' } };
+  const localStA = { isShareMode: false, isLocalFolderMode: true, isStaticMode: true, authenticated: true, currentRepo: { Name: 'FolderA' } };
+  const localStB = { isShareMode: false, isLocalFolderMode: true, isStaticMode: true, authenticated: true, currentRepo: { Name: 'FolderB' } };
+  const shareSt = { isShareMode: true, isLocalFolderMode: false, isStaticMode: false, authenticated: true };
+
+  assert.equal(getExcerptRuntimeMode(serverSt), 'server');
+  assert.equal(getExcerptRuntimeMode(staticSt), 'static');
+  assert.equal(getExcerptRuntimeMode(localStA), 'local');
+  assert.equal(getExcerptRuntimeMode(shareSt), 'share');
+
+  assert.equal(isExcerptsEnabled(serverSt), true);
+  assert.equal(isExcerptsEnabled(staticSt), true);
+  assert.equal(isExcerptsEnabled(localStA), true);
+  assert.equal(isExcerptsEnabled(shareSt), false, 'share mode must disable private excerpts');
+
+  const kServer = resolveStorageBucketKey(serverSt);
+  const kStatic = resolveStorageBucketKey(staticSt);
+  const kLocalA = resolveStorageBucketKey(localStA);
+  const kLocalB = resolveStorageBucketKey(localStB);
+  assert.equal(new Set([kServer, kStatic, kLocalA, kLocalB]).size, 4, 'all 4 storage buckets must be isolated');
+});
+
+test('static mode triggers first-time notice once, tracks unbacked count, exports/imports cleanly', async () => {
+  const prevState = {
+    isShareMode: state.isShareMode,
+    isStaticMode: state.isStaticMode,
+    isLocalFolderMode: state.isLocalFolderMode,
+    authenticated: state.authenticated,
+    capabilities: { ...state.capabilities },
+    staticManifest: state.staticManifest
+  };
+  const mem = createMemoryStorage();
+  try {
+    resetExcerptsStoreMemoryForTests();
+    state.isShareMode = false;
+    state.isStaticMode = true;
+    state.isLocalFolderMode = false;
+    state.authenticated = true;
+    state.capabilities = { ...state.capabilities, serverUserState: false };
+    state.staticManifest = { site_title: 'TestStaticBook' };
+
+    const first = await createExcerpt({
+      route: '/book/ch1.md',
+      doc_title: '第一章',
+      quote: '第一条静态摘录',
+      note: '测试批注'
+    }, null, mem);
+    assert.equal(first.mode, 'static');
+    assert.equal(first.showFirstLocalNotice, true);
+
+    const second = await createExcerpt({
+      route: '/book/ch1.md',
+      doc_title: '第一章',
+      quote: '第二条静态摘录'
+    }, null, mem);
+    assert.equal(second.showFirstLocalNotice, false);
+    assert.equal(getUnbackedLocalCount(null, mem), 2);
+
+    const md = formatExcerptsAsMarkdown(getAllExcerpts());
+    assert.ok(md.includes('> 第一条静态摘录'));
+    assert.ok(md.includes('**批注**：测试批注'));
+
+    const aiPrompt = buildExcerptsPromptForAi(getAllExcerpts(), '第一章');
+    assert.ok(aiPrompt.includes('/book/ch1.md'));
+
+    const backupJson = serializeExcerptsBackupJson(getAllExcerpts());
+    markLocalExported(null, mem);
+    assert.equal(getUnbackedLocalCount(null, mem), 0);
+
+    // Import into a clean storage verifies deduplicated restore
+    const mem2 = createMemoryStorage();
+    resetExcerptsStoreMemoryForTests();
+    const imp = await importExcerptsFromJsonText(backupJson, null, mem2);
+    assert.equal(imp.ok, true);
+    assert.equal(imp.added, 2);
+    assert.equal(imp.total, 2);
+
+    // Relink updates all items under old route
+    const moved = await relinkExcerptsRoute('/book/ch1.md', { new_route: '/book/v2/ch1.md', new_doc_title: '第一章 v2' }, null, mem2);
+    assert.equal(moved, 2);
+    assert.ok(getAllExcerpts().every((x) => x.route === '/book/v2/ch1.md'));
+  } finally {
+    Object.assign(state, prevState);
+    resetExcerptsStoreMemoryForTests();
+  }
+});
+
+test('server mode queues offline writes and flushes pending ops once online', async () => {
+  const prevState = {
+    isShareMode: state.isShareMode,
+    isStaticMode: state.isStaticMode,
+    isLocalFolderMode: state.isLocalFolderMode,
+    authenticated: state.authenticated,
+    capabilities: { ...state.capabilities }
+  };
+  const mem = createMemoryStorage();
+  try {
+    resetExcerptsStoreMemoryForTests();
+    state.isShareMode = false;
+    state.isStaticMode = false;
+    state.isLocalFolderMode = false;
+    state.authenticated = true;
+    state.capabilities = { ...state.capabilities, serverUserState: true };
+
+    const failingFetch = async () => { throw new Error('offline'); };
+    const created = await createExcerpt({
+      route: '/career/doc.md',
+      quote: '断网期间写下的摘录'
+    }, failingFetch, mem);
+    assert.equal(created.mode, 'server');
+    assert.equal(created.synced, false);
+    assert.equal(getPendingServerOpsCount(mem), 1);
+
+    const sentCalls = [];
+    const okFetch = async (url, opts) => {
+      sentCalls.push({ url, method: opts?.method });
+      return { ok: true, status: 201, json: async () => created.item };
+    };
+    const flushed = await flushPendingServerOps(okFetch, mem);
+    assert.equal(flushed, true);
+    assert.equal(getPendingServerOpsCount(mem), 0);
+    assert.equal(sentCalls.length, 1);
+    assert.equal(sentCalls[0].url, '/api/annotations');
+    assert.equal(sentCalls[0].method, 'POST');
+  } finally {
+    Object.assign(state, prevState);
+    resetExcerptsStoreMemoryForTests();
+  }
+});

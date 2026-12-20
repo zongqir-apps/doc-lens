@@ -4,6 +4,8 @@ import { initAudioPlayer } from './modules/audio.js';
 import { renderWelcomeDashboard } from './modules/dashboard.js';
 import { renderGlobalDesk } from './modules/desk.js';
 import { clearRecentReads, loadRecentCreated, renderFavorites, renderRecentReads } from './modules/favorites.js';
+import { loadExcerpts } from './modules/excerpts-store.js';
+import { initExcerptsFeature } from './modules/excerpts-ui.js';
 import { clearLocalFolderSession, isLocalFolderActive, openLocalDirectoryHandle, openLocalFileList } from './modules/local-dir-provider.js';
 import { loadListenQueue } from './modules/listen-queue.js';
 import { initMarkdownParser, registerShareChapterHandler } from './modules/markdown.js';
@@ -64,6 +66,7 @@ async function initApp() {
   initAudioPlayer();
   initFabDragAndPosition();
   initWorkspaceSwitcher();
+  initExcerptsFeature();
 
   // 提前识别访客分享模式，避免 PWA 在访客页注册 SW 或轮询受 CF Access 保护的 / 与 /api/version
   const initPath = window.location.pathname;
@@ -188,6 +191,7 @@ async function initApp() {
     if (!state.isStaticMode && state.capabilities?.share !== false) {
       loadAllShares(); // 异步预加载公开链接数据与更新 Header 角标
     }
+    loadExcerpts(false).catch(() => {});
     const initPath = window.location.pathname;
     if (initPath && initPath !== '/') {
       // 如果访客直接打开特定语种链接（如 /en/02-mermaid-and-mindmap），静默同步界面语言避免触发 syncStaticBookLocale 竞态覆写深链
@@ -408,6 +412,7 @@ function bindDOMElements() {
       renderWelcomeDashboard();
     }
     updateStaticLocalFolderControls();
+    loadExcerpts(false).catch(() => {});
     showPwaToast(t('header.localFolderLoadedToast', { name: result.repo.Name, count: result.fileCount }), 3400);
   };
 
@@ -467,6 +472,7 @@ function bindDOMElements() {
       }
       applyStaticBranding(state.staticManifest);
       updateStaticLocalFolderControls();
+      loadExcerpts(false).catch(() => {});
       showPwaToast(t('header.localFolderExitedToast'), 2600);
     });
   }

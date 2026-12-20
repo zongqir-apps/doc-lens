@@ -1,4 +1,6 @@
 import { computePosition, flip, offset, shift } from './floating-ui.js';
+import { isExcerptsEnabled } from './excerpts-store.js';
+import { captureSelectionAsExcerpt } from './excerpts-ui.js';
 import { isMobilePwaDevice, showPwaToast } from './pwa.js';
 import { copyContextForAgent } from './reader.js';
 import { openQuickSearchModal, switchSearchMode } from './search.js';
@@ -8,6 +10,7 @@ import { cleanDocTitle, copyTextToClipboard } from './utils.js';
 // 正文划词动作栏（桌面端：Floating UI 跟随选区气泡；移动端：固定吸底停靠栏，避开系统原生选字条重叠）
 export function initSelectionActionPopover() {
   const pop = document.getElementById('selectionActionPopover');
+  const excerptBtn = document.getElementById('selExcerptBtn');
   const copyPlainBtn = document.getElementById('selCopyPlainBtn');
   const copyBtn = document.getElementById('selCopyQuoteBtn');
   const searchBtn = document.getElementById('selSearchBtn');
@@ -16,6 +19,7 @@ export function initSelectionActionPopover() {
   if (!pop) return;
 
   let currentSelectedText = '';
+  let currentSelectedRange = null;
   let selTimer = null;
   let positionSeq = 0;
 
@@ -24,6 +28,7 @@ export function initSelectionActionPopover() {
     pop.style.display = 'none';
     pop.classList.remove('is-mobile-dock', 'has-audio-bar');
     currentSelectedText = '';
+    currentSelectedRange = null;
   };
 
   const updatePopover = () => {
@@ -56,6 +61,10 @@ export function initSelectionActionPopover() {
 
     const seq = ++positionSeq;
     currentSelectedText = text;
+    try { currentSelectedRange = range.cloneRange(); } catch (_) { currentSelectedRange = range; }
+    if (excerptBtn) {
+      excerptBtn.style.display = isExcerptsEnabled() ? 'inline-flex' : 'none';
+    }
     if (searchBtn) {
       searchBtn.style.display = !state.isShareMode ? 'inline-flex' : 'none';
     }
@@ -123,6 +132,16 @@ export function initSelectionActionPopover() {
 
   // 防止点击浮层按钮时提前清空选区
   pop.addEventListener('mousedown', (e) => e.preventDefault());
+
+  if (excerptBtn) {
+    excerptBtn.addEventListener('click', async () => {
+      if (!currentSelectedRange) return;
+      const targetRange = currentSelectedRange;
+      hidePopover();
+      if (window.getSelection) window.getSelection().removeAllRanges();
+      await captureSelectionAsExcerpt(targetRange);
+    });
+  }
 
   if (copyPlainBtn) {
     copyPlainBtn.addEventListener('click', async () => {

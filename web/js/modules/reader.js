@@ -1,6 +1,7 @@
 import { fetchDocumentContent } from './api.js';
 import { renderWelcomeDashboard } from './dashboard.js';
 import { renderGlobalDesk } from './desk.js';
+import { handleExcerptDocumentNotFound, notifyExcerptsDocChanged, runExcerptLocateInCurrentDoc } from './excerpts-ui.js';
 import {
   clearMemoryDocCache,
   DOC_REVALIDATE_MS,
@@ -210,7 +211,17 @@ export function initReadingProgressTracker() {
 }
 
 function restoreSavedScrollOrTop(route, options = {}) {
-  const { searchQuery = '', searchSnippet = '', resetScroll = false, hash = '' } = options;
+  const { searchQuery = '', searchSnippet = '', excerptTarget = null, resetScroll = false, hash = '' } = options;
+  if (excerptTarget) {
+    scrollResetGen++;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        runExcerptLocateInCurrentDoc(excerptTarget);
+        updateReadingProgressUI();
+      });
+    });
+    return;
+  }
   if (searchQuery) {
     scrollResetGen++;
     requestAnimationFrame(() => {
@@ -342,6 +353,7 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
     state.currentDoc = doc;
     putDocCache(decodedPath, doc, etag, checkedAt);
     renderDocument(doc);
+    notifyExcerptsDocChanged();
     recordRecentRead(doc);
     if (preserveScroll) {
       if (el.contentArea) el.contentArea.scrollTop = prevScrollTop;
@@ -431,6 +443,9 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
       }
       renderErrorDocument(decodedPath, err.message);
       resetDocScroll();
+      if (routeOpts && routeOpts.excerptTarget) {
+        handleExcerptDocumentNotFound(routeOpts.excerptTarget);
+      }
     }
   } finally {
     if (state.docAbortController === controller) {

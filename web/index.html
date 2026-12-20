@@ -42,6 +42,7 @@
   <link rel="stylesheet" href="/css/13c-monograph-overview.css">
   <link rel="stylesheet" href="/css/14-pwa-context-menus.css">
   <link rel="stylesheet" href="/css/15-reading-breakout.css">
+  <link rel="stylesheet" href="/css/16-excerpts.css">
   <script data-cfasync="false" defer src="/js/markdown-it.min.js"></script>
   <script data-cfasync="false" defer src="/js/markdown-it-task-lists.min.js"></script>
   <script data-cfasync="false" defer src="/js/purify.min.js"></script>
@@ -195,6 +196,12 @@
           </div>
         </div>
       </div>
+
+      <button type="button" class="btn btn-excerpts-hub" id="excerptsHubBtn" style="display:none;" title="查看全部轻摘录与批注" data-i18n-title="excerpts.headerBtnTitle">
+        <i data-lucide="bookmark" width="14.5" height="14.5"></i>
+        <span class="btn-text" data-i18n="excerpts.headerBtn">摘录本</span>
+        <span class="excerpts-count-badge" id="excerptsCountBadge" style="display:none;">0</span>
+      </button>
 
       <button type="button" class="btn btn-listen-queue" id="listenQueueBtn" title="打开听文章与播单面板" data-i18n-title="header.listenQueueBtnTitle">
         <i data-lucide="headphones" width="15" height="15"></i><span class="btn-text" data-i18n="header.listenQueueBtn">听文章</span><span class="listen-count-badge" id="listenQueueCount" style="display:none;">0</span>
@@ -490,8 +497,17 @@
 
       <div class="toc-header">
         <div class="toc-header-title">
-          <i data-lucide="list" width="14" height="14"></i>
-          <span data-i18n="toc.pageNav">本页导航</span>
+          <div class="toc-mode-tabs" id="tocModeTabs" role="tablist" style="display:none;">
+            <button type="button" class="toc-mode-tab active" data-toc-tab="toc" role="tab" aria-selected="true" data-i18n="excerpts.tabToc">大纲</button>
+            <button type="button" class="toc-mode-tab" data-toc-tab="excerpts" role="tab" aria-selected="false">
+              <span data-i18n="excerpts.tabExcerpts">摘录</span>
+              <span class="toc-mode-count" id="tocExcerptsCount" style="display:none;">0</span>
+            </button>
+          </div>
+          <span class="toc-title-fallback" id="tocFallbackTitle" style="display:none;">
+            <i data-lucide="list" width="14" height="14"></i>
+            <span data-i18n="toc.pageNav">本页导航</span>
+          </span>
         </div>
         <div class="toc-header-actions">
           <div class="toc-level-ctrl" id="tocLevelCtrl" style="display:none;">
@@ -508,6 +524,10 @@
         <div class="toc-track">
           <ul class="toc-list" id="tocList"></ul>
         </div>
+      </div>
+      <div class="toc-excerpts-panel" id="tocExcerptsPanel" style="display:none;">
+        <div class="toc-excerpts-list" id="tocExcerptsList"></div>
+        <div class="toc-excerpts-footer" id="tocExcerptsFooter"></div>
       </div>
     </nav>
 
@@ -531,8 +551,17 @@
       <div class="drag-handle"></div>
       <div class="modal-header">
         <span class="modal-title-with-icon">
-          <i data-lucide="list" width="16" height="16"></i>
-          <span data-i18n="toc.pageNav">本页导航</span>
+          <div class="toc-mode-tabs" id="mobileTocModeTabs" role="tablist" style="display:none;">
+            <button type="button" class="toc-mode-tab active" data-mobile-toc-tab="toc" role="tab" aria-selected="true" data-i18n="excerpts.tabToc">大纲</button>
+            <button type="button" class="toc-mode-tab" data-mobile-toc-tab="excerpts" role="tab" aria-selected="false">
+              <span data-i18n="excerpts.tabExcerpts">摘录</span>
+              <span class="toc-mode-count" id="mobileTocExcerptsCount" style="display:none;">0</span>
+            </button>
+          </div>
+          <span class="toc-title-fallback" id="mobileTocFallbackTitle" style="display:none;">
+            <i data-lucide="list" width="16" height="16"></i>
+            <span data-i18n="toc.pageNav">本页导航</span>
+          </span>
         </span>
         <button type="button" class="btn btn-sm btn-mobile-mindmap" id="mobileMindmapBtn" title="查看文章思维导图（层级大纲脑图）" data-i18n-title="article.mindmapTitle">
           <i data-lucide="network" width="13" height="13" stroke-width="2"></i>
@@ -549,6 +578,10 @@
       </div>
       <div class="modal-body" style="padding-top:4px;">
         <ul id="mobileTocList" class="mobile-toc-list"></ul>
+        <div class="toc-excerpts-panel" id="mobileTocExcerptsPanel" style="display:none;">
+          <div class="toc-excerpts-list" id="mobileTocExcerptsList"></div>
+          <div class="toc-excerpts-footer" id="mobileTocExcerptsFooter"></div>
+        </div>
       </div>
       <div class="toc-sheet-quickbar" id="mobileTocQuickBar" style="display:none;" role="toolbar" aria-label="阅读快捷工具" data-i18n-aria="pwa.quickToolsTitle"></div>
     </div>
@@ -1114,6 +1147,10 @@
 
   <!-- 正文划词快捷动作栏（桌面跟随选区 / 手机固定吸底停靠） -->
   <div class="selection-action-popover" id="selectionActionPopover" style="display:none;" role="toolbar" aria-label="划词快捷操作" data-i18n-aria="pwa.selToolbarAria">
+    <button type="button" class="sel-act-btn sel-act-excerpt" id="selExcerptBtn" title="一键保存轻摘录，后续可在摘录本回看与定位原文" data-i18n-title="excerpts.selExcerptTitle">
+      <i data-lucide="bookmark-plus" width="13.5" height="13.5"></i>
+      <span data-i18n="excerpts.selExcerpt">摘录</span>
+    </button>
     <button type="button" class="sel-act-btn" id="selCopyPlainBtn" title="复制纯文本" data-i18n-title="pwa.ctxCopyPlain">
       <i data-lucide="copy" width="13.5" height="13.5"></i>
       <span data-i18n="pwa.selCopyPlain">复制</span>
@@ -1322,6 +1359,49 @@
       </div>
       <div class="ws-list" id="workspaceSwitcherList" role="listbox"></div>
       <div class="ws-footer" id="workspaceSwitcherFooter" style="display:none;"></div>
+    </div>
+  </div>
+
+  <!-- 全局轻摘录与批注汇聚中心 (Excerpts Hub Modal) -->
+  <div class="modal-overlay" id="excerptsHubModal">
+    <div class="modal-card modal-excerpts-hub-card" role="dialog" aria-modal="true" aria-label="我的摘录本" data-i18n-aria="excerpts.hubHeading">
+      <div class="modal-header">
+        <span class="modal-title-with-icon">
+          <i data-lucide="bookmark" width="16" height="16"></i>
+          <span data-i18n="excerpts.hubHeading">我的摘录本</span>
+        </span>
+        <button type="button" class="btn btn-icon-only close-modal-btn" aria-label="关闭" data-i18n-aria="common.close">
+          <i data-lucide="x" width="16" height="16"></i>
+        </button>
+      </div>
+      <div class="modal-body excerpts-hub-body">
+        <div class="excerpts-hub-status" id="excerptsHubStatusBar"></div>
+        <div class="excerpts-hub-toolbar">
+          <input type="text" class="text-input excerpts-hub-search" id="excerptsHubSearchInput" placeholder="搜索摘录原话、批注或标题..." autocomplete="off" spellcheck="false" data-i18n-placeholder="excerpts.searchPlaceholder">
+          <select class="share-modern-select excerpts-hub-repo-select" id="excerptsHubRepoFilter" aria-label="按知识库筛选"></select>
+        </div>
+        <div class="excerpts-hub-actions-row">
+          <button type="button" class="btn btn-sm btn-primary" id="excerptsHubBatchAiBtn">
+            <i data-lucide="sparkles" width="13" height="13"></i>
+            <span data-i18n="excerpts.batchAiBtn">汇总给 AI</span>
+          </button>
+          <button type="button" class="btn btn-sm" id="excerptsExportMdBtn">
+            <i data-lucide="download" width="13" height="13"></i>
+            <span data-i18n="excerpts.exportMdBtn">导出 Markdown</span>
+          </button>
+          <button type="button" class="btn btn-sm" id="excerptsExportJsonBtn">
+            <i data-lucide="file-json" width="13" height="13"></i>
+            <span data-i18n="excerpts.exportJsonBtn">备份 JSON</span>
+          </button>
+          <button type="button" class="btn btn-sm" id="excerptsImportJsonBtn">
+            <i data-lucide="upload" width="13" height="13"></i>
+            <span data-i18n="excerpts.importJsonBtn">导入备份</span>
+          </button>
+          <input type="file" id="excerptsImportFileInput" class="visually-hidden-file-input" accept=".json,application/json" aria-hidden="true" tabindex="-1">
+        </div>
+        <div class="excerpts-hub-list" id="excerptsHubList"></div>
+        <div class="excerpts-hub-footer-hint" id="excerptsHubFooterHint" style="display:none;"></div>
+      </div>
     </div>
   </div>
 

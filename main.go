@@ -124,6 +124,7 @@ func main() {
 	lq := NewListenQueueManagerWithContext(bgCtx, cfg.StateDir, rm, tts)
 	sm := NewShareManager(cfg.StateDir)
 	us := NewUserStateManager(cfg.StateDir)
+	am := NewAnnotationManager(cfg.StateDir)
 
 	app := &App{
 		cfg:      cfg,
@@ -132,6 +133,7 @@ func main() {
 		lq:       lq,
 		sm:       sm,
 		us:       us,
+		am:       am,
 		sessions: sessions,
 		metrics:  metrics,
 		cfgPath:  actualCfgPath,
