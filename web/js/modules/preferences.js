@@ -2,7 +2,7 @@ import { syncStaticBookLocale } from './api.js';
 import { clearPrivateSessionState } from './auth.js';
 import { renderWelcomeDashboard } from './dashboard.js';
 import { renderGlobalDesk } from './desk.js';
-import { attachModalFocusTrap, focusInitialModalControl, isConfirmDialogOpen, positionAnchoredPopover, resolveConfirmDialog, showConfirmDialog } from './dialog.js';
+import { attachModalFocusTrap, focusInitialModalControl, isConfirmDialogOpen, positionAnchoredPopover, resolveConfirmDialog, showConfirmDialog, syncMetaThemeColor } from './dialog.js';
 import { loadRecentCreated, renderFavorites, renderRecentReads } from './favorites.js';
 import { SVG_ICONS } from './icons.js';
 import { closeListenQueue, renderListenQueue, syncPodcastSheetUI, updateSleepTimerUI } from './listen-queue.js';
@@ -130,10 +130,7 @@ export function applyTheme(themeOrMode) {
 
   document.documentElement.setAttribute('data-theme', resolved);
   document.documentElement.setAttribute('data-theme-mode', mode);
-  const metaTheme = document.getElementById('metaThemeColor');
-  if (metaTheme) {
-    metaTheme.setAttribute('content', resolved === 'dark' ? '#121316' : '#f2f3f5');
-  }
+  syncMetaThemeColor(resolved);
   try {
     localStorage.setItem('doc_lens_theme_mode', mode);
     if (mode === 'system') {
@@ -709,6 +706,7 @@ export function openModal(modalEl) {
   modalEl.style.display = '';
   modalEl.classList.add('open');
   document.body.classList.add('modal-open');
+  syncMetaThemeColor();
   focusInitialModalControl(modalEl);
 }
 
@@ -723,6 +721,7 @@ export function closeModal(modalEl) {
   }
   if (!document.querySelector('.modal-overlay.open')) {
     document.body.classList.remove('modal-open');
+    syncMetaThemeColor();
     restoreModalFocus(modalEl);
   }
 }
@@ -732,5 +731,6 @@ export function closeAllModals() {
   document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('open'));
   document.getElementById('workspaceSwitcherBtn')?.setAttribute('aria-expanded', 'false');
   document.body.classList.remove('modal-open');
+  syncMetaThemeColor();
   restoreModalFocus();
 }

@@ -479,11 +479,98 @@ function flashBlockElement(blockEl) {
   return blockEl;
 }
 
+export function clearDocExcerptMarks(rootEl) {
+  if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return;
+  const marks = rootEl.querySelectorAll('mark.excerpt-saved-mark');
+  marks.forEach((mark) => {
+    const parent = mark.parentNode;
+    if (!parent) return;
+    parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+    parent.normalize();
+  });
+}
+
+function wrapTextRangePersistent(segments, start, end, excerptId, titleHint = '') {
+  let wrappedCount = 0;
+  for (const seg of segments) {
+    if (seg.end <= start || seg.start >= end) continue;
+    if (!seg.node || !seg.node.parentNode) continue;
+    const parentEl = seg.node.parentElement;
+    if (parentEl && parentEl.closest('.katex, .doclens-math-inline, .doclens-math-block, mark.excerpt-saved-mark, mark.doc-search-hit')) {
+      continue;
+    }
+    const localStart = Math.max(0, start - seg.start);
+    const localEnd = Math.min(seg.node.nodeValue.length, end - seg.start);
+    if (localEnd <= localStart) continue;
+
+    const raw = seg.node.nodeValue;
+    const frag = document.createDocumentFragment();
+    if (localStart > 0) frag.appendChild(document.createTextNode(raw.slice(0, localStart)));
+    const mark = document.createElement('mark');
+    mark.className = 'excerpt-saved-mark';
+    mark.dataset.excerptId = excerptId;
+    if (titleHint) mark.title = titleHint;
+    mark.textContent = raw.slice(localStart, localEnd);
+    frag.appendChild(mark);
+    if (localEnd < raw.length) frag.appendChild(document.createTextNode(raw.slice(localEnd)));
+    seg.node.parentNode.replaceChild(frag, seg.node);
+    wrappedCount++;
+  }
+  return wrappedCount;
+}
+
+// 为当前文档已保存的摘录渲染原文高亮划线（仅包裹安全纯文本节点，避开公式/图表与重叠嵌套）
+export function renderDocExcerptMarks(docExcerpts, rootEl, titleHint = '') {
+  if (!rootEl || typeof document === 'undefined') return 0;
+  clearDocExcerptMarks(rootEl);
+  if (!Array.isArray(docExcerpts) || docExcerpts.length === 0) return 0;
+
+  let rendered = 0;
+  // 按从早到晚顺序渲染，后续新摘录不与已有高亮嵌套冲突
+  const ordered = [...docExcerpts].sort((a, b) => (a.created_at || 0) - (b.created_at || 0));
+  for (const ex of ordered) {
+    if (!ex || !ex.id || !ex.quote) continue;
+    const { segments, fullText } = collectVisibleTextSegments(rootEl);
+    const hit = findBestFlatMatch(fullText, ex.quote, ex.prefix, ex.suffix);
+    if (!hit) continue;
+    if (wrapTextRangePersistent(segments, hit.start, hit.end, ex.id, titleHint) > 0) {
+      rendered++;
+    }
+  }
+  return rendered;
+}
+
 // 对已渲染文档执行 L1 -> L2 -> L3 -> L4 定位与瞬时高亮
 export function locateAndFlashExcerpt(excerpt, rootEl, contentArea) {
   clearTransientExcerptFlash();
   if (!excerpt || !rootEl) {
     return { ok: false, level: 'NONE', reason: 'missing-root' };
+  }
+
+  // 若正文已有该摘录的持久高亮标记，直接滚动并脉冲闪烁，避免重复嵌套 <mark>
+  if (excerpt.id && typeof rootEl.querySelectorAll === 'function' && typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    const existingMarks = Array.from(rootEl.querySelectorAll(`mark.excerpt-saved-mark[data-excerpt-id="${CSS.escape(excerpt.id)}"]`));
+    if (existingMarks.length > 0) {
+      const first = existingMarks[0];
+      expandIfInsideCollapsedCode(first);
+      existingMarks.forEach((m) => m.classList.add('is-flash-active'));
+      requestAnimationFrame(() => {
+        first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      const cleanup = () => existingMarks.forEach((m) => m.classList.remove('is-flash-active'));
+      activeFlashCleanupFn = cleanup;
+      activeFlashCleanupTimer = setTimeout(() => {
+        cleanup();
+        activeFlashCleanupFn = null;
+        activeFlashCleanupTimer = null;
+      }, 2800);
+      return {
+        ok: true,
+        level: 'L1',
+        reason: 'existing-mark',
+        headingText: excerpt.heading_text || ''
+      };
+    }
   }
 
   const { segments, fullText } = collectVisibleTextSegments(rootEl);

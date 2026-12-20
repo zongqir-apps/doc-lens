@@ -326,7 +326,8 @@
 
 /* 全局摘录本 Modal */
 .modal-excerpts-hub-card {
-  width: min(760px, 94vw);
+  width: min(740px, 94vw);
+  max-width: 740px;
   max-height: 86vh;
   display: flex;
   flex-direction: column;
@@ -432,6 +433,47 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.excerpt-card.is-highlight-focus {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 2px var(--accent-subtle);
+}
+
+/* 正文已摘录持久高亮划线（柔和暖珀底纹 + 下划线，不干扰阅读排版） */
+mark.excerpt-saved-mark {
+  background: rgba(245, 158, 11, 0.16);
+  color: inherit;
+  border-bottom: 1.5px solid rgba(217, 119, 6, 0.56);
+  border-radius: 2px 2px 0 0;
+  padding: 0 1px;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+mark.excerpt-saved-mark:hover {
+  background: rgba(245, 158, 11, 0.28);
+  border-bottom-color: rgba(217, 119, 6, 0.85);
+}
+
+:root[data-theme="dark"] mark.excerpt-saved-mark {
+  background: rgba(229, 169, 76, 0.18);
+  border-bottom-color: rgba(229, 169, 76, 0.62);
+}
+
+:root[data-theme="dark"] mark.excerpt-saved-mark:hover {
+  background: rgba(229, 169, 76, 0.3);
+  border-bottom-color: rgba(229, 169, 76, 0.9);
+}
+
+mark.excerpt-saved-mark.is-flash-active {
+  animation: excerptSavedPulse 2.6s ease-out;
+}
+
+@keyframes excerptSavedPulse {
+  0% { background: color-mix(in srgb, var(--warning-color) 52%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning-color) 28%, transparent); }
+  70% { background: color-mix(in srgb, var(--warning-color) 32%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning-color) 16%, transparent); }
+  100% { box-shadow: none; }
 }
 
 /* 瞬时脉冲高亮动画（3.2 秒后由 JS 自动卸载还原 DOM） */

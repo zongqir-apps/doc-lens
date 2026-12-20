@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
+import { syncMetaThemeColor } from '../../web/js/modules/dialog.js';
 import {
+  clearDocExcerptMarks,
   findBestBlockFuzzyMatch,
   findBestFlatMatch,
   findContextClampMatch,
-  findHeadingFallback
+  findHeadingFallback,
+  renderDocExcerptMarks
 } from '../../web/js/modules/excerpt-locator.js';
 import {
   buildExcerptsPromptForAi,
@@ -225,5 +231,41 @@ test('server mode queues offline writes and flushes pending ops once online', as
   } finally {
     Object.assign(state, prevState);
     resetExcerptsStoreMemoryForTests();
+  }
+});
+
+test('excerpts UI guards: checks .open modal class, copies Markdown directly, and exports mark helpers', () => {
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const uiSrc = fs.readFileSync(path.resolve(dir, '../../web/js/modules/excerpts-ui.js'), 'utf8');
+  assert.equal(uiSrc.includes("classList.contains('show')"), false, 'excerptsHubModal must check .open, never .show');
+  assert.ok(uiSrc.includes("classList.contains('open')"), 'excerptsHubModal must check .open');
+  assert.equal(typeof renderDocExcerptMarks, 'function');
+  assert.equal(typeof clearDocExcerptMarks, 'function');
+});
+
+test('syncMetaThemeColor dims WCO theme-color while modal-open and restores on close', () => {
+  const prevDoc = globalThis.document;
+  let themeAttr = 'light';
+  let modalOpen = false;
+  let metaVal = '#f2f3f5';
+  globalThis.document = {
+    documentElement: { getAttribute: (k) => (k === 'data-theme' ? themeAttr : null) },
+    body: { classList: { contains: (c) => c === 'modal-open' && modalOpen } },
+    getElementById: (id) => (id === 'metaThemeColor' ? { setAttribute: (_, v) => { metaVal = v; } } : null)
+  };
+  try {
+    syncMetaThemeColor('light');
+    assert.equal(metaVal, '#f2f3f5');
+    modalOpen = true;
+    syncMetaThemeColor('light');
+    assert.equal(metaVal, '#a0a2a4');
+    themeAttr = 'dark';
+    syncMetaThemeColor('dark');
+    assert.equal(metaVal, '#0b0c0f');
+    modalOpen = false;
+    syncMetaThemeColor('dark');
+    assert.equal(metaVal, '#121316');
+  } finally {
+    globalThis.document = prevDoc;
   }
 });

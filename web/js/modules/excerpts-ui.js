@@ -1,9 +1,11 @@
 import { searchDocuments } from './api.js';
 import { showConfirmDialog } from './dialog.js';
 import {
+  clearDocExcerptMarks,
   clearTransientExcerptFlash,
   extractSelectionAnchors,
-  locateAndFlashExcerpt
+  locateAndFlashExcerpt,
+  renderDocExcerptMarks
 } from './excerpt-locator.js';
 import {
   buildExcerptsPromptForAi,
@@ -37,6 +39,8 @@ let activeMobileTocTab = 'toc';
 let hubFilterQuery = '';
 let hubFilterRepo = '';
 let editingExcerptId = '';
+let lastMarksSignature = '';
+let deferredMarksTimer = null;
 let initialized = false;
 
 function t(key, vars) {
@@ -202,13 +206,27 @@ export async function jumpToExcerpt(excerpt) {
   await routeTo(excerpt.route, true, { excerptTarget: excerpt });
 }
 
-// 从当前浏览器选区一键摘录（零弹窗打断）
-export async function captureSelectionAsExcerpt(range) {
-  if (!isExcerptsEnabled() || !range) return false;
+// 从当前浏览器选区一键摘录（零弹窗打断，优先用 Range 抓 5 线索，兜底纯文本防塌陷）
+export async function captureSelectionAsExcerpt(range, fallbackText = '') {
+  if (!isExcerptsEnabled()) return false;
   const root = el.articleBody?.querySelector('.markdown-body') || el.articleBody;
   if (!root) return false;
 
-  const anchors = extractSelectionAnchors(range, root, el.contentArea);
+  let anchors = range ? extractSelectionAnchors(range, root, el.contentArea) : null;
+  const cleanFallback = String(fallbackText || '').trim();
+  if ((!anchors || anchors.quote.length < 2) && cleanFallback.length >= 2) {
+    anchors = {
+      quote: cleanFallback,
+      prefix: '',
+      suffix: '',
+      heading_id: '',
+      heading_text: '',
+      block_head: cleanFallback.slice(0, 60),
+      scroll_ratio: el.contentArea && el.contentArea.scrollHeight > 0
+        ? Math.max(0, Math.min(1, Number((el.contentArea.scrollTop / el.contentArea.scrollHeight).toFixed(4))))
+        : 0
+    };
+  }
   if (!anchors || anchors.quote.length < 2) return false;
 
   const doc = state.currentDoc;
@@ -245,33 +263,14 @@ function getStorageStatusMeta() {
   const unbacked = getUnbackedLocalCount();
   const pending = getPendingServerOpsCount();
   if (mode === 'server') {
-    if (pending > 0) {
-      return {
-        tone: 'warn',
-        badge: t('excerpts.statusPendingSync', { count: pending }),
-        footerHint: ''
-      };
-    }
-    return {
-      tone: 'good',
-      badge: t('excerpts.statusCloudSynced'),
-      footerHint: ''
-    };
+    return pending > 0
+      ? { tone: 'warn', badge: t('excerpts.statusPendingSync', { count: pending }), footerHint: '' }
+      : { tone: 'good', badge: t('excerpts.statusCloudSynced'), footerHint: '' };
   }
   if (mode === 'local') {
-    return {
-      tone: 'warn',
-      badge: t('excerpts.statusLocalFolder'),
-      footerHint: t('excerpts.selfHostLocalHint'),
-      unbacked
-    };
+    return { tone: 'warn', badge: t('excerpts.statusLocalFolder'), footerHint: t('excerpts.selfHostLocalHint'), unbacked };
   }
-  return {
-    tone: 'warn',
-    badge: t('excerpts.statusStaticLocal'),
-    footerHint: t('excerpts.selfHostStaticHint'),
-    unbacked
-  };
+  return { tone: 'warn', badge: t('excerpts.statusStaticLocal'), footerHint: t('excerpts.selfHostStaticHint'), unbacked };
 }
 
 function renderExcerptCardHtml(item, { showDocMeta = false } = {}) {
@@ -480,7 +479,7 @@ function getFilteredHubItems() {
 
 function renderExcerptsHubContent() {
   const modal = document.getElementById('excerptsHubModal');
-  if (!modal || !modal.classList.contains('show')) return;
+  if (!modal || !modal.classList.contains('open')) return;
 
   const statusBar = document.getElementById('excerptsHubStatusBar');
   const repoSelect = document.getElementById('excerptsHubRepoFilter');
@@ -557,6 +556,52 @@ function renderExcerptsHubContent() {
   }
 }
 
+function syncCurrentDocExcerptMarks(force = false) {
+  const root = el.articleBody?.querySelector('.markdown-body');
+  if (!root) return;
+  if (!isExcerptsEnabled() || !state.currentPath) {
+    if (lastMarksSignature !== '') {
+      clearDocExcerptMarks(root);
+      lastMarksSignature = '';
+    }
+    return;
+  }
+  const docItems = getDocExcerpts(state.currentPath);
+  const sig = `${state.currentPath}|${docItems.map((x) => `${x.id}:${x.updated_at || x.created_at}`).join(',')}`;
+  const hasAnyMarkInDom = !!root.querySelector('mark.excerpt-saved-mark');
+  if (!force && sig === lastMarksSignature && (docItems.length === 0 || hasAnyMarkInDom)) {
+    return;
+  }
+  lastMarksSignature = sig;
+  renderDocExcerptMarks(docItems, root, t('excerpts.markClickHint'));
+}
+
+function focusExcerptInSidePanel(excerptId) {
+  if (!excerptId) return;
+  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 900;
+  if (isMobile) {
+    const mobileModal = document.getElementById('mobileTocModal');
+    if (mobileModal) openModal(mobileModal);
+    switchMobileTocTab('excerpts');
+  } else {
+    if (document.body.classList.contains('toc-collapsed')) {
+      document.body.classList.remove('toc-collapsed');
+      if (el.tocSidebar) el.tocSidebar.classList.remove('is-collapsed');
+    }
+    switchDesktopTocTab('excerpts');
+  }
+  requestAnimationFrame(() => {
+    const listId = isMobile ? 'mobileTocExcerptsList' : 'tocExcerptsList';
+    const list = document.getElementById(listId);
+    const card = list?.querySelector(`.excerpt-card[data-excerpt-id="${CSS.escape(excerptId)}"]`);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.add('is-highlight-focus');
+      setTimeout(() => card.classList.remove('is-highlight-focus'), 1800);
+    }
+  });
+}
+
 export function renderAllExcerptViews() {
   const enabled = isExcerptsEnabled();
   const headerBtn = document.getElementById('excerptsHubBtn');
@@ -572,7 +617,10 @@ export function renderAllExcerptViews() {
   if (mobileTocTabs) mobileTocTabs.style.display = enabled ? 'inline-flex' : 'none';
   if (mobileTocFallbackTitle) mobileTocFallbackTitle.style.display = enabled ? 'none' : 'inline-flex';
 
-  if (!enabled) return;
+  if (!enabled) {
+    syncCurrentDocExcerptMarks(true);
+    return;
+  }
 
   const all = getAllExcerpts();
   const docItems = state.currentPath ? getDocExcerpts(state.currentPath) : [];
@@ -603,6 +651,7 @@ export function renderAllExcerptViews() {
     docItems
   );
   renderExcerptsHubContent();
+  syncCurrentDocExcerptMarks(false);
 }
 
 export async function openExcerptsHub() {
@@ -618,7 +667,11 @@ export async function openExcerptsHub() {
 export function notifyExcerptsDocChanged() {
   clearTransientExcerptFlash();
   clearExcerptFallbackBanner();
+  lastMarksSignature = '';
   renderAllExcerptViews();
+  // 异步公式/图表渲染完成后补一次轻量核验，确保高亮不遗漏
+  clearTimeout(deferredMarksTimer);
+  deferredMarksTimer = setTimeout(() => syncCurrentDocExcerptMarks(false), 180);
 }
 
 export function initExcerptsFeature() {
@@ -630,59 +683,49 @@ export function initExcerptsFeature() {
 
   subscribeExcerpts(() => renderAllExcerptViews());
 
-  const headerBtn = document.getElementById('excerptsHubBtn');
-  if (headerBtn) {
-    headerBtn.addEventListener('click', () => openExcerptsHub());
-  }
-
+  document.getElementById('excerptsHubBtn')?.addEventListener('click', () => openExcerptsHub());
   document.querySelectorAll('#tocModeTabs .toc-mode-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchDesktopTocTab(btn.getAttribute('data-toc-tab')));
   });
   document.querySelectorAll('#mobileTocModeTabs .toc-mode-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchMobileTocTab(btn.getAttribute('data-mobile-toc-tab')));
   });
-
-  const searchInput = document.getElementById('excerptsHubSearchInput');
-  if (searchInput) {
-    searchInput.addEventListener('input', (e) => {
-      hubFilterQuery = e.target.value || '';
-      renderExcerptsHubContent();
-    });
-  }
-
-  const repoSelect = document.getElementById('excerptsHubRepoFilter');
-  if (repoSelect) {
-    repoSelect.addEventListener('change', (e) => {
-      hubFilterRepo = e.target.value || '';
-      renderExcerptsHubContent();
-    });
-  }
-
-  const batchAiBtn = document.getElementById('excerptsHubBatchAiBtn');
-  if (batchAiBtn) {
-    batchAiBtn.addEventListener('click', async () => {
-      const items = getFilteredHubItems();
-      if (!items.length) {
-        showPwaToast(t('excerpts.hubEmptyTitle'));
-        return;
-      }
-      const ok = await copyTextToClipboard(buildExcerptsPromptForAi(items));
-      showPwaToast(ok ? t('excerpts.copiedBatchAiToast', { count: items.length }) : t('pwa.copyFailToast'));
-    });
-  }
-
-  const exportMdBtn = document.getElementById('excerptsExportMdBtn');
-  if (exportMdBtn) {
-    exportMdBtn.addEventListener('click', () => {
-      const items = getFilteredHubItems();
-      if (!items.length) {
-        showPwaToast(t('excerpts.hubEmptyTitle'));
-        return;
-      }
-      const md = formatExcerptsAsMarkdown(items, t('excerpts.hubHeading'));
-      downloadTextFile(`doclens-excerpts-${buildDateStamp()}.md`, md, 'text/markdown;charset=utf-8');
+  document.getElementById('excerptsHubSearchInput')?.addEventListener('input', (e) => {
+    hubFilterQuery = e.target.value || '';
+    renderExcerptsHubContent();
+  });
+  document.getElementById('excerptsHubRepoFilter')?.addEventListener('change', (e) => {
+    hubFilterRepo = e.target.value || '';
+    renderExcerptsHubContent();
+  });
+  document.getElementById('excerptsHubBatchAiBtn')?.addEventListener('click', async () => {
+    const items = getFilteredHubItems();
+    if (!items.length) return showPwaToast(t('excerpts.hubEmptyTitle'));
+    const ok = await copyTextToClipboard(buildExcerptsPromptForAi(items));
+    showPwaToast(ok ? t('excerpts.copiedBatchAiToast', { count: items.length }) : t('pwa.copyFailToast'));
+  });
+  document.getElementById('excerptsExportMdBtn')?.addEventListener('click', async () => {
+    const items = getFilteredHubItems();
+    if (!items.length) return showPwaToast(t('excerpts.hubEmptyTitle'));
+    const ok = await copyTextToClipboard(formatExcerptsAsMarkdown(items, t('excerpts.hubHeading')));
+    if (ok) {
       markLocalExported();
-      showPwaToast(t('excerpts.exportedMdToast', { count: items.length }));
+      showPwaToast(t('excerpts.copiedMdToast', { count: items.length }));
+    } else {
+      showPwaToast(t('pwa.copyFailToast'));
+    }
+  });
+
+  // 点击正文已划线的高亮摘录，直接联动侧栏定位并展开对应卡片
+  if (el.articleBody && el.articleBody.dataset.excerptMarkClickBound !== '1') {
+    el.articleBody.dataset.excerptMarkClickBound = '1';
+    el.articleBody.addEventListener('click', (e) => {
+      const sel = window.getSelection ? window.getSelection().toString().trim() : '';
+      if (sel.length > 0) return;
+      const mark = e.target.closest('mark.excerpt-saved-mark[data-excerpt-id]');
+      if (!mark) return;
+      const id = mark.getAttribute('data-excerpt-id');
+      if (id) focusExcerptInSidePanel(id);
     });
   }
 

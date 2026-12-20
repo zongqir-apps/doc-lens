@@ -77,6 +77,18 @@ function ensureConfirmBindings() {
   });
 }
 
+export function syncMetaThemeColor(resolvedTheme = '') {
+  if (typeof document === 'undefined') return;
+  const metaTheme = document.getElementById('metaThemeColor');
+  if (!metaTheme) return;
+  const theme = resolvedTheme || document.documentElement?.getAttribute('data-theme') || 'light';
+  const isModalOpen = !!document.body?.classList?.contains('modal-open');
+  const color = theme === 'dark'
+    ? (isModalOpen ? '#0b0c0f' : '#121316')
+    : (isModalOpen ? '#a0a2a4' : '#f2f3f5');
+  metaTheme.setAttribute('content', color);
+}
+
 export function resolveConfirmDialog(result) {
   const modal = typeof document !== 'undefined' ? document.getElementById('appConfirmModal') : null;
   if (modal) {
@@ -84,6 +96,7 @@ export function resolveConfirmDialog(result) {
   }
   if (typeof document !== 'undefined' && !document.querySelector('.modal-overlay.open')) {
     document.body.classList.remove('modal-open');
+    syncMetaThemeColor();
   }
   if (pendingConfirmResolve) {
     const fn = pendingConfirmResolve;
@@ -161,6 +174,7 @@ export function showConfirmDialog(options = {}) {
 
   modal.classList.add('open');
   document.body.classList.add('modal-open');
+  syncMetaThemeColor();
 
   requestAnimationFrame(() => {
     if (danger && cancelBtn && !infoOnly) {

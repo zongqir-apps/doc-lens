@@ -135,11 +135,12 @@ export function initSelectionActionPopover() {
 
   if (excerptBtn) {
     excerptBtn.addEventListener('click', async () => {
-      if (!currentSelectedRange) return;
+      if (!currentSelectedRange && !currentSelectedText) return;
       const targetRange = currentSelectedRange;
+      const fallbackText = currentSelectedText;
+      await captureSelectionAsExcerpt(targetRange, fallbackText);
       hidePopover();
       if (window.getSelection) window.getSelection().removeAllRanges();
-      await captureSelectionAsExcerpt(targetRange);
     });
   }
 
