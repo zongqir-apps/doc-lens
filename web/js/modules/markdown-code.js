@@ -106,11 +106,16 @@ export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
     }
 
     const rawText = (code || pre).textContent || '';
-    const lineCount = rawText ? rawText.replace(/\n$/, '').split('\n').length : 1;
+    const lines = rawText ? rawText.replace(/\n$/, '').split('\n') : [''];
+    const lineCount = lines.length;
+    const maxLineLen = lines.reduce((m, line) => Math.max(m, line.length), 0);
     const shouldCollapse = defaultCollapsed && lineCount > CODE_AUTO_COLLAPSE_LINES;
 
     const wrapper = document.createElement('div');
     wrapper.className = 'code-block-wrapper';
+    if (maxLineLen >= 72) {
+      wrapper.classList.add('is-wide-code');
+    }
     if (shouldCollapse) {
       wrapper.classList.add('is-collapsed');
     } else {

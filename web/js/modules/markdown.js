@@ -293,6 +293,7 @@ function resolveAssetUrl(url) {
 // 智能图片链接处理：自动将相对图片路径改写为 /raw 地址，支持懒加载与点击放大
 function resolveMarkdownImages() {
   const t = window.t || ((k) => k);
+  const mdBody = el.articleBody.querySelector('.markdown-body');
   el.articleBody.querySelectorAll('.markdown-body img').forEach(img => {
     const src = img.getAttribute('src');
     if (!src) return;
@@ -303,6 +304,22 @@ function resolveMarkdownImages() {
     img.setAttribute('loading', 'lazy');
     const alt = img.getAttribute('alt');
     img.setAttribute('title', alt ? t('article.imgZoomHintWithAlt', { alt }) : t('article.imgZoomHint'));
+
+    // 仅对独占整段的配图段落标记 md-figure-p，允许在宽屏下安全破框居中，避免误伤行内图标段落
+    const parentP = img.closest('p');
+    if (parentP && mdBody && parentP.parentElement === mdBody) {
+      const isStandaloneFigure = Array.from(parentP.childNodes).every((n) => {
+        if (n.nodeType === 3) return !n.textContent.trim();
+        if (n === img) return true;
+        if (n.nodeType === 1 && n.tagName === 'A' && n.contains(img)) {
+          return Array.from(n.childNodes).every((cn) => cn === img || (cn.nodeType === 3 && !cn.textContent.trim()));
+        }
+        return false;
+      });
+      if (isStandaloneFigure) {
+        parentP.classList.add('md-figure-p');
+      }
+    }
 
     img.addEventListener('click', (e) => {
       if (img.closest('a')) return;

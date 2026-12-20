@@ -1,0 +1,162 @@
+/* ==========================================================================
+   15-reading-breakout.css
+   纯几何桌面端分级破框排版（Breakout Layout）与容器感知大屏自适应字号
+   - 严格只负责宽度几何与字号联动，零背景/边框/阴影/圆角修改，与任意主题完全解耦
+   - 纯文字锁定舒适字符行宽（随字号等比联动），Mermaid / 宽表 / 长代码 / 公式 / 独立配图按需破框
+   ========================================================================== */
+
+:root {
+  --article-font-size-auto: 15.5px;
+  --reading-prose-chars: 45;
+  --reading-stage-max: 960px;
+  --reading-prose-width: calc(var(--reading-prose-chars) * var(--article-font-size, var(--article-font-size-auto)));
+}
+
+/* 三档纯几何阅读宽度预设：正文行长与图表破框上限分离 */
+:root[data-reading-width="narrow"] {
+  --reading-prose-chars: 39;
+  --reading-stage-max: 820px;
+}
+
+:root[data-reading-width="standard"] {
+  --reading-prose-chars: 45;
+  --reading-stage-max: 960px;
+}
+
+:root[data-reading-width="wide"] {
+  --reading-prose-chars: 52;
+  --reading-stage-max: 1120px;
+}
+
+/* 3 列宽度切换按钮与主题 3 列网格保持统一节奏 */
+.theme-option-grid-3 .width-opt-btn {
+  padding: 7px 4px;
+  font-size: 11.5px;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+@media screen {
+  /* 阅读主舞台启用 inline-size 容器查询：精准感知左右侧栏折叠/展开后的真实可用宽度 */
+  .content-area {
+    min-width: 0;
+    container-type: inline-size;
+    container-name: reader-stage;
+  }
+
+  /* 在 .article-container 层级重新求值 --reading-prose-width，确保响应容器查询的大屏字号微调 */
+  .article-container {
+    --article-font-size-auto: 15.5px;
+    --reading-prose-width: calc(var(--reading-prose-chars) * var(--article-font-size, var(--article-font-size-auto)));
+  }
+
+  :root[data-reading-width] .article-container:not(.is-dashboard) {
+    max-width: var(--reading-stage-max);
+    transition: max-width 0.22s cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  /* 桌面与平板正文默认读取自适应字号，用户手动 A-/A+ 时由 --article-font-size 精准覆盖 */
+  @media (min-width: 641px) {
+    .markdown-body {
+      font-size: var(--article-font-size, var(--article-font-size-auto, 15.5px));
+    }
+  }
+}
+
+/* ==========================================================================
+   桌面端（>=901px）分级破框几何 + 容器感知大屏自适应字号
+   ========================================================================== */
+@media screen and (min-width: 901px) {
+  /* 1. 保持 .markdown-body 原生块流（保留垂直 margin 折叠），纯文本居中并锁定黄金字符行长 */
+  .article-container:not(.is-dashboard) .markdown-body > * {
+    width: 100%;
+    max-width: min(var(--reading-prose-width), 100%);
+    margin-inline: auto;
+  }
+
+  /* Markdown 文档的头部元信息、搜索命中条、上下篇翻页与分享页脚同步对齐正文左缘 */
+  .article-container:not(.is-dashboard):has(.markdown-body) > .article-header,
+  .article-container:not(.is-dashboard):has(.markdown-body) #articleBody > .search-hit-banner,
+  .article-container:not(.is-dashboard):has(.markdown-body) > .doc-pagination,
+  .article-container:not(.is-dashboard):has(.markdown-body) > .shared-reader-footer {
+    width: 100%;
+    max-width: min(var(--reading-prose-width), 100%);
+    margin-inline: auto;
+  }
+
+  /* 2. 破框元素：架构图、长行代码块、独立公式块与独立配图向外平滑舒展至舞台上限 */
+  .article-container:not(.is-dashboard) .markdown-body > .mermaid-wrapper,
+  .article-container:not(.is-dashboard) .markdown-body > .code-block-wrapper.is-wide-code,
+  .article-container:not(.is-dashboard) .markdown-body > .doclens-math-block,
+  .article-container:not(.is-dashboard) .markdown-body > figure,
+  .article-container:not(.is-dashboard) .markdown-body > p.md-figure-p {
+    max-width: 100%;
+  }
+
+  /* 宽幅模式下所有代码块同步释放至舞台宽度 */
+  :root[data-reading-width="wide"] .article-container:not(.is-dashboard) .markdown-body > .code-block-wrapper {
+    max-width: 100%;
+  }
+
+  /* 3. 智能表格破框：窄表紧贴正文行宽不空洞，宽表按列宽舒展直至满舞台并平滑横滚 */
+  .article-container:not(.is-dashboard) .markdown-body > .table-scroll-wrap {
+    width: fit-content;
+    min-width: min(var(--reading-prose-width), 100%);
+    max-width: 100%;
+    margin-inline: auto;
+  }
+
+  .article-container:not(.is-dashboard) .markdown-body .table-scroll-wrap > table td:first-child {
+    min-width: min(124px, 24%);
+  }
+
+  /* 独立配图水平居中：小图居中克制，宽图充分利用破框宽度 */
+  .article-container:not(.is-dashboard) .markdown-body > p.md-figure-p {
+    text-align: center;
+  }
+
+  .article-container:not(.is-dashboard) .markdown-body > p.md-figure-p > img,
+  .article-container:not(.is-dashboard) .markdown-body > p.md-figure-p > a > img {
+    margin-inline: auto;
+  }
+
+  /* 4. 宽屏大舞台字号自适应：1280px+ 舞台升至 16.5px，1680px+ 超宽舞台升至 17px，正文行宽同步等比扩展 */
+  @container reader-stage (min-width: 1280px) {
+    .article-container:not(.is-dashboard) {
+      --article-font-size-auto: 16.5px;
+    }
+  }
+
+  @container reader-stage (min-width: 1680px) {
+    .article-container:not(.is-dashboard) {
+      --article-font-size-auto: 17px;
+    }
+  }
+}
+
+/* 动态减弱偏好下取消宽度切换过渡 */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-reading-width] .article-container:not(.is-dashboard) {
+    transition: none !important;
+  }
+}
+
+/* 打印 / 导出 PDF 时解除容器查询与宽度限制 */
+@media print {
+  .content-area {
+    container-type: normal !important;
+  }
+
+  .article-container,
+  .article-container:not(.is-dashboard),
+  .article-container .article-header,
+  .article-container .doc-pagination,
+  .article-container .shared-reader-footer,
+  .article-container .markdown-body > *,
+  .article-container .markdown-body > .table-scroll-wrap {
+    max-width: none !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    margin-inline: 0 !important;
+  }
+}

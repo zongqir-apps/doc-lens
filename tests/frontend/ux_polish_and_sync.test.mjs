@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+import { getAutoFontSize, normalizeReadingWidth } from '../../web/js/modules/preferences.js';
 import { splitSearchTerms } from '../../web/js/modules/search.js';
 import { slugifyHeading } from '../../web/js/modules/toc.js';
 import {
@@ -286,7 +287,7 @@ test('official vendored Lucide integration: CSP-safe bundle, 100% valid Lucide i
     if (src.includes('dl-icon')) strayDlIcons.push(`web/css/${cssFile}`);
   }
 
-  assert.equal(htmlLucideCount, 127, `expected 127 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
+  assert.equal(htmlLucideCount, 128, `expected 128 <i data-lucide> icons in web/index.html, got ${htmlLucideCount}`);
   assert.deepEqual(rawSvgs, [], `found unmigrated raw <svg> tags:\n${rawSvgs.join('\n')}`);
   assert.deepEqual(unknownIcons, [], `found invalid Lucide icon names:\n${unknownIcons.join('\n')}`);
   assert.deepEqual(strayDlIcons, [], `found leftover dl-icon references:\n${strayDlIcons.join('\n')}`);
@@ -609,4 +610,38 @@ test('mobile PWA Layer 2 guards: offline header, podcast sheet, TOC active, gest
   const lightboxSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/mermaid-lightbox.js'), 'utf8');
   assert.ok(lightboxSrc.includes('Math.max(targetScale, 0.15)') && !lightboxSrc.includes('Math.max(targetScale, 0.35)'), 'mermaid-lightbox.js must allow initial fit scale down to 0.15 on narrow portrait viewports');
   assert.equal(/body\.mobile-header-hidden:not\(\.modal-open\)\s+\.reading-progress-bar\s*\{[^}]*position:\s*fixed/s.test(mobileV2Css), false, '10-pwa-mobile-v2.css must not use position: fixed for .reading-progress-bar inside backdrop-filter .header');
+});
+
+test('editorial breakout layout: pure geometry 3 width presets, large-screen auto font scaling & zero theme surface overrides', () => {
+  assert.equal(normalizeReadingWidth('narrow'), 'narrow');
+  assert.equal(normalizeReadingWidth('standard'), 'standard');
+  assert.equal(normalizeReadingWidth('wide'), 'wide');
+  assert.equal(normalizeReadingWidth('unknown'), 'standard');
+  assert.equal(normalizeReadingWidth(''), 'standard');
+
+  assert.equal(getAutoFontSize(390, 390), 15);
+  assert.equal(getAutoFontSize(960, 1280), 15.5);
+  assert.equal(getAutoFontSize(1280, 1440), 16.5);
+  assert.equal(getAutoFontSize(1680, 2560), 17);
+
+  const bootSrc = fs.readFileSync(path.join(repoRoot, 'web/js/theme-boot.js'), 'utf8');
+  assert.ok(bootSrc.includes("w === 'narrow' || w === 'wide'"), 'theme-boot.js must preserve narrow/standard/wide on first paint');
+
+  const indexHtml = fs.readFileSync(path.join(repoRoot, 'web/index.html'), 'utf8');
+  assert.ok(indexHtml.includes('/css/15-reading-breakout.css'), 'index.html must link 15-reading-breakout.css');
+  assert.ok(indexHtml.includes('data-width="narrow"') && indexHtml.includes('data-width="standard"') && indexHtml.includes('data-width="wide"'), 'index.html must expose narrow/standard/wide reading width buttons');
+
+  const breakoutCss = fs.readFileSync(path.join(repoRoot, 'web/css/15-reading-breakout.css'), 'utf8');
+  assert.ok(breakoutCss.includes('container-name: reader-stage;'), '15-reading-breakout.css must declare reader-stage inline-size container');
+  assert.equal(/background(?:-color)?\s*:|box-shadow\s*:|border(?:-color|-radius)?\s*:/i.test(breakoutCss), false, '15-reading-breakout.css must remain pure geometry with zero theme background/border/shadow overrides');
+  assert.ok(breakoutCss.includes('@container reader-stage (min-width: 1280px)') && breakoutCss.includes('@container reader-stage (min-width: 1680px)'), '15-reading-breakout.css must define large-screen adaptive font size tiers');
+  assert.ok(breakoutCss.includes('.markdown-body > .mermaid-wrapper') && breakoutCss.includes('.code-block-wrapper.is-wide-code') && breakoutCss.includes('p.md-figure-p'), '15-reading-breakout.css must break out diagrams, wide code blocks, and standalone figures');
+  assert.ok(breakoutCss.includes('width: fit-content;') && breakoutCss.includes('min-width: min(var(--reading-prose-width), 100%);'), '15-reading-breakout.css must use smart fit-content breakout on .table-scroll-wrap');
+  assert.ok(breakoutCss.includes('container-type: normal !important;'), '15-reading-breakout.css must reset container-type in @media print');
+
+  const mdSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/markdown.js'), 'utf8');
+  assert.ok(mdSrc.includes("parentP.classList.add('md-figure-p')"), 'markdown.js must tag standalone image paragraphs with md-figure-p');
+
+  const codeSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/markdown-code.js'), 'utf8');
+  assert.ok(codeSrc.includes("wrapper.classList.add('is-wide-code')"), 'markdown-code.js must tag wide code blocks with is-wide-code');
 });

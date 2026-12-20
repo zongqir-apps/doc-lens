@@ -29,14 +29,7 @@
   transition: width 0.08s linear;
 }
 
-/* 2. 正文阅读栏宽 (标准 760px / 宽幅 1080px) */
-:root[data-reading-width="standard"] .article-container {
-  max-width: 760px;
-}
-
-:root[data-reading-width="wide"] .article-container {
-  max-width: 1080px;
-}
+/* 2. 正文阅读栏宽预设已升级至 15-reading-breakout.css（三档纯几何分级破框） */
 
 /* 3. 外观与排版 Popover 扩展：3态主题、栏宽切换、会话注销与小屏防截断 */
 .font-settings-popover {

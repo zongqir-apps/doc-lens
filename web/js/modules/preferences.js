@@ -132,7 +132,7 @@ export function applyTheme(themeOrMode) {
   document.documentElement.setAttribute('data-theme-mode', mode);
   const metaTheme = document.getElementById('metaThemeColor');
   if (metaTheme) {
-    metaTheme.setAttribute('content', resolved === 'dark' ? '#141519' : '#ffffff');
+    metaTheme.setAttribute('content', resolved === 'dark' ? '#141518' : '#f3f3f2');
   }
   try {
     localStorage.setItem('doc_lens_theme_mode', mode);
@@ -174,8 +174,12 @@ export function applyTheme(themeOrMode) {
   updateMindmapTheme();
 }
 
+export function normalizeReadingWidth(width) {
+  return (width === 'narrow' || width === 'wide') ? width : 'standard';
+}
+
 export function applyReadingWidth(width) {
-  const normalized = width === 'wide' ? 'wide' : 'standard';
+  const normalized = normalizeReadingWidth(width);
   state.readingWidth = normalized;
   document.documentElement.setAttribute('data-reading-width', normalized);
   try {
@@ -268,6 +272,58 @@ const FONT_PREF_KEY = 'doc_lens_font_style';
 
 const FONT_SIZE_KEY = 'doc_lens_font_size';
 
+const FONT_SIZE_CUSTOM_KEY = 'doc_lens_font_size_custom';
+
+let fontStageObserver = null;
+
+function measureReaderStageWidth() {
+  if (typeof document === 'undefined') return null;
+  const stage = document.getElementById('contentArea');
+  if (!stage || !stage.clientWidth) return null;
+  let padX = 0;
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    try {
+      const cs = window.getComputedStyle(stage);
+      padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    } catch (_) {}
+  }
+  return Math.max(0, stage.clientWidth - padX);
+}
+
+export function getAutoFontSize(stageWidth = null, viewportWidth = null) {
+  const vw = typeof viewportWidth === 'number'
+    ? viewportWidth
+    : (typeof window !== 'undefined' ? window.innerWidth : 1280);
+  if (vw <= 768) return 15;
+  const sw = typeof stageWidth === 'number' && stageWidth > 0
+    ? stageWidth
+    : (measureReaderStageWidth() ?? vw);
+  if (sw >= 1680) return 17;
+  if (sw >= 1280) return 16.5;
+  return 15.5;
+}
+
+function hasCustomFontSize() {
+  if (typeof document === 'undefined') return false;
+  return Boolean(document.documentElement.style.getPropertyValue('--article-font-size').trim());
+}
+
+export function syncFontSizeStepperUI() {
+  if (typeof document === 'undefined') return;
+  const cur = getCurrentFontSize();
+  const isCustom = hasCustomFontSize();
+  const label = document.getElementById('fontSizeLabel');
+  if (label) {
+    const t = (typeof window !== 'undefined' && window.t) ? window.t : null;
+    const autoTag = t ? t('header.fontSizeAutoTag') : '自动';
+    label.textContent = isCustom ? `${cur}px` : `${cur}px · ${autoTag}`;
+  }
+  const smallerBtn = document.getElementById('fontSmallerBtn');
+  const biggerBtn = document.getElementById('fontBiggerBtn');
+  if (smallerBtn) smallerBtn.disabled = cur <= 13.5;
+  if (biggerBtn) biggerBtn.disabled = cur >= 20;
+}
+
 export function closeHeaderPopovers() {
   const fontPop = document.getElementById('fontPopover');
   const fontBtn = document.getElementById('fontSettingBtn');
@@ -281,17 +337,23 @@ export function closeHeaderPopovers() {
 
 export function initFontPreferences() {
   let savedFont = 'system';
-  let savedSize = window.innerWidth <= 768 ? 15 : 15.5;
+  let customSize = null;
   try {
     savedFont = localStorage.getItem(FONT_PREF_KEY) || 'system';
     const storedSize = parseFloat(localStorage.getItem(FONT_SIZE_KEY));
-    if (storedSize && !isNaN(storedSize)) {
-      savedSize = storedSize;
+    const isCustom = localStorage.getItem(FONT_SIZE_CUSTOM_KEY) === '1';
+    if (storedSize && !Number.isNaN(storedSize) && (isCustom || (storedSize !== 15.5 && storedSize !== 15))) {
+      customSize = Math.max(13.5, Math.min(20, storedSize));
     }
   } catch (e) {}
 
   applyFontStyle(savedFont);
-  applyFontSize(savedSize);
+  if (customSize !== null) {
+    applyFontSize(customSize, false);
+  } else {
+    document.documentElement.style.removeProperty('--article-font-size');
+    syncFontSizeStepperUI();
+  }
   applyReadingWidth(state.readingWidth || 'standard');
 
   const fontBtn = document.getElementById('fontSettingBtn');
@@ -323,6 +385,7 @@ export function initFontPreferences() {
 
   fontBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    syncFontSizeStepperUI();
     togglePopover(fontBtn, popover, appMenuBtn, appMenuPopover);
   });
 
@@ -331,7 +394,22 @@ export function initFontPreferences() {
     togglePopover(appMenuBtn, appMenuPopover, fontBtn, popover);
   });
 
+  let stageResizeRaf = 0;
+  const scheduleFontStepperSync = () => {
+    if (hasCustomFontSize() || stageResizeRaf) return;
+    stageResizeRaf = requestAnimationFrame(() => {
+      stageResizeRaf = 0;
+      syncFontSizeStepperUI();
+    });
+  };
+  if (typeof ResizeObserver === 'function' && el.contentArea) {
+    if (fontStageObserver) fontStageObserver.disconnect();
+    fontStageObserver = new ResizeObserver(scheduleFontStepperSync);
+    fontStageObserver.observe(el.contentArea);
+  }
+
   const repositionOpenPopovers = () => {
+    scheduleFontStepperSync();
     if (popover.style.display !== 'none') positionAnchoredPopover(fontBtn, popover, { placement: 'bottom-end', offsetPx: 8, padding: 10 });
     if (appMenuPopover && appMenuPopover.style.display !== 'none') positionAnchoredPopover(appMenuBtn, appMenuPopover, { placement: 'bottom-end', offsetPx: 8, padding: 10 });
   };
@@ -421,6 +499,7 @@ export function initI18nListener() {
       repoTitleEl.textContent = state.currentRepo.Name;
     }
     syncWorkspaceSwitcherUI();
+    syncFontSizeStepperUI();
     refreshShareChannelI18n();
 
     // 刷新当前文档渲染或专栏渲染
@@ -489,36 +568,46 @@ function applyFontStyle(font) {
 }
 
 export function getCurrentFontSize() {
-  const defSize = (typeof window !== 'undefined' && window.innerWidth <= 768) ? 15 : 15.5;
-  if (typeof document === 'undefined') return defSize;
-  return parseFloat(document.documentElement.style.getPropertyValue('--article-font-size')) || defSize;
+  if (typeof document !== 'undefined') {
+    const inlineVal = parseFloat(document.documentElement.style.getPropertyValue('--article-font-size'));
+    if (inlineVal && !Number.isNaN(inlineVal)) return inlineVal;
+  }
+  return getAutoFontSize();
 }
 
 export function stepFontSize(delta) {
   const cur = getCurrentFontSize();
   const next = Math.round((cur + delta) * 10) / 10;
   const clamped = Math.max(13.5, Math.min(20, next));
-  if (clamped !== cur) applyFontSize(clamped);
+  if (clamped !== cur || !hasCustomFontSize()) {
+    applyFontSize(clamped, true);
+  }
   return clamped;
 }
 
 export function resetFontSize() {
-  const defSize = (typeof window !== 'undefined' && window.innerWidth <= 768) ? 15 : 15.5;
-  applyFontSize(defSize);
-  return defSize;
+  if (typeof document !== 'undefined') {
+    document.documentElement.style.removeProperty('--article-font-size');
+  }
+  try {
+    localStorage.removeItem(FONT_SIZE_KEY);
+    localStorage.removeItem(FONT_SIZE_CUSTOM_KEY);
+  } catch (_) {}
+  syncFontSizeStepperUI();
+  return getAutoFontSize();
 }
 
-function applyFontSize(size) {
-  document.documentElement.style.setProperty('--article-font-size', `${size}px`);
-  const label = document.getElementById('fontSizeLabel');
-  if (label) label.textContent = `${size}px`;
-  const smallerBtn = document.getElementById('fontSmallerBtn');
-  const biggerBtn = document.getElementById('fontBiggerBtn');
-  if (smallerBtn) smallerBtn.disabled = size <= 13.5;
-  if (biggerBtn) biggerBtn.disabled = size >= 20;
-  try {
-    localStorage.setItem(FONT_SIZE_KEY, size.toString());
-  } catch (e) {}
+function applyFontSize(size, persist = true) {
+  if (typeof document !== 'undefined') {
+    document.documentElement.style.setProperty('--article-font-size', `${size}px`);
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(FONT_SIZE_KEY, size.toString());
+      localStorage.setItem(FONT_SIZE_CUSTOM_KEY, '1');
+    } catch (e) {}
+  }
+  syncFontSizeStepperUI();
 }
 
 export function toggleMobileSidebar() {

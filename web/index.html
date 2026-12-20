@@ -41,6 +41,7 @@
   <link rel="stylesheet" href="/css/13b-global-desk.css">
   <link rel="stylesheet" href="/css/13c-monograph-overview.css">
   <link rel="stylesheet" href="/css/14-pwa-context-menus.css">
+  <link rel="stylesheet" href="/css/15-reading-breakout.css">
   <script data-cfasync="false" defer src="/js/markdown-it.min.js"></script>
   <script data-cfasync="false" defer src="/js/markdown-it-task-lists.min.js"></script>
   <script data-cfasync="false" defer src="/js/purify.min.js"></script>
@@ -159,21 +160,25 @@
           </div>
 
           <div class="popover-label" data-i18n="header.readingWidthLabel">正文阅读栏宽</div>
-          <div class="theme-option-grid">
-            <button type="button" class="width-opt-btn active" data-width="standard">
-              <i data-lucide="align-center" width="13.5" height="13.5"></i>
-              <span data-i18n="header.widthStandard">标准 760px</span>
+          <div class="theme-option-grid theme-option-grid-3">
+            <button type="button" class="width-opt-btn" data-width="narrow" title="正文约 39 字/行，图表与宽表破框至 820px" data-i18n-title="header.widthNarrowTitle">
+              <i data-lucide="book-open" width="13.5" height="13.5"></i>
+              <span data-i18n="header.widthNarrow">专注</span>
             </button>
-            <button type="button" class="width-opt-btn" data-width="wide">
+            <button type="button" class="width-opt-btn active" data-width="standard" title="正文约 45 字/行，图表、宽表与长代码自动破框至 960px" data-i18n-title="header.widthStandardTitle">
+              <i data-lucide="align-center" width="13.5" height="13.5"></i>
+              <span data-i18n="header.widthStandard">舒适破框</span>
+            </button>
+            <button type="button" class="width-opt-btn" data-width="wide" title="正文约 52 字/行，图表与长代码破框至 1120px" data-i18n-title="header.widthWideTitle">
               <i data-lucide="align-justify" width="13.5" height="13.5"></i>
-              <span data-i18n="header.widthWide">宽幅 1080px</span>
+              <span data-i18n="header.widthWide">宽幅</span>
             </button>
           </div>
 
           <div class="popover-label" data-i18n="header.fontSizeLabel">阅读字号微调</div>
           <div class="font-size-stepper">
             <button type="button" class="stepper-btn" id="fontSmallerBtn" title="缩小字号" data-i18n-title="header.fontSizeSmaller">A-</button>
-            <span class="stepper-val" id="fontSizeLabel">15.5px</span>
+            <span class="stepper-val" id="fontSizeLabel" title="点击恢复随屏幕自动适配字号" data-i18n-title="header.fontSizeResetTitle">15.5px</span>
             <button type="button" class="stepper-btn" id="fontBiggerBtn" title="放大字号" data-i18n-title="header.fontSizeBigger">A+</button>
           </div>
 
