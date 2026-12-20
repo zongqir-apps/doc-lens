@@ -1,5 +1,6 @@
 import { searchDocuments } from './api.js';
 import { clearDocExcerptMarks, clearTransientExcerptFlash, extractSelectionAnchors, locateAndFlashExcerpt, renderDocExcerptMarks } from './excerpt-locator.js';
+import { initExcerptPenMode, syncExcerptPenModeUI } from './excerpt-pen-mode.js';
 import { hideExcerptMarkPopover, openExcerptMarkPopover } from './excerpt-popover.js';
 import {
   buildExcerptsPromptForAi, createExcerpt, deleteExcerpt, filterExcerpts, flushPendingServerOps,
@@ -620,6 +621,7 @@ export function renderAllExcerptViews() {
   renderDocPanelInto(document.getElementById('mobileTocExcerptsList'), document.getElementById('mobileTocExcerptsFooter'), panelCtx);
   renderExcerptsHubContent();
   syncCurrentDocExcerptMarks(false);
+  syncExcerptPenModeUI();
 }
 
 export async function openExcerptsHub() {
@@ -787,5 +789,6 @@ export function initExcerptsFeature() {
     }
   });
   window.addEventListener('doclens:langchange', () => renderAllExcerptViews());
+  initExcerptPenMode();
   renderAllExcerptViews();
 }

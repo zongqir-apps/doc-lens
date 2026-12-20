@@ -40,7 +40,7 @@ export function initSelectionActionPopover() {
     if (Date.now() < interactingWithPopoverUntil && currentSelectedText) {
       return;
     }
-    if (document.documentElement.classList.contains('reading-select-lock')) {
+    if (document.documentElement.classList.contains('reading-select-lock') || document.documentElement.classList.contains('excerpt-pen-active')) {
       hidePopover();
       return;
     }

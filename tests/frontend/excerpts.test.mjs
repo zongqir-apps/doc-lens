@@ -13,6 +13,7 @@ import {
   findHeadingFallback,
   renderDocExcerptMarks
 } from '../../web/js/modules/excerpt-locator.js';
+import { extractSentenceAtOffset } from '../../web/js/modules/excerpt-pen-mode.js';
 import {
   buildExcerptsPromptForAi,
   createExcerpt,
@@ -311,4 +312,23 @@ test('filterExcerpts & summarizeExcerptCounts support scope pills, doc/repo tags
   const ctxDoc = resolveSidePanelExcerptContext(list, { isGlobalDesk: false, currentDoc: { path: '/world/a.md' }, currentPath: '/world/a.md', currentRepo: { ID: 'world', RoutePrefix: '/world' } });
   assert.equal(ctxDoc.scope, 'doc');
   assert.equal(ctxDoc.items.length, 1);
+});
+
+test('extractSentenceAtOffset splits CJK/English sentences accurately without breaking decimals or quotes', () => {
+  const cn = '2000 年淘宝根本还没出生。当年的中国互联网刚撞上“纳斯达克崩盘”。C2C 只有易趣！';
+  const hit2 = extractSentenceAtOffset(cn, cn.indexOf('纳斯达克'));
+  assert.equal(hit2.quote, '当年的中国互联网刚撞上“纳斯达克崩盘”。');
+  assert.equal(hit2.prefix, '2000 年淘宝根本还没出生。');
+  assert.equal(hit2.suffix, 'C2C 只有易趣！');
+
+  const mixed = '版本 v2.1 提升了 3.14 倍性能。Next sentence works cleanly! Final line.';
+  const hitFirst = extractSentenceAtOffset(mixed, mixed.indexOf('3.14'));
+  assert.equal(hitFirst.quote, '版本 v2.1 提升了 3.14 倍性能。');
+
+  const hitEn = extractSentenceAtOffset(mixed, mixed.indexOf('works'));
+  assert.equal(hitEn.quote, 'Next sentence works cleanly!');
+
+  const shortLead = '注。后面的正文解释了全部原因。';
+  const hitShort = extractSentenceAtOffset(shortLead, 0);
+  assert.equal(hitShort.quote, '注。后面的正文解释了全部原因。');
 });

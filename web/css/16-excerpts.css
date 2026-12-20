@@ -555,21 +555,10 @@
   box-shadow: 0 0 0 2px var(--accent-subtle);
 }
 
-.excerpt-card[data-excerpt-style="amber"] .excerpt-quote-text {
-  border-left-color: rgba(217, 119, 6, 0.72);
-}
-
-.excerpt-card[data-excerpt-style="blue"] .excerpt-quote-text {
-  border-left-color: var(--accent-color);
-}
-
-.excerpt-card[data-excerpt-style="green"] .excerpt-quote-text {
-  border-left-color: var(--success-color);
-}
-
-.excerpt-card[data-excerpt-style="underline"] .excerpt-quote-text {
-  border-left-color: #e11d48;
-}
+.excerpt-card[data-excerpt-style="amber"] .excerpt-quote-text { border-left-color: rgba(217, 119, 6, 0.72); }
+.excerpt-card[data-excerpt-style="blue"] .excerpt-quote-text { border-left-color: var(--accent-color); }
+.excerpt-card[data-excerpt-style="green"] .excerpt-quote-text { border-left-color: var(--success-color); }
+.excerpt-card[data-excerpt-style="underline"] .excerpt-quote-text { border-left-color: #e11d48; }
 
 /* 正文已摘录持久高亮划线（4 种克制风格，适配浅色与石墨暗室） */
 mark.excerpt-saved-mark {
@@ -660,52 +649,16 @@ mark.excerpt-saved-mark[data-excerpt-style="underline"]:hover {
   transition: transform var(--transition-fast), box-shadow var(--transition-fast);
 }
 
-.excerpt-style-swatch:hover {
-  transform: scale(1.14);
-}
-
-.excerpt-style-swatch.active {
-  box-shadow: 0 0 0 2px #0f172a, 0 0 0 3.5px #f8fafc;
-}
-
-.excerpt-style-swatch.is-style-amber {
-  background: #f59e0b;
-}
-
-.excerpt-style-swatch.is-style-blue {
-  background: #60a5fa;
-}
-
-.excerpt-style-swatch.is-style-green {
-  background: #34d399;
-}
-
-.excerpt-style-swatch.is-style-underline {
-  background: transparent;
-  border: 1.5px solid #fb7185;
-  box-shadow: inset 0 -3px 0 #fb7185;
-}
-
-.excerpt-style-swatch.is-style-underline.active {
-  box-shadow: inset 0 -3px 0 #fb7185, 0 0 0 2px #0f172a, 0 0 0 3.5px #f8fafc;
-}
-
-.excerpt-pop-sep {
-  width: 1px;
-  height: 16px;
-  background: rgba(255, 255, 255, 0.18);
-  margin: 0 3px;
-  flex-shrink: 0;
-}
-
-.excerpt-mark-popover .sel-act-btn.sel-act-danger {
-  color: #fca5a5;
-}
-
-.excerpt-mark-popover .sel-act-btn.sel-act-danger:hover {
-  color: #fecaca;
-  background: rgba(248, 113, 113, 0.18);
-}
+.excerpt-style-swatch:hover { transform: scale(1.14); }
+.excerpt-style-swatch.active { box-shadow: 0 0 0 2px #0f172a, 0 0 0 3.5px #f8fafc; }
+.excerpt-style-swatch.is-style-amber { background: #f59e0b; }
+.excerpt-style-swatch.is-style-blue { background: #60a5fa; }
+.excerpt-style-swatch.is-style-green { background: #34d399; }
+.excerpt-style-swatch.is-style-underline { background: transparent; border: 1.5px solid #fb7185; box-shadow: inset 0 -3px 0 #fb7185; }
+.excerpt-style-swatch.is-style-underline.active { box-shadow: inset 0 -3px 0 #fb7185, 0 0 0 2px #0f172a, 0 0 0 3.5px #f8fafc; }
+.excerpt-pop-sep { width: 1px; height: 16px; background: rgba(255, 255, 255, 0.18); margin: 0 3px; flex-shrink: 0; }
+.excerpt-mark-popover .sel-act-btn.sel-act-danger { color: #fca5a5; }
+.excerpt-mark-popover .sel-act-btn.sel-act-danger:hover { color: #fecaca; background: rgba(248, 113, 113, 0.18); }
 
 mark.excerpt-saved-mark.is-flash-active {
   animation: excerptSavedPulse 2.6s ease-out;
@@ -746,14 +699,63 @@ mark.excerpt-jump-flash {
 }
 
 @media (max-width: 768px) {
-  .btn-excerpts-hub .btn-text {
-    display: none;
-  }
-  .modal-excerpts-hub-card {
-    width: 100vw;
-    max-height: 88vh;
-  }
-  #mobileTocExcerptsPanel {
-    max-height: 56vh;
-  }
+  .btn-excerpts-hub .btn-text { display: none; }
+  .modal-excerpts-hub-card { width: 100vw; max-height: 88vh; }
+  #mobileTocExcerptsPanel { max-height: 56vh; }
 }
+
+/* 手机端荧光笔按句轻触划线模式（锁死系统选区，彻底告别蓝水滴与谷歌底条） */
+.fab-pen-btn {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-md);
+}
+.fab-pen-btn.is-active {
+  background: #f59e0b;
+  color: #ffffff;
+  border-color: #d97706;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.42);
+}
+html.excerpt-pen-active .markdown-body,
+html.excerpt-pen-active .markdown-body * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+html.excerpt-pen-active .markdown-body p,
+html.excerpt-pen-active .markdown-body li,
+html.excerpt-pen-active .markdown-body blockquote { cursor: pointer; }
+.excerpt-pen-bar {
+  position: fixed;
+  top: calc(var(--header-height, 46px) + env(safe-area-inset-top, 0px) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-popover);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 8px 6px 11px;
+  border-radius: var(--radius-full);
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f8fafc;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.excerpt-pen-label { display: inline-flex; align-items: center; gap: 5px; color: #fbbf24; font-weight: 600; }
+.excerpt-pen-done-btn {
+  border: none;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.excerpt-pen-done-btn:hover { background: rgba(255, 255, 255, 0.26); }
