@@ -18,6 +18,7 @@ import { renderListenCurrentDocCard } from './listen-queue.js';
 import { renderMarkdownDoc, scrollToAnchor } from './markdown.js';
 import { openDocMindmap } from './mindmap.js';
 import { renderDocPagination } from './pagination.js';
+import { getPaseoPublicOrigin, isPaseoEmbed, postPaseoAction } from './paseo-bridge.js';
 import { cancelBackgroundPrefetch, scheduleSiblingDirectoryPrefetch } from './prefetch.js';
 import { openMobileSidebar } from './preferences.js';
 import { cacheCurrentDocOffline } from './pwa-offline.js';
@@ -259,13 +260,15 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
   const hashStr = routeOpts.hash ? ('#' + String(routeOpts.hash).replace(/^#/, '')) : '';
   const decodedPath = safeDecodeURIComponent(urlPath).replace(/\/+$/, '') || '/';
   const nextHistoryUrl = decodedPath + hashStr;
-  const currentUrlPath = safeDecodeURIComponent(window.location.pathname).replace(/\/+$/, '') || '/';
+  const currentUrlPath = isPaseoEmbed()
+    ? (state.currentPath || '/')
+    : (safeDecodeURIComponent(window.location.pathname).replace(/\/+$/, '') || '/');
   if (routeOpts.replaceState) {
     replaceAppHistory(nextHistoryUrl);
   } else if (pushState) {
     if (decodedPath !== currentUrlPath || hashStr) {
       pushAppHistory(nextHistoryUrl);
-    } else if (window.location.hash) {
+    } else if (!isPaseoEmbed() && window.location.hash) {
       replaceAppHistory(decodedPath);
     }
   }
@@ -301,9 +304,13 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
   }
 
   if (targetRepo) {
-    try {
-      localStorage.setItem('doc_lens_last_active_' + targetRepo.ID, decodedPath);
-    } catch (e) {}
+    if (isPaseoEmbed()) {
+      postPaseoAction('doclens:savePref', { key: 'lastPath', value: decodedPath });
+    } else {
+      try {
+        localStorage.setItem('doc_lens_last_active_' + targetRepo.ID, decodedPath);
+      } catch (e) {}
+    }
   }
 
   expandPathToNode(decodedPath);
@@ -462,9 +469,17 @@ export function renderDocument(doc) {
   el.articleMeta.innerHTML = metaParts.join('');
 
   const fav = isFavorite(doc.path);
-  const canShare = !state.isShareMode && state.capabilities?.share !== false;
-  const canOffline = !state.isShareMode && !isLocalFolderActive() && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !isPdf;
+  const embedMode = isPaseoEmbed();
+  const canShare = !embedMode && !state.isShareMode && state.capabilities?.share !== false;
+  const canOffline = !embedMode && !state.isShareMode && !isLocalFolderActive() && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !isPdf;
   el.articleActions.innerHTML = `
+    ${embedMode ? `
+    <button type="button" class="btn-embed-ask-quote" id="embedAskQuoteBtn" title="将选中文字发送到 AI 对话">
+      ${SVG_ICONS.sparkles}<span>问选中</span>
+    </button>
+    <button type="button" class="btn-embed-ask-ai" id="embedAskAiBtn" title="将当前文档发送到 AI 对话">
+      ${SVG_ICONS.sparkles}<span>问 AI</span>
+    </button>` : ''}
     <button class="btn-ghost btn-ghost-icon ${fav ? 'btn-favorite-active' : ''}" id="favoriteBtn" title="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}" aria-label="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}">
       ${fav ? SVG_ICONS.starFilled : SVG_ICONS.star}
     </button>
@@ -522,7 +537,28 @@ export function renderDocument(doc) {
   if (isMarkdown) {
     document.getElementById('docMindmapBtn')?.addEventListener('click', () => openDocMindmap(doc));
   }
-  renderListenCurrentDocCard();
+  if (embedMode) {
+    let cachedQuote = '';
+    const quoteBtn = document.getElementById('embedAskQuoteBtn');
+    const syncEmbedSelection = () => {
+      if (!quoteBtn) return;
+      const sel = window.getSelection ? window.getSelection().toString().trim() : '';
+      cachedQuote = sel.slice(0, 1500);
+      quoteBtn.classList.toggle('is-visible', cachedQuote.length >= 2);
+    };
+    if (window._doclensEmbedSelHandler) {
+      document.removeEventListener('selectionchange', window._doclensEmbedSelHandler);
+    }
+    window._doclensEmbedSelHandler = syncEmbedSelection;
+    document.addEventListener('selectionchange', syncEmbedSelection);
+    document.getElementById('embedAskAiBtn')?.addEventListener('click', () => copyContextForAgent(doc, '', null));
+    quoteBtn?.addEventListener('click', () => {
+      const sel = (window.getSelection ? window.getSelection().toString().trim() : '') || cachedQuote;
+      copyContextForAgent(doc, sel, null);
+    });
+  } else {
+    renderListenCurrentDocCard();
+  }
 
   if (el.mobileMindmapBtn) {
     el.mobileMindmapBtn.style.display = isMarkdown ? 'inline-flex' : 'none';
@@ -581,7 +617,8 @@ export function renderDocument(doc) {
 
   document.getElementById('moreCopyLinkBtn')?.addEventListener('click', async () => {
     closeArticleMoreMenu();
-    const ok = await copyTextToClipboard(window.location.href);
+    const linkTarget = isPaseoEmbed() ? (getPaseoPublicOrigin() + (doc.path || state.currentPath || '')) : window.location.href;
+    const ok = await copyTextToClipboard(linkTarget);
     showPwaToast(ok ? t('article.copyLinkSuccess') : t('pwa.copyFailToast'));
   });
 

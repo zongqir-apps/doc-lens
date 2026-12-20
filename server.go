@@ -355,6 +355,9 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/share/audio.mp3", a.handleShareAudio)
 	mux.HandleFunc("/api/share/raw", a.handleShareRaw)
 
+	// 3.7 Paseo HtmlFrame 单文件嵌入壳（独立于 web/*，需认证，建议走本机回环 Token）
+	mux.HandleFunc("/api/paseo/embed.html", a.requireAuth(a.handlePaseoEmbedHTML))
+
 	// 4. 原始文件直读 (供 HTML 沙箱 Iframe 读取，需要认证)
 	mux.HandleFunc("/raw/", a.requireAuth(a.handleRaw))
 

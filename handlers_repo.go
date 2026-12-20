@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -81,6 +83,42 @@ func (a *App) handleTree(w http.ResponseWriter, r *http.Request) {
 	cached, err := a.rm.GetCachedTree(repoID, refresh)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "repository not found")
+		return
+	}
+
+	dirParam := strings.TrimSpace(r.URL.Query().Get("dir"))
+	maxDepthStr := strings.TrimSpace(r.URL.Query().Get("max_depth"))
+	if dirParam != "" || maxDepthStr != "" {
+		maxDepth := 2
+		if maxDepthStr != "" {
+			if n, err := strconv.Atoi(maxDepthStr); err == nil && n > 0 {
+				maxDepth = n
+			}
+		}
+		pruned, ok := PruneTreeNode(cached.Root, dirParam, maxDepth)
+		if !ok {
+			writeJSONError(w, http.StatusNotFound, "directory not found")
+			return
+		}
+		payload, mErr := json.Marshal(pruned)
+		if mErr != nil {
+			writeJSONError(w, http.StatusInternalServerError, "failed to encode subtree")
+			return
+		}
+		sum := sha256.Sum256(payload)
+		subETag := fmt.Sprintf(`"ws_%x"`, sum[:12])
+		w.Header().Set("ETag", subETag)
+		if refresh {
+			w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		} else {
+			w.Header().Set("Cache-Control", "private, no-cache")
+		}
+		if etagMatches(r.Header.Get("If-None-Match"), subETag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(payload)
 		return
 	}
 

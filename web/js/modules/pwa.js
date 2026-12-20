@@ -1,6 +1,7 @@
 import { fetchServerVersion } from './api.js';
 import { showConfirmDialog } from './dialog.js';
 import { initPodcastSheetAndSleepTimer, toggleListenQueue } from './listen-queue.js';
+import { isPaseoEmbed, postPaseoAction } from './paseo-bridge.js';
 import { initMobileImmersiveHeader, initMobileKeyboardGuard, initMobileSheetAndDrawerGestures, initSwipeChapterGesture } from './pwa-mobile.js';
 import { initOfflineShelfEvents, openOfflineShelfModal } from './pwa-offline.js';
 import { initSelectionActionPopover } from './pwa-selection.js';
@@ -131,16 +132,48 @@ export function isMobilePwaDevice(env = {}) {
   return false;
 }
 
+const embedNavStack = [];
+let embedNavIndex = -1;
+let embedBackHandler = null;
+
+export function registerEmbedBackHandler(fn) {
+  embedBackHandler = typeof fn === 'function' ? fn : null;
+}
+
+export function goEmbedBack(routeToFn = null) {
+  if (!isPaseoEmbed() || embedNavIndex <= 0) return false;
+  embedNavIndex -= 1;
+  const target = embedNavStack[embedNavIndex];
+  pwaState.navIndex = embedNavIndex;
+  updatePwaBackBtnVisibility();
+  const runner = typeof routeToFn === 'function' ? routeToFn : embedBackHandler;
+  if (runner && target) {
+    runner(target, false, { restoreScroll: true });
+    return true;
+  }
+  return false;
+}
+
 export function shouldShowPwaBackBtn({
   isStandalone = pwaState.isStandalone,
   navIndex = pwaState.navIndex,
   historyLength = (typeof window !== 'undefined' && window.history ? window.history.length : 1),
   isMobile = isMobilePwaDevice()
 } = {}) {
+  if (isPaseoEmbed()) {
+    return Boolean(embedNavIndex > 0);
+  }
   return Boolean(isStandalone && !isMobile && navIndex > 0 && historyLength > 1);
 }
 
 export function initPwaHistoryTracker() {
+  if (isPaseoEmbed()) {
+    embedNavStack.length = 0;
+    embedNavIndex = -1;
+    pwaState.navIndex = 0;
+    updatePwaBackBtnVisibility();
+    return 0;
+  }
   if (typeof window === 'undefined' || !window.history) return 0;
   const existing = window.history.state;
   const existingIdx = (existing && typeof existing === 'object' && Number.isInteger(existing[PWA_NAV_INDEX_KEY]) && existing[PWA_NAV_INDEX_KEY] >= 0)
@@ -157,6 +190,20 @@ export function initPwaHistoryTracker() {
 }
 
 export function pushAppHistory(url) {
+  if (isPaseoEmbed()) {
+    if (embedNavIndex >= 0 && embedNavStack[embedNavIndex] === url) {
+      updatePwaBackBtnVisibility();
+      return embedNavIndex;
+    }
+    embedNavStack.splice(embedNavIndex + 1);
+    embedNavStack.push(url);
+    if (embedNavStack.length > 50) embedNavStack.shift();
+    embedNavIndex = embedNavStack.length - 1;
+    pwaState.navIndex = embedNavIndex;
+    updatePwaBackBtnVisibility();
+    postPaseoAction('doclens:routeChanged', { repoId: state.currentRepo?.ID || '', path: url, title: (typeof document !== 'undefined' ? document.title : '') });
+    return embedNavIndex;
+  }
   const nextIdx = (Number.isInteger(pwaState.navIndex) && pwaState.navIndex >= 0 ? pwaState.navIndex : 0) + 1;
   pwaState.navIndex = nextIdx;
   if (typeof window !== 'undefined' && window.history) {
@@ -169,6 +216,18 @@ export function pushAppHistory(url) {
 }
 
 export function replaceAppHistory(url) {
+  if (isPaseoEmbed()) {
+    if (embedNavIndex < 0) {
+      embedNavStack.push(url);
+      embedNavIndex = 0;
+    } else {
+      embedNavStack[embedNavIndex] = url;
+    }
+    pwaState.navIndex = embedNavIndex;
+    updatePwaBackBtnVisibility();
+    postPaseoAction('doclens:routeChanged', { repoId: state.currentRepo?.ID || '', path: url, title: (typeof document !== 'undefined' ? document.title : '') });
+    return embedNavIndex;
+  }
   const curIdx = (Number.isInteger(pwaState.navIndex) && pwaState.navIndex >= 0) ? pwaState.navIndex : 0;
   if (typeof window !== 'undefined' && window.history) {
     try {
@@ -200,12 +259,12 @@ export function updatePwaBackBtnVisibility() {
 }
 
 function updateOnlineBadge() {
-  if (typeof document !== 'undefined' && document.body) {
-    document.body.classList.toggle('is-offline', !navigator.onLine);
-  }
   const badge = document.getElementById('pwaOfflineBadge');
   if (!badge) return;
   badge.style.display = navigator.onLine ? 'none' : 'inline-flex';
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.toggle('is-offline', !navigator.onLine);
+  }
 }
 
 function showPwaUpdateBanner(message) {
@@ -517,6 +576,15 @@ export function initPwaExperience() {
     versionHint.textContent = window.t ? window.t('pwa.versionLabel', { ver }) : `当前版本: ${ver}`;
   }
 
+  if (isPaseoEmbed()) {
+    initPwaHistoryTracker();
+    initMobileKeyboardGuard();
+    const backBtn = document.getElementById('pwaBackBtn');
+    if (backBtn) {
+      backBtn.addEventListener('click', () => { goEmbedBack(); });
+    }
+    return;
+  }
   initPwaHistoryTracker();
   detectStandaloneMode();
   initWindowControlsOverlay();

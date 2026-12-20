@@ -1,3 +1,4 @@
+import { callPaseoRpc, isPaseoEmbed } from './paseo-bridge.js';
 import { state } from './state.js';
 
 const SCROLL_STORAGE_KEY = 'doc_lens_scroll_positions_v1';
@@ -86,6 +87,9 @@ export function pushUserStatePatch(patch, useKeepalive = false) {
   if (payload.scroll_positions && !payload.positions_updated_at) {
     payload.positions_updated_at = now;
   }
+  if (isPaseoEmbed()) {
+    return callPaseoRpc('userState.put', payload).then(() => true).catch(() => false);
+  }
   return fetch('/api/user-state', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -152,9 +156,14 @@ export function mergeScrollPositionMaps(serverMap, localMap) {
 export async function syncUserStateFromServer() {
   if (state.isShareMode || state.isStaticMode || state.capabilities?.serverUserState === false || !state.authenticated) return false;
   try {
-    const res = await fetch('/api/user-state', { cache: 'no-store' });
-    if (!res.ok) return false;
-    const remote = await res.json();
+    let remote = null;
+    if (isPaseoEmbed()) {
+      remote = await callPaseoRpc('userState.get', {});
+    } else {
+      const res = await fetch('/api/user-state', { cache: 'no-store' });
+      if (!res.ok) return false;
+      remote = await res.json();
+    }
     if (!remote || typeof remote !== 'object') return false;
 
     let localFavs = [];

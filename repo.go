@@ -169,14 +169,82 @@ func isAllowedDocFile(name, ext string) bool {
 }
 
 type TreeNode struct {
-	Name     string      `json:"name"`
-	Path     string      `json:"path"` // 相对于仓库根目录的相对路径 (URL friendly: 使用正斜杠 /)
-	IsDir    bool        `json:"is_dir"`
-	IsRepo   bool        `json:"is_repo,omitempty"`
-	Size     int64       `json:"size,omitempty"`
-	ModTime  int64       `json:"mod_time"`
-	Ext      string      `json:"ext,omitempty"`
-	Children []*TreeNode `json:"children,omitempty"`
+	Name              string      `json:"name"`
+	Path              string      `json:"path"` // 相对于仓库根目录的相对路径 (URL friendly: 使用正斜杠 /)
+	IsDir             bool        `json:"is_dir"`
+	IsRepo            bool        `json:"is_repo,omitempty"`
+	Size              int64       `json:"size,omitempty"`
+	ModTime           int64       `json:"mod_time"`
+	Ext               string      `json:"ext,omitempty"`
+	HasChildren       bool        `json:"has_children,omitempty"`
+	ChildrenTruncated bool        `json:"children_truncated,omitempty"`
+	Children          []*TreeNode `json:"children,omitempty"`
+}
+
+// PruneTreeNode 从完整目录树定位 dirPath 并裁剪至指定最大深度 maxDepth（限制 1..8）。
+// 若某目录存在子节点但因达到深度上限未展开，则置 HasChildren=true、ChildrenTruncated=true、Children=nil。
+func PruneTreeNode(root *TreeNode, dirPath string, maxDepth int) (*TreeNode, bool) {
+	if root == nil {
+		return nil, false
+	}
+	if maxDepth <= 0 {
+		maxDepth = 2
+	} else if maxDepth > 8 {
+		maxDepth = 8
+	}
+
+	target := root
+	norm := strings.Trim(strings.ReplaceAll(strings.TrimSpace(dirPath), "\\", "/"), "/")
+	if norm != "" && norm != "." {
+		for _, seg := range strings.Split(norm, "/") {
+			if seg == "" || seg == "." {
+				continue
+			}
+			if seg == ".." {
+				return nil, false
+			}
+			var next *TreeNode
+			for _, ch := range target.Children {
+				if ch != nil && ch.Name == seg && ch.IsDir {
+					next = ch
+					break
+				}
+			}
+			if next == nil {
+				return nil, false
+			}
+			target = next
+		}
+	}
+
+	var clone func(node *TreeNode, depth int) *TreeNode
+	clone = func(node *TreeNode, depth int) *TreeNode {
+		cp := &TreeNode{
+			Name:    node.Name,
+			Path:    node.Path,
+			IsDir:   node.IsDir,
+			IsRepo:  node.IsRepo,
+			Size:    node.Size,
+			ModTime: node.ModTime,
+			Ext:     node.Ext,
+		}
+		if node.IsDir && len(node.Children) > 0 {
+			cp.HasChildren = true
+			if depth >= maxDepth {
+				cp.ChildrenTruncated = true
+				return cp
+			}
+			cp.Children = make([]*TreeNode, 0, len(node.Children))
+			for _, ch := range node.Children {
+				if ch == nil {
+					continue
+				}
+				cp.Children = append(cp.Children, clone(ch, depth+1))
+			}
+		}
+		return cp
+	}
+	return clone(target, 0), true
 }
 
 type RecentFileInfo struct {

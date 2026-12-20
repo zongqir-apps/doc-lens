@@ -5,6 +5,7 @@ import MarkdownItGitHubAlerts from './markdown-it-github-alerts.js';
 import { setupLazyMermaidObserver } from './mermaid.js';
 import { openImageLightbox } from './mermaid-lightbox.js';
 import { getFlattenedDocList } from './pagination.js';
+import { callPaseoRpc, getPaseoPublicOrigin, isPaseoEmbed, postPaseoAction } from './paseo-bridge.js';
 import { routeTo } from './reader.js';
 import { extractMathPlaceholders, fixBrokenEmphasis, parseYamlFrontmatter, sanitizeRenderedHtml, stripFrontmatterBlock } from './sanitize.js';
 import { el, mathStore, mermaidStore, state } from './state.js';
@@ -293,16 +294,65 @@ function resolveAssetUrl(url) {
 // 智能图片链接处理：自动将相对图片路径改写为 /raw 地址，支持懒加载与点击放大
 function resolveMarkdownImages() {
   const t = window.t || ((k) => k);
+  const embedMode = isPaseoEmbed();
+  const embedQueue = [];
+  let activeLoads = 0;
+
+  const pumpEmbedQueue = () => {
+    while (activeLoads < 3 && embedQueue.length > 0) {
+      const job = embedQueue.shift();
+      activeLoads += 1;
+      callPaseoRpc('rawImage', { path: job.rawPath })
+        .then((res) => {
+          if (res && res.dataUrl) {
+            job.img.setAttribute('src', res.dataUrl);
+            return;
+          }
+          job.fallback(res && res.tooLarge ? '图片超过 1.5MB，点此在浏览器看原图' : '无法内联此图片，点此在浏览器看原图');
+        })
+        .catch(() => {
+          job.fallback('图片加载失败，点此在浏览器看原图');
+        })
+        .finally(() => {
+          activeLoads -= 1;
+          pumpEmbedQueue();
+        });
+    }
+  };
+
   el.articleBody.querySelectorAll('.markdown-body img').forEach(img => {
     const src = img.getAttribute('src');
     if (!src) return;
     const resolved = resolveAssetUrl(src);
+    const alt = img.getAttribute('alt');
+    img.setAttribute('title', alt ? t('article.imgZoomHintWithAlt', { alt }) : t('article.imgZoomHint'));
+
+    if (embedMode && resolved && resolved.startsWith('/raw/')) {
+      img.removeAttribute('src');
+      const fallback = (label) => {
+        img.style.display = 'none';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'embed-img-fallback';
+        btn.innerHTML = `${icon('image', { size: 14 })}<span>${escapeHtml(label)}</span>`;
+        btn.addEventListener('click', () => {
+          postPaseoAction('doclens:openExternal', { url: getPaseoPublicOrigin() + resolved });
+        });
+        if (img.parentNode) img.parentNode.insertBefore(btn, img);
+      };
+      img.addEventListener('click', (e) => {
+        if (img.closest('a') || !img.src) return;
+        e.stopPropagation();
+        openImageLightbox(img.src, alt || '');
+      });
+      embedQueue.push({ img, rawPath: resolved, fallback });
+      return;
+    }
+
     if (resolved && resolved !== src) {
       img.setAttribute('src', resolved);
     }
     img.setAttribute('loading', 'lazy');
-    const alt = img.getAttribute('alt');
-    img.setAttribute('title', alt ? t('article.imgZoomHintWithAlt', { alt }) : t('article.imgZoomHint'));
 
     img.addEventListener('click', (e) => {
       if (img.closest('a')) return;
@@ -320,6 +370,10 @@ function resolveMarkdownImages() {
       }
     }, { once: true });
   });
+
+  if (embedMode && embedQueue.length > 0) {
+    pumpEmbedQueue();
+  }
 }
 
 // 智能文档路径与扩展名补齐（支持省略 .md，或者直接链接目录名跳至其 README/index）
@@ -468,10 +522,17 @@ function interceptMarkdownLinks() {
     const href = a.getAttribute('href');
     if (!href) return;
 
-    // 1. 外部协议（大小写不敏感）直接新标签页打开
+    // 1. 外部协议（大小写不敏感）直接新标签页打开（Paseo 嵌入态走宿主 openExternal，防 HtmlFrame 拦截报错）
     if (/^(https?:|mailto:|tel:)/i.test(href)) {
-      a.setAttribute('target', '_blank');
-      a.setAttribute('rel', 'noopener noreferrer');
+      if (isPaseoEmbed()) {
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          postPaseoAction('doclens:openExternal', { url: href });
+        });
+      } else {
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+      }
       return;
     }
 
@@ -523,6 +584,10 @@ function interceptMarkdownLinks() {
       const targetExtIdx = targetRoute.lastIndexOf('.');
       const ext = targetExtIdx !== -1 ? targetRoute.substring(targetExtIdx).toLowerCase() : '';
       if (assetExts.includes(ext)) {
+        if (isPaseoEmbed()) {
+          postPaseoAction('doclens:openExternal', { url: getPaseoPublicOrigin() + '/raw' + encodeRoutePath(targetRoute) });
+          return;
+        }
         const assetUrl = isLocalFolderActive()
           ? (resolveLocalAssetUrl(rawPath, state.currentDoc?.rel_path || '') || '')
           : ('/raw' + encodeRoutePath(targetRoute));

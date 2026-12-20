@@ -1,0 +1,139 @@
+/* Paseo HtmlFrame 嵌入态精简覆盖样式（不进入 web/css/，零污染独立版） */
+body.is-paseo-embed #loginModal,
+body.is-paseo-embed #shareModal,
+body.is-paseo-embed #sharesHubModal,
+body.is-paseo-embed #sharePasscodeModal,
+body.is-paseo-embed #audioBar,
+body.is-paseo-embed #listenQueueDrawer,
+body.is-paseo-embed #podcastSheetModal,
+body.is-paseo-embed #offlineShelfModal,
+body.is-paseo-embed #pwaUpdateToast,
+body.is-paseo-embed #selectionActionPopover,
+body.is-paseo-embed #appMenuBtn,
+body.is-paseo-embed #appMenuPopover,
+body.is-paseo-embed #sharesHubBtn,
+body.is-paseo-embed #listenQueueBtn,
+body.is-paseo-embed #listenCurrentDocCard,
+body.is-paseo-embed #docMindmapBtn,
+body.is-paseo-embed #mobileMindmapBtn,
+body.is-paseo-embed #pwaInstallBtn,
+body.is-paseo-embed #pwaCheckUpdateBtn,
+body.is-paseo-embed #logoutBtn,
+body.is-paseo-embed #revokeAllBtn,
+body.is-paseo-embed .tree-dir-offline-btn,
+body.is-paseo-embed .tree-dir-share-btn,
+body.is-paseo-embed .article-more-item#moreCacheOfflineBtn,
+body.is-paseo-embed .article-more-item#morePrintBtn,
+body.is-paseo-embed #shareDocBtn,
+body.is-paseo-embed #openLocalFolderBtn,
+body.is-paseo-embed #exitLocalFolderBtn,
+body.is-paseo-embed .brand-title,
+body.is-paseo-embed #moreCopyAiBtn {
+  display: none !important;
+}
+
+body.is-paseo-embed .header {
+  padding-top: 0;
+  height: 44px;
+  min-height: 44px;
+  padding-inline: 10px;
+}
+
+body.is-paseo-embed .header-center {
+  display: flex !important;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 6px;
+}
+
+body.is-paseo-embed .header-breadcrumbs {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+}
+
+body.is-paseo-embed .brand-name {
+  font-size: 14px;
+}
+
+body.is-paseo-embed .btn-embed-ask-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  background: var(--accent-soft, rgba(59, 130, 246, 0.12));
+  color: var(--accent, #2563eb);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  font-weight: 600;
+  border-radius: 7px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+body.is-paseo-embed .btn-embed-ask-ai:hover {
+  background: rgba(59, 130, 246, 0.2);
+}
+
+body.is-paseo-embed .btn-embed-ask-quote {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  background: var(--bg-subtle, #f1f5f9);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+body.is-paseo-embed .btn-embed-ask-quote.is-visible {
+  display: inline-flex;
+}
+
+body.is-paseo-embed .embed-external-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 36px 20px;
+  margin-top: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  text-align: center;
+}
+
+body.is-paseo-embed .embed-img-fallback {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin: 8px 0;
+  border: 1px dashed var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  body.is-paseo-embed .quick-search-text,
+  body.is-paseo-embed .kbd-badge {
+    display: none;
+  }
+  body.is-paseo-embed .article-container {
+    padding: 14px 12px 84px;
+  }
+}

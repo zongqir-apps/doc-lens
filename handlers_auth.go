@@ -19,9 +19,16 @@ func (a *App) ttsAvailable() bool {
 	return IsTTSAvailable()
 }
 
+func (a *App) isRequestAuthenticated(r *http.Request) bool {
+	if a == nil || a.cfg == nil {
+		return false
+	}
+	return IsAuthenticatedWithLocalToken(r, a.sessionSigningKey(), a.cfg.Auth.LocalAPIToken)
+}
+
 func (a *App) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !IsAuthenticated(r, a.sessionSigningKey()) {
+		if !a.isRequestAuthenticated(r) {
 			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -100,7 +107,7 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	revokedAll := false
-	if r.URL.Query().Get("all") == "true" && IsAuthenticated(r, a.sessionSigningKey()) && a.sessions != nil {
+	if r.URL.Query().Get("all") == "true" && a.isRequestAuthenticated(r) && a.sessions != nil {
 		if _, err := a.sessions.RevokeAll(); err == nil {
 			revokedAll = true
 		}
@@ -137,7 +144,7 @@ func (a *App) handleRevokeAllSessions(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	authed := IsAuthenticated(r, a.sessionSigningKey())
+	authed := a.isRequestAuthenticated(r)
 	resp := map[string]any{
 		"authenticated": authed,
 		"tts_enabled":   a.ttsAvailable(),

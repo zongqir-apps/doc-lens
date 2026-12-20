@@ -7,6 +7,7 @@ import {
   isLocalFolderSupported,
   searchLocalDocs
 } from './local-dir-provider.js';
+import { callPaseoRpc, isPaseoEmbed } from './paseo-bridge.js';
 import { el, state } from './state.js';
 import {
   getStaticDocument,
@@ -157,6 +158,22 @@ export async function syncStaticBookLocale(newLang, handlers = {}) {
 }
 
 export async function initRuntimeMode() {
+  if (isPaseoEmbed()) {
+    state.isPaseoEmbed = true;
+    state.isStaticMode = false;
+    state.staticManifest = null;
+    state.capabilities = {
+      auth: false,
+      share: false,
+      tts: false,
+      serverUserState: true,
+      localFolder: false
+    };
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.add('is-paseo-embed');
+    }
+    return false;
+  }
   const staticBuild = isStaticBuildDocument();
   if (!staticBuild) {
     state.isStaticMode = false;
@@ -192,6 +209,14 @@ export async function initRuntimeMode() {
 }
 
 export async function fetchAuthMe() {
+  if (isPaseoEmbed()) {
+    return {
+      authenticated: true,
+      tts_enabled: false,
+      share_channels: [],
+      paseo_embed: true
+    };
+  }
   if (state.isStaticMode || isLocalFolderActive()) {
     return {
       authenticated: true,
@@ -205,6 +230,9 @@ export async function fetchAuthMe() {
 }
 
 export async function fetchReposList() {
+  if (isPaseoEmbed()) {
+    return callPaseoRpc('repos', {});
+  }
   if (isLocalFolderActive()) {
     return getLocalRepos();
   }
@@ -217,6 +245,15 @@ export async function fetchReposList() {
 }
 
 export async function fetchRepoTree(repoID, forceRefresh = false, fetchOpts = {}) {
+  if (isPaseoEmbed()) {
+    try {
+      const data = await callPaseoRpc('tree', { repo: repoID, refresh: Boolean(forceRefresh), maxDepth: 2 }, fetchOpts.signal || null);
+      return { ok: true, status: 200, data };
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      return { ok: false, status: e?.status || 500, data: null };
+    }
+  }
   if (isLocalFolderActive()) {
     const tree = getLocalTree();
     return { ok: true, status: 200, data: tree };
@@ -236,7 +273,20 @@ export async function fetchRepoTree(repoID, forceRefresh = false, fetchOpts = {}
   return { ok: true, status: res.status, data };
 }
 
+export async function fetchRepoSubtree(repoID, dirPath, maxDepth = 2, signal = null) {
+  if (isPaseoEmbed()) {
+    return callPaseoRpc('tree', { repo: repoID, dir: dirPath, maxDepth }, signal);
+  }
+  const res = await fetch(`/api/tree?repo=${encodeURIComponent(repoID)}&dir=${encodeURIComponent(dirPath)}&max_depth=${encodeURIComponent(maxDepth)}`, signal ? { signal } : {});
+  if (!res.ok) throw new Error('Failed to load subtree');
+  return res.json();
+}
+
 export async function fetchRecentDocs(repoID, limit = 30) {
+  if (isPaseoEmbed()) {
+    const data = await callPaseoRpc('recent', { repo: repoID, limit });
+    return Array.isArray(data) ? data : [];
+  }
   if (isLocalFolderActive()) {
     return getLocalRecent(limit);
   }
@@ -249,6 +299,13 @@ export async function fetchRecentDocs(repoID, limit = 30) {
 }
 
 export async function fetchDocumentContent(fullRoute, fetchOpts = {}, fallbackEtag = '') {
+  if (isPaseoEmbed()) {
+    const res = await callPaseoRpc('content', { path: fullRoute, etag: fallbackEtag || '' }, fetchOpts.signal || null);
+    if (res && res.notModified) {
+      return { notModified: true, doc: null, etag: res.etag || fallbackEtag || '' };
+    }
+    return { notModified: false, doc: (res && res.doc) ? res.doc : res, etag: (res && res.etag) || fallbackEtag || '' };
+  }
   if (isLocalFolderActive()) {
     return getLocalDocument(fullRoute);
   }
@@ -272,6 +329,10 @@ export async function fetchDocumentContent(fullRoute, fetchOpts = {}, fallbackEt
 }
 
 export async function searchDocuments({ q, repo = '', mode = 'title', limit = 35, signal = null }) {
+  if (isPaseoEmbed()) {
+    const data = await callPaseoRpc('search', { q, repo, mode, limit }, signal);
+    return Array.isArray(data) ? data : [];
+  }
   if (isLocalFolderActive()) {
     return searchLocalDocs(q, mode, limit);
   }
@@ -298,6 +359,7 @@ export async function searchDocuments({ q, repo = '', mode = 'title', limit = 35
 }
 
 export async function fetchServerVersion(now = Date.now()) {
+  if (isPaseoEmbed()) return '';
   if (isLocalFolderActive()) return '';
   if (state.isStaticMode) {
     return getStaticVersion();

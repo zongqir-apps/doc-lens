@@ -537,6 +537,16 @@ func GetClientIP(r *http.Request) string {
 	return remoteHost
 }
 
+func isLoopbackRemoteAddr(remoteAddr string) bool {
+	host := strings.TrimSpace(remoteAddr)
+	if h, _, err := net.SplitHostPort(host); err == nil && h != "" {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 func IsAuthenticated(r *http.Request, secret string) bool {
 	cookie, err := r.Cookie("doc_lens_session")
 	if err != nil || cookie.Value == "" {
@@ -548,4 +558,25 @@ func IsAuthenticated(r *http.Request, secret string) bool {
 		return false
 	}
 	return ValidateSessionToken(cookie.Value, secret)
+}
+
+// IsAuthenticatedWithLocalToken 在标准会话鉴权未命中时，仅允许来自物理回环地址 (127.0.0.1 / ::1)
+// 且携带匹配 localToken 的 Bearer 请求放行。绝不读取 X-Forwarded-For / CF-Connecting-IP 等代理头。
+func IsAuthenticatedWithLocalToken(r *http.Request, sessionSecret, localToken string) bool {
+	if IsAuthenticated(r, sessionSecret) {
+		return true
+	}
+	token := strings.TrimSpace(localToken)
+	if len(token) < 16 || r == nil || !isLoopbackRemoteAddr(r.RemoteAddr) {
+		return false
+	}
+	authHeader := r.Header.Get("Authorization")
+	if !strings.HasPrefix(authHeader, "Bearer ") {
+		return false
+	}
+	provided := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+	if len(provided) != len(token) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(provided), []byte(token)) == 1
 }

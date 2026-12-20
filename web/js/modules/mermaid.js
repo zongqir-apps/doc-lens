@@ -9,6 +9,7 @@ import {
   switchMermaidFlowchartDirection
 } from './mermaid-engine.js';
 import { openMermaidLightbox } from './mermaid-lightbox.js';
+import { callPaseoRpc, isPaseoEmbed } from './paseo-bridge.js';
 import { el, mermaidStore, state } from './state.js';
 import { copyTextToClipboard, escapeHtml, versionedAssetUrl } from './utils.js';
 
@@ -125,8 +126,8 @@ function ensureMermaidLoaded() {
 }
 
 export function rerenderMermaidForTheme() {
-  if (!window.mermaid || typeof window.mermaid.render !== 'function') return;
-  initMermaid();
+  if (!isPaseoEmbed() && (!window.mermaid || typeof window.mermaid.render !== 'function')) return;
+  if (!isPaseoEmbed()) initMermaid();
   document.querySelectorAll('.mermaid-wrapper').forEach(wrapper => {
     if (wrapper._isToggling) {
       wrapper._needsThemeRerender = true;
@@ -147,8 +148,10 @@ export function setupLazyMermaidObserver() {
   const wrappers = el.articleBody.querySelectorAll('.mermaid-wrapper[data-chart-key]');
   if (wrappers.length === 0) return;
 
-  // 后台非阻塞异步预加载 mermaid.js，确保滚动到图表时渲染引擎已就绪
-  ensureMermaidLoaded().catch(() => {});
+  // 后台非阻塞异步预加载 mermaid.js，确保滚动到图表时渲染引擎已就绪（Paseo 嵌入态走服务端渲染，跳过 3.2MB 脚本）
+  if (!isPaseoEmbed()) {
+    ensureMermaidLoaded().catch(() => {});
+  }
 
   mermaidObserver = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
@@ -249,42 +252,61 @@ export async function renderSingleMermaidChart(wrapper, forcedDirection = null) 
     let isHealed = false;
     let renderError = null;
 
-    try {
-      await ensureMermaidLoaded();
-      if (!wrapper.isConnected) return;
-      await new Promise(r => setTimeout(r, 16));
-      if (!wrapper.isConnected) return;
-      // 阶段一：首选原样标准渲染（Fast Path，零额外开销）
-      const res = await window.mermaid.render(uniqueSvgId, codeToRender);
-      if (!wrapper.isConnected) return;
-      finalSvg = res.svg;
-    } catch (primaryErr) {
-      renderError = primaryErr;
-      // 清除 Mermaid 可能在 DOM 中残留的未捕获错误节点
+    if (isPaseoEmbed()) {
       try {
-        const strays = document.querySelectorAll(`[id*="${uniqueSvgId}"]`);
-        strays.forEach(n => { if (n !== wrapper && !wrapper.contains(n)) n.remove(); });
-      } catch (_) {}
-
-      // 阶段二：宽容渲染自愈尝试（Self-Healing Recovery Path）
-      const healedCode = autoHealMermaidSyntax(codeToRender);
-      if (healedCode && healedCode !== codeToRender) {
-        const retrySvgId = `svg-heal-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
-        try {
-          const retryRes = await window.mermaid.render(retrySvgId, healedCode);
-          finalSvg = retryRes.svg;
-          isHealed = true;
-          console.info('Mermaid tolerant render recovered successfully from syntax errors.');
-        } catch (retryErr) {
-          renderError = retryErr;
-          try {
-            const strays = document.querySelectorAll(`[id*="${retrySvgId}"]`);
-            strays.forEach(n => { if (n !== wrapper && !wrapper.contains(n)) n.remove(); });
-          } catch (_) {}
-          console.warn('Mermaid self-healing retry also failed:', retryErr);
+        const res = await callPaseoRpc('renderMermaid', {
+          code: codeToRender,
+          isDark: state.theme === 'dark'
+        });
+        if (!wrapper.isConnected) return;
+        if (res && res.ok && res.svg) {
+          finalSvg = res.svg;
+        } else if (res && res.ok && res.dataUrl) {
+          finalSvg = `<img src="${escapeHtml(res.dataUrl)}" alt="Mermaid Diagram" style="max-width:100%;height:auto;" />`;
+        } else {
+          renderError = new Error((res && res.error) || '服务端 Mermaid 渲染失败');
         }
-      } else {
-        console.warn('Mermaid render error (cannot heal):', primaryErr);
+      } catch (embedErr) {
+        renderError = embedErr;
+      }
+    } else {
+      try {
+        await ensureMermaidLoaded();
+        if (!wrapper.isConnected) return;
+        await new Promise(r => setTimeout(r, 16));
+        if (!wrapper.isConnected) return;
+        // 阶段一：首选原样标准渲染（Fast Path，零额外开销）
+        const res = await window.mermaid.render(uniqueSvgId, codeToRender);
+        if (!wrapper.isConnected) return;
+        finalSvg = res.svg;
+      } catch (primaryErr) {
+        renderError = primaryErr;
+        // 清除 Mermaid 可能在 DOM 中残留的未捕获错误节点
+        try {
+          const strays = document.querySelectorAll(`[id*="${uniqueSvgId}"]`);
+          strays.forEach(n => { if (n !== wrapper && !wrapper.contains(n)) n.remove(); });
+        } catch (_) {}
+
+        // 阶段二：宽容渲染自愈尝试（Self-Healing Recovery Path）
+        const healedCode = autoHealMermaidSyntax(codeToRender);
+        if (healedCode && healedCode !== codeToRender) {
+          const retrySvgId = `svg-heal-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+          try {
+            const retryRes = await window.mermaid.render(retrySvgId, healedCode);
+            finalSvg = retryRes.svg;
+            isHealed = true;
+            console.info('Mermaid tolerant render recovered successfully from syntax errors.');
+          } catch (retryErr) {
+            renderError = retryErr;
+            try {
+              const strays = document.querySelectorAll(`[id*="${retrySvgId}"]`);
+              strays.forEach(n => { if (n !== wrapper && !wrapper.contains(n)) n.remove(); });
+            } catch (_) {}
+            console.warn('Mermaid self-healing retry also failed:', retryErr);
+          }
+        } else {
+          console.warn('Mermaid render error (cannot heal):', primaryErr);
+        }
       }
     }
 

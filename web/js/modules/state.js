@@ -12,6 +12,7 @@ export const state = {
   authenticated: false,
   ttsEnabled: true,
   isStaticMode: false,
+  isPaseoEmbed: false,
   isLocalFolderMode: false,
   staticManifest: null,
   capabilities: {

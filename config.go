@@ -82,6 +82,7 @@ type AuthConfig struct {
 	InitialPass      string `yaml:"initial_password,omitempty"`
 	SessionSecret    string `yaml:"session_secret"`
 	SessionDays      int    `yaml:"session_days"`
+	LocalAPIToken    string `yaml:"local_api_token,omitempty"`
 	UsingDefaultPass bool   `yaml:"-"`
 }
 
@@ -605,6 +606,9 @@ func applyRuntimeEnvOverrides(cfg *Config) {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			cfg.Watch.SWRSeconds = n
 		}
+	}
+	if v := strings.TrimSpace(os.Getenv("DOCLENS_LOCAL_API_TOKEN")); len(v) >= 16 {
+		cfg.Auth.LocalAPIToken = v
 	}
 	if v := strings.TrimSpace(os.Getenv("DOCLENS_TRUSTED_PROXIES")); v != "" {
 		parts := strings.Split(v, ",")

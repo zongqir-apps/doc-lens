@@ -1,10 +1,11 @@
-import { fetchReposList, fetchRepoTree } from './api.js';
+import { fetchReposList, fetchRepoSubtree, fetchRepoTree } from './api.js';
 import { checkAuth, handleLoginSubmit } from './auth.js';
 import { renderWelcomeDashboard } from './dashboard.js';
 import { isDirectoryFavorite, loadRecentCreated, renderFavorites, renderRecentReads, toggleDirFavorite } from './favorites.js';
 import { icon, SVG_ICONS } from './icons.js';
 import { isLocalFolderActive } from './local-dir-provider.js';
 import { renderDocPagination } from './pagination.js';
+import { isPaseoEmbed, postPaseoAction } from './paseo-bridge.js';
 import { scheduleDirectoryPrefetch } from './prefetch.js';
 import { closeMobileSidebar, switchSidebarTab } from './preferences.js';
 import { cacheDirectoryOffline } from './pwa-offline.js';
@@ -171,7 +172,11 @@ export async function selectRepo(repoID, restoreLastActive = true, options = {})
   renderRepoDropdownMenu();
 
   try {
-    localStorage.setItem('doc_lens_last_repo', repoID);
+    if (isPaseoEmbed()) {
+      postPaseoAction('doclens:savePref', { key: 'lastRepo', value: repoID });
+    } else {
+      localStorage.setItem('doc_lens_last_repo', repoID);
+    }
   } catch (e) {}
 
   renderRecentReads();
@@ -191,7 +196,8 @@ export async function selectRepo(repoID, restoreLastActive = true, options = {})
     }
   }
 
-  if (!state.currentDoc || window.location.pathname === '/' || window.location.pathname === (repo.RoutePrefix || '')) {
+  const curPath = isPaseoEmbed() ? (state.currentPath || '/') : window.location.pathname;
+  if (!state.currentDoc || curPath === '/' || curPath === (repo.RoutePrefix || '')) {
     renderWelcomeDashboard();
   }
 
@@ -488,8 +494,24 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
       childrenContainer.appendChild(frag);
     }
 
-    const toggleDir = () => {
-      if (!hasChildren) {
+    const toggleDir = async () => {
+      if (node.children_truncated && (!node.children || node.children.length === 0) && state.currentRepo) {
+        childrenContainer.style.display = 'block';
+        childrenContainer.innerHTML = '<div style="padding:4px 10px;font-size:11px;color:var(--text-muted);">加载中...</div>';
+        try {
+          const sub = await fetchRepoSubtree(state.currentRepo.ID, node.path, 2);
+          node.children = Array.isArray(sub?.children) ? sub.children : [];
+          node.children_truncated = false;
+          childrenContainer.innerHTML = '';
+          childrenContainer.dataset.rendered = 'false';
+          childrenContainer.style.display = 'none';
+        } catch (err) {
+          childrenContainer.innerHTML = `<div style="padding:4px 10px;font-size:11px;color:#ef4444;">加载失败: ${escapeHtml(err?.message || 'error')}</div>`;
+          return;
+        }
+      }
+      const hasKids = node.children && node.children.length > 0;
+      if (!hasKids) {
         childrenContainer.innerHTML = '<div style="padding:4px 10px;font-size:11px;color:var(--text-muted);">(空目录)</div>';
         const nextOpen = childrenContainer.style.display === 'none';
         childrenContainer.style.display = nextOpen ? 'block' : 'none';
