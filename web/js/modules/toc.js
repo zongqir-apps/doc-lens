@@ -270,7 +270,6 @@ function highlightTocInContainer(container, itemSel, linkSel, activeId) {
   if (!container) return;
   const allItems = Array.from(container.querySelectorAll(itemSel));
   container.querySelectorAll(linkSel).forEach(l => l.classList.remove('active'));
-  allItems.forEach((item) => item.classList.remove('is-past'));
 
   const safeId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(activeId) : activeId;
   const targetItem = container.querySelector(`${itemSel} a[href="#${safeId}"]`)?.closest(itemSel);
@@ -286,10 +285,6 @@ function highlightTocInContainer(container, itemSel, linkSel, activeId) {
         break;
       }
     }
-  }
-  const activeIdx = allItems.indexOf(itemToHighlight);
-  for (let i = 0; i < activeIdx; i++) {
-    allItems[i].classList.add('is-past');
   }
   const activeLink = itemToHighlight?.querySelector(linkSel);
   if (activeLink) {

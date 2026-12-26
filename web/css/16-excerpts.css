@@ -113,6 +113,15 @@
   box-shadow: none;
 }
 
+#tocSidebar .toc-excerpts-list {
+  padding: 4px 0 12px;
+}
+
+#tocSidebar .toc-excerpts-footer {
+  background: transparent;
+  padding: 10px 2px 0;
+}
+
 .toc-excerpts-panel {
   display: flex;
   flex-direction: column;

@@ -780,7 +780,7 @@ test('headings avoid text-wrap: balance and keep .heading-anchor-btn out of inli
   );
 });
 
-test('desktop TOC uses reading progress timeline nodes, single-row cycle header, and aligned default width', () => {
+test('desktop TOC renders as matching rounded sheet with clean single-line ellipsis items', () => {
   const baseCss = fs.readFileSync(path.join(repoRoot, 'web/css/01-base-header.css'), 'utf8');
   const tocCss = fs.readFileSync(path.join(repoRoot, 'web/css/05a-toc-modals.css'), 'utf8');
   const excerptsCss = fs.readFileSync(path.join(repoRoot, 'web/css/16-excerpts.css'), 'utf8');
@@ -794,11 +794,14 @@ test('desktop TOC uses reading progress timeline nodes, single-row cycle header,
     'web/index.html must place #tocLevelCtrl (.toc-level-cycle) inside .toc-header-actions'
   );
   assert.ok(/#tocSidebar\s+\.toc-mode-tabs\s*\{[^}]*background:\s*transparent;/s.test(excerptsCss), '16-excerpts.css must style desktop #tocSidebar .toc-mode-tabs as frameless');
-  assert.ok(tocCss.includes('.toc-list::before') && tocCss.includes('.toc-item.is-past::before') && tocCss.includes('.toc-item:has(> .toc-link.active)::before'), '05a-toc-modals.css must render timeline spine and tri-state nodes');
-  assert.ok(/\.toc-list\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s.test(tocCss), '05a-toc-modals.css must use flex column on .toc-list to prevent margin collapse');
-  assert.ok(/\.toc-link\s*\{[^}]*display:\s*block;[^}]*padding:\s*3px\s+6px;/s.test(tocCss), '05a-toc-modals.css must give .toc-link display: block with compact vertical padding');
-  assert.ok(/\.toc-link-text\s*\{[^}]*-webkit-line-clamp:\s*2;/s.test(tocCss), '05a-toc-modals.css must apply -webkit-line-clamp: 2 on inner .toc-link-text');
-  assert.ok(/\.toc-item\s*>\s*\.toc-link\.active,\s*\.toc-link\.active\s*\{[^}]*background-color:\s*transparent;/s.test(tocCss), '05a-toc-modals.css must keep active TOC row free of heavy background fill');
+  assert.ok(
+    /@media\s*\(min-width:\s*901px\)\s*\{\s*\.toc-sidebar\s*\{[^}]*background-color:\s*var\(--bg-sheet\);[^}]*border-radius:\s*16px;/s.test(tocCss),
+    '05a-toc-modals.css must style desktop .toc-sidebar as a rounded card matching .content-area'
+  );
+  assert.equal(tocCss.includes('.toc-list::before'), false, '05a-toc-modals.css must omit vertical timeline spine');
+  assert.ok(/\.toc-link-text\s*\{[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/s.test(tocCss), '05a-toc-modals.css must truncate .toc-link-text cleanly on a single line');
+  assert.ok(/\.toc-item\s*>\s*\.toc-link\.active,\s*\.toc-link\.active\s*\{[^}]*background-color:\s*var\(--bg-surface-hover\);/s.test(tocCss), '05a-toc-modals.css must highlight active TOC item with neutral hover tint');
+  assert.ok(tocCss.includes('.toc-item:has(> .toc-link.active)::before'), '05a-toc-modals.css must render straight accent bar on active item');
   assert.ok((tocJs.match(/toc-link-text/g) || []).length >= 3, 'toc.js must wrap all 3 desktop TOC builders in .toc-link-text');
-  assert.ok(tocJs.includes('DESKTOP_TOC_LEVEL_CYCLE') && tocJs.includes("classList.add('is-past')"), 'toc.js must cycle desktop level chip and mark is-past items');
+  assert.ok(tocJs.includes('DESKTOP_TOC_LEVEL_CYCLE'), 'toc.js must keep DESKTOP_TOC_LEVEL_CYCLE');
 });

@@ -22,7 +22,7 @@
 @media (min-width: 901px) {
   .reading-progress-bar {
     left: calc(var(--sidebar-width) + 16px);
-    right: calc(var(--toc-width) + 28px);
+    right: calc(var(--toc-width) + 40px);
     bottom: -1px;
     border-radius: 99px;
     overflow: hidden;
