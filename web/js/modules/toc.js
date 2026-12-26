@@ -223,7 +223,7 @@ export function initDesktopToc() {
     cssVar: '--toc-width',
     widthKey: 'doc_lens_toc_width',
     collapsedKey: 'doc_lens_toc_collapsed',
-    defaultWidth: 280,
+    defaultWidth: 268,
     resizingBodyClass: 'is-resizing-toc',
     direction: -1,
     onToggleCollapse: toggleDesktopToc
@@ -390,8 +390,11 @@ export function generateTOC() {
     const a = document.createElement('a');
     a.className = 'toc-link';
     a.href = '#' + id;
-    a.textContent = text;
     a.title = text;
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'toc-link-text';
+    labelSpan.textContent = text;
+    a.appendChild(labelSpan);
     a.addEventListener('click', (e) => {
       e.preventDefault();
       if (!isFolderShare) {
@@ -459,7 +462,7 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
     a.className = 'toc-link';
     a.href = href;
     a.title = text;
-    a.innerHTML = `${iconSvg ? `<span class="toc-icon" style="margin-right:6px;display:inline-flex;align-items:center;vertical-align:-1px;">${iconSvg}</span>` : ''}<span>${escapeHtml(text)}</span>`;
+    a.innerHTML = `<span class="toc-link-text">${iconSvg ? `<span class="toc-icon" style="margin-right:6px;display:inline-flex;align-items:center;vertical-align:-1px;">${iconSvg}</span>` : ''}<span>${escapeHtml(text)}</span></span>`;
     a.addEventListener('click', (e) => {
       e.preventDefault();
       if (onClick) onClick();
@@ -608,7 +611,7 @@ export function buildDeskToc(hasResume, groups = []) {
     const a = document.createElement('a');
     a.className = 'toc-link';
     a.href = `#${targetId}`;
-    a.innerHTML = `${iconHtml}<span>${escapeHtml(text)}</span>`;
+    a.innerHTML = `<span class="toc-link-text">${iconHtml}<span>${escapeHtml(text)}</span></span>`;
     a.addEventListener('click', (e) => { e.preventDefault(); scrollTarget(); });
     li.appendChild(a);
     desktopFrag.appendChild(li);

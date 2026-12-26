@@ -4,7 +4,7 @@
    ========================================================================== */
 .toc-sidebar {
   width: var(--toc-width);
-  padding: 6px 16px 48px 12px;
+  padding: 8px 16px 56px 14px;
   border-left: none;
   overflow-y: auto;
   overflow-x: hidden;
@@ -100,14 +100,14 @@ body.is-resizing-toc .toc-sidebar {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--text-muted);
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   letter-spacing: 0.02em;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
   gap: 0;
-  padding: 6px 0 8px;
+  padding: 8px 0 10px;
 }
 
 .toc-header-top {
@@ -256,7 +256,7 @@ body.is-resizing-toc .toc-sidebar {
 
 #tocSidebar .toc-level-ctrl {
   width: 100%;
-  margin-top: 8px;
+  margin-top: 10px;
   box-sizing: border-box;
 }
 
@@ -276,8 +276,8 @@ body.is-resizing-toc .toc-sidebar {
   background: transparent;
   border: none;
   color: var(--text-muted);
-  font-size: 11px;
-  padding: 2px 6.5px;
+  font-size: 11.5px;
+  padding: 3.5px 7px;
   border-radius: 5px;
   cursor: pointer;
   line-height: 1.3;
@@ -335,11 +335,14 @@ body.is-resizing-toc .toc-sidebar {
   list-style: none;
   padding: 0;
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .toc-item {
   position: relative;
-  margin-bottom: 2px;
+  margin: 0;
 }
 
 /* 紧贴导轨的 2px 直线激活指示条（零圆角拐弯伪影，各级标题精准共轨） */
@@ -347,8 +350,8 @@ body.is-resizing-toc .toc-sidebar {
   content: '';
   position: absolute;
   left: -1.5px;
-  top: 5px;
-  bottom: 5px;
+  top: 6px;
+  bottom: 6px;
   width: 2px;
   border-radius: 99px;
   background-color: transparent;
@@ -361,8 +364,8 @@ body.is-resizing-toc .toc-sidebar {
 }
 
 .toc-item.h2 {
-  margin-top: 6px;
-  margin-bottom: 2px;
+  margin-top: 5px;
+  margin-bottom: 0;
 }
 
 .toc-item.h2:first-child {
@@ -370,29 +373,33 @@ body.is-resizing-toc .toc-sidebar {
 }
 
 .toc-item.h3 {
-  margin-bottom: 1.5px;
+  margin-bottom: 0;
 }
 
 .toc-item.h4 {
-  margin-bottom: 1px;
+  margin-bottom: 0;
 }
 
 .toc-link {
   color: var(--text-secondary);
   text-decoration: none;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  line-height: 1.48;
-  padding: 0 8px;
-  margin: 4.5px 0 4.5px 6px;
-  border-radius: 6px;
+  display: block;
+  line-height: 1.55;
+  padding: 6px 10px;
+  margin: 0 0 0 8px;
+  border-radius: 7px;
   font-size: 12px;
   word-break: break-word;
   white-space: normal;
   border-left: none;
   transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.toc-link-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .toc-item.h2 > .toc-link {
@@ -404,14 +411,14 @@ body.is-resizing-toc .toc-sidebar {
 .toc-item.h3 > .toc-link {
   font-size: 12px;
   font-weight: 400;
-  padding-left: 18px;
+  padding: 4.5px 10px 4.5px 20px;
   color: var(--text-muted);
 }
 
 .toc-item.h4 > .toc-link {
   font-size: 11.5px;
   font-weight: 400;
-  padding-left: 28px;
+  padding: 4px 10px 4px 30px;
   color: var(--text-muted);
   opacity: 0.85;
 }
@@ -425,13 +432,13 @@ body.is-resizing-toc .toc-sidebar {
 .toc-link.active {
   color: var(--accent-color);
   font-weight: 600;
-  background-color: transparent;
+  background-color: var(--accent-subtle);
   opacity: 1;
 }
 
 .toc-item > .toc-link.active:hover,
 .toc-link.active:hover {
-  background-color: var(--bg-surface-hover);
+  background-color: var(--accent-subtle);
 }
 
 /* ==========================================================================
