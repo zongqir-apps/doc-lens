@@ -83,6 +83,36 @@
   color: var(--accent-color);
 }
 
+/* 桌面端右侧大纲栏：极简单行无框文字 Tab，去除厚重外胶囊 */
+#tocSidebar .toc-mode-tabs {
+  background: transparent;
+  border: none;
+  padding: 0;
+  gap: 12px;
+  border-radius: 0;
+}
+
+#tocSidebar .toc-mode-tab {
+  padding: 2px 0;
+  border-radius: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: transparent;
+  box-shadow: none;
+}
+
+#tocSidebar .toc-mode-tab:hover {
+  color: var(--text-primary);
+}
+
+#tocSidebar .toc-mode-tab.active {
+  color: var(--text-primary);
+  font-weight: 600;
+  background: transparent;
+  box-shadow: none;
+}
+
 .toc-excerpts-panel {
   display: flex;
   flex-direction: column;

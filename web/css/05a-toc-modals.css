@@ -107,7 +107,8 @@ body.is-resizing-toc .toc-sidebar {
   align-items: stretch;
   justify-content: flex-start;
   gap: 0;
-  padding: 8px 0 10px;
+  padding: 6px 0 10px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .toc-header-top {
@@ -135,7 +136,8 @@ body.is-resizing-toc .toc-sidebar {
 .toc-header-actions {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .toc-collapse-btn {
@@ -254,145 +256,100 @@ body.is-resizing-toc .toc-sidebar {
   align-items: center;
 }
 
-#tocSidebar .toc-level-ctrl {
-  width: 100%;
-  margin-top: 10px;
-  box-sizing: border-box;
+#tocSidebar .toc-level-row { width: auto; display: inline-flex; align-items: center; }
+#tocSidebar .toc-level-ctrl.toc-level-cycle { width: auto; margin-top: 0; padding: 0; background: transparent; border-radius: 6px; }
+#tocSidebar .toc-level-ctrl.toc-level-cycle .toc-level-btn {
+  display: none; flex: 0 0 auto; align-items: center; gap: 3px;
+  font-size: 11px; font-weight: 500; color: var(--text-muted);
+  background: var(--bg-surface-hover); padding: 2.5px 7px; border-radius: 5px;
+  line-height: 1.35; box-shadow: none;
 }
+#tocSidebar .toc-level-ctrl.toc-level-cycle .toc-level-btn.active {
+  display: inline-flex; background: var(--bg-surface-hover); color: var(--text-secondary);
+  font-weight: 500; box-shadow: none;
+}
+#tocSidebar .toc-level-ctrl.toc-level-cycle .toc-level-btn.active::after {
+  content: ''; display: inline-block; width: 4.5px; height: 4.5px;
+  margin-left: 2px; margin-top: -2px;
+  border-right: 1.35px solid currentColor; border-bottom: 1.35px solid currentColor;
+  transform: rotate(45deg); opacity: 0.72;
+}
+#tocSidebar .toc-level-ctrl.toc-level-cycle .toc-level-btn.active:hover { background: var(--bg-surface-active); color: var(--text-primary); }
 
-#mobileTocModal .toc-level-ctrl {
-  width: 100%;
-  margin-bottom: 10px;
-  box-sizing: border-box;
-}
+#mobileTocModal .toc-level-ctrl { width: 100%; margin-bottom: 10px; box-sizing: border-box; }
 
 #tocSidebar.is-excerpts-tab .toc-level-row,
 #mobileTocModal.is-excerpts-tab .mobile-toc-level-row,
-#mobileTocModal.is-excerpts-tab .mobile-toc-mindmap-slot {
-  display: none;
-}
+#mobileTocModal.is-excerpts-tab .mobile-toc-mindmap-slot { display: none; }
 
 .toc-level-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: 11.5px;
-  padding: 3.5px 7px;
-  border-radius: 5px;
-  cursor: pointer;
-  line-height: 1.3;
-  white-space: nowrap;
-  transition: all var(--transition-fast);
-  font-weight: 500;
-  font-family: inherit;
+  background: transparent; border: none; color: var(--text-muted);
+  font-size: 11.5px; padding: 3.5px 7px; border-radius: 5px;
+  cursor: pointer; line-height: 1.3; white-space: nowrap;
+  transition: all var(--transition-fast); font-weight: 500; font-family: inherit;
 }
-
-#tocSidebar .toc-level-btn,
-#mobileTocModal .toc-level-btn {
-  flex: 1 1 0;
-  text-align: center;
-}
-
-.toc-level-btn:hover {
-  color: var(--text-primary);
-  background: transparent;
-}
-
-.toc-level-btn.active {
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font-weight: 600;
-  box-shadow: var(--shadow-xs);
-}
-
-:root[data-theme="dark"] .toc-level-btn.active {
-  background: var(--bg-surface-elevated);
-  color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
+#mobileTocModal .toc-level-btn { flex: 1 1 0; text-align: center; }
+.toc-level-btn:hover { color: var(--text-primary); background: transparent; }
+.toc-level-btn.active { background: var(--bg-surface); color: var(--text-primary); font-weight: 600; box-shadow: var(--shadow-xs); }
+:root[data-theme="dark"] .toc-level-btn.active { background: var(--bg-surface-elevated); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
 
 /* 目录分级快速收缩规则 */
 .toc-list.toc-filter-1 .toc-item[data-level="2"],
 .toc-list.toc-filter-1 .toc-item[data-level="3"],
 .mobile-toc-list.toc-filter-1 .mobile-toc-item[data-level="2"],
-.mobile-toc-list.toc-filter-1 .mobile-toc-item[data-level="3"] {
-  display: none !important;
-}
-
+.mobile-toc-list.toc-filter-1 .mobile-toc-item[data-level="3"] { display: none !important; }
 .toc-list.toc-filter-2 .toc-item[data-level="3"],
-.mobile-toc-list.toc-filter-2 .mobile-toc-item[data-level="3"] {
-  display: none !important;
-}
+.mobile-toc-list.toc-filter-2 .mobile-toc-item[data-level="3"] { display: none !important; }
 
-.toc-track {
-  position: relative;
-  border-left: 1px solid var(--border-default);
-  padding-left: 0;
-  margin-left: 4px;
-}
-
+.toc-track { position: relative; border-left: none; padding-left: 0; margin-left: 0; }
 .toc-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  position: relative; list-style: none; padding: 0 0 0 16px; margin: 0;
+  display: flex; flex-direction: column; gap: 5px;
 }
 
-.toc-item {
-  position: relative;
-  margin: 0;
+/* 连续垂直进度脊线（精准起止于首尾节点圆心，单项或空态不显示） */
+.toc-list::before {
+  content: ''; position: absolute; left: 5px; top: 12px; bottom: 12px;
+  width: 1px; background-color: var(--border-default); pointer-events: none;
 }
+.toc-list:has(> .toc-item:only-child)::before { display: none; }
 
-/* 紧贴导轨的 2px 直线激活指示条（零圆角拐弯伪影，各级标题精准共轨） */
+.toc-item { position: relative; margin: 0; }
+
+/* 阅读进度节点圆点（默认未读：空心环；已读 is-past：柔和实心点；当前 active：主题色实心点 + 光环） */
 .toc-item::before {
-  content: '';
-  position: absolute;
-  left: -1.5px;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  border-radius: 99px;
-  background-color: transparent;
-  transition: background-color var(--transition-fast);
-  pointer-events: none;
+  content: ''; position: absolute; left: -14px; top: 9px; width: 7px; height: 7px;
+  border-radius: 99px; background-color: var(--bg-app);
+  border: 1.5px solid var(--border-strong); box-sizing: border-box;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+  pointer-events: none; z-index: 1;
 }
-
+.toc-item:not(:has(> .toc-link))::before { display: none; }
+.toc-item.h3::before, .toc-item.h4::before { left: -13px; top: 8.5px; width: 5px; height: 5px; }
+.toc-item.is-past::before { background-color: var(--border-strong); border-color: var(--border-strong); }
 .toc-item:has(> .toc-link.active)::before {
-  background-color: var(--accent-color);
+  background-color: var(--accent-color); border-color: var(--accent-color);
+  box-shadow: 0 0 0 3px rgba(53, 106, 230, 0.16);
 }
+:root[data-theme="dark"] .toc-item:has(> .toc-link.active)::before { box-shadow: 0 0 0 3.5px rgba(99, 147, 248, 0.24); }
 
-.toc-item.h2 {
-  margin-top: 5px;
-  margin-bottom: 0;
-}
-
-.toc-item.h2:first-child {
-  margin-top: 0;
-}
-
-.toc-item.h3 {
-  margin-bottom: 0;
-}
-
-.toc-item.h4 {
-  margin-bottom: 0;
-}
+.toc-item.h2 { margin-top: 3px; margin-bottom: 0; }
+.toc-item.h2:first-child { margin-top: 0; }
+.toc-item.h3, .toc-item.h4 { margin-bottom: 0; }
 
 .toc-link {
   color: var(--text-secondary);
   text-decoration: none;
   display: block;
-  line-height: 1.55;
-  padding: 6px 10px;
-  margin: 0 0 0 8px;
-  border-radius: 7px;
+  line-height: 1.48;
+  padding: 3px 6px;
+  margin: 0;
+  border-radius: 6px;
   font-size: 12px;
   word-break: break-word;
   white-space: normal;
   border-left: none;
-  transition: color var(--transition-fast), background-color var(--transition-fast);
+  transition: color var(--transition-fast), background-color var(--transition-fast), opacity var(--transition-fast);
 }
 
 .toc-link-text {
@@ -411,34 +368,41 @@ body.is-resizing-toc .toc-sidebar {
 .toc-item.h3 > .toc-link {
   font-size: 12px;
   font-weight: 400;
-  padding: 4.5px 10px 4.5px 20px;
+  padding: 2px 6px 2px 14px;
   color: var(--text-muted);
 }
 
 .toc-item.h4 > .toc-link {
   font-size: 11.5px;
   font-weight: 400;
-  padding: 4px 10px 4px 30px;
+  padding: 2px 6px 2px 24px;
   color: var(--text-muted);
   opacity: 0.85;
 }
 
-.toc-link:hover {
+.toc-item.is-past > .toc-link {
+  color: var(--text-muted);
+  opacity: 0.72;
+}
+
+.toc-link:hover,
+.toc-item.is-past > .toc-link:hover {
   color: var(--text-primary);
   background-color: var(--bg-surface-hover);
+  opacity: 1;
 }
 
 .toc-item > .toc-link.active,
 .toc-link.active {
-  color: var(--accent-color);
+  color: var(--text-primary);
   font-weight: 600;
-  background-color: var(--accent-subtle);
+  background-color: transparent;
   opacity: 1;
 }
 
 .toc-item > .toc-link.active:hover,
 .toc-link.active:hover {
-  background-color: var(--accent-subtle);
+  background-color: var(--bg-surface-hover);
 }
 
 /* ==========================================================================

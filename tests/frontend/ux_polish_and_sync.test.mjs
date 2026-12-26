@@ -780,15 +780,25 @@ test('headings avoid text-wrap: balance and keep .heading-anchor-btn out of inli
   );
 });
 
-test('desktop TOC avoids margin-collapse cramping, separates line-clamp wrapper, and aligns default width', () => {
+test('desktop TOC uses reading progress timeline nodes, single-row cycle header, and aligned default width', () => {
   const baseCss = fs.readFileSync(path.join(repoRoot, 'web/css/01-base-header.css'), 'utf8');
   const tocCss = fs.readFileSync(path.join(repoRoot, 'web/css/05a-toc-modals.css'), 'utf8');
+  const excerptsCss = fs.readFileSync(path.join(repoRoot, 'web/css/16-excerpts.css'), 'utf8');
+  const indexHtml = fs.readFileSync(path.join(repoRoot, 'web/index.html'), 'utf8');
   const tocJs = fs.readFileSync(path.join(repoRoot, 'web/js/modules/toc.js'), 'utf8');
 
   assert.ok(baseCss.includes('--toc-width: 268px;'), '01-base-header.css must set --toc-width to 268px');
   assert.ok(/cssVar:\s*'--toc-width'[\s\S]*?defaultWidth:\s*268\b/.test(tocJs), 'toc.js defaultWidth must match --toc-width (268px)');
+  assert.ok(
+    /class="toc-header-actions"[\s\S]*?id="tocLevelCtrl"[\s\S]*?id="tocCollapseBtn"/.test(indexHtml) && indexHtml.includes('toc-level-ctrl toc-level-cycle'),
+    'web/index.html must place #tocLevelCtrl (.toc-level-cycle) inside .toc-header-actions'
+  );
+  assert.ok(/#tocSidebar\s+\.toc-mode-tabs\s*\{[^}]*background:\s*transparent;/s.test(excerptsCss), '16-excerpts.css must style desktop #tocSidebar .toc-mode-tabs as frameless');
+  assert.ok(tocCss.includes('.toc-list::before') && tocCss.includes('.toc-item.is-past::before') && tocCss.includes('.toc-item:has(> .toc-link.active)::before'), '05a-toc-modals.css must render timeline spine and tri-state nodes');
   assert.ok(/\.toc-list\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s.test(tocCss), '05a-toc-modals.css must use flex column on .toc-list to prevent margin collapse');
-  assert.ok(/\.toc-link\s*\{[^}]*display:\s*block;[^}]*padding:\s*6px\s+10px;/s.test(tocCss), '05a-toc-modals.css must give .toc-link display: block with vertical padding');
+  assert.ok(/\.toc-link\s*\{[^}]*display:\s*block;[^}]*padding:\s*3px\s+6px;/s.test(tocCss), '05a-toc-modals.css must give .toc-link display: block with compact vertical padding');
   assert.ok(/\.toc-link-text\s*\{[^}]*-webkit-line-clamp:\s*2;/s.test(tocCss), '05a-toc-modals.css must apply -webkit-line-clamp: 2 on inner .toc-link-text');
+  assert.ok(/\.toc-item\s*>\s*\.toc-link\.active,\s*\.toc-link\.active\s*\{[^}]*background-color:\s*transparent;/s.test(tocCss), '05a-toc-modals.css must keep active TOC row free of heavy background fill');
   assert.ok((tocJs.match(/toc-link-text/g) || []).length >= 3, 'toc.js must wrap all 3 desktop TOC builders in .toc-link-text');
+  assert.ok(tocJs.includes('DESKTOP_TOC_LEVEL_CYCLE') && tocJs.includes("classList.add('is-past')"), 'toc.js must cycle desktop level chip and mark is-past items');
 });

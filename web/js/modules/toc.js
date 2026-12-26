@@ -19,6 +19,8 @@ function safeReadTocLevel(key, fallback) {
   }
 }
 
+const DESKTOP_TOC_LEVEL_CYCLE = ['1', '2', 'all'];
+
 let currentDesktopTocLevel = safeReadTocLevel('doc_lens_toc_level_desktop', '2');
 
 let currentMobileTocLevel = safeReadTocLevel('doc_lens_toc_level_mobile', '1');
@@ -28,6 +30,12 @@ export function initTocLevelControl() {
     el.tocLevelCtrl.addEventListener('click', (e) => {
       const btn = e.target.closest('.toc-level-btn');
       if (!btn) return;
+      if (el.tocLevelCtrl.classList.contains('toc-level-cycle')) {
+        const curIdx = DESKTOP_TOC_LEVEL_CYCLE.indexOf(currentDesktopTocLevel);
+        const nextLevel = DESKTOP_TOC_LEVEL_CYCLE[(curIdx + 1) % DESKTOP_TOC_LEVEL_CYCLE.length];
+        applyDesktopTocLevel(nextLevel);
+        return;
+      }
       const targetLevel = btn.getAttribute('data-level');
       applyDesktopTocLevel(targetLevel);
     });
@@ -262,6 +270,7 @@ function highlightTocInContainer(container, itemSel, linkSel, activeId) {
   if (!container) return;
   const allItems = Array.from(container.querySelectorAll(itemSel));
   container.querySelectorAll(linkSel).forEach(l => l.classList.remove('active'));
+  allItems.forEach((item) => item.classList.remove('is-past'));
 
   const safeId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(activeId) : activeId;
   const targetItem = container.querySelector(`${itemSel} a[href="#${safeId}"]`)?.closest(itemSel);
@@ -277,6 +286,10 @@ function highlightTocInContainer(container, itemSel, linkSel, activeId) {
         break;
       }
     }
+  }
+  const activeIdx = allItems.indexOf(itemToHighlight);
+  for (let i = 0; i < activeIdx; i++) {
+    allItems[i].classList.add('is-past');
   }
   const activeLink = itemToHighlight?.querySelector(linkSel);
   if (activeLink) {
@@ -400,6 +413,7 @@ export function generateTOC() {
       if (!isFolderShare) {
         replaceAppHistory(window.location.pathname + window.location.search + '#' + encodeURIComponent(id));
       }
+      highlightTocLink(id);
       h.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     li.appendChild(a);
