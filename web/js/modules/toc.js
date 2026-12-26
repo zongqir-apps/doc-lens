@@ -452,7 +452,7 @@ export function generateTOC() {
 // ==========================================================================
 // 主页模式专属“本页导航”体系 (精简为：最近阅读与动态 + 章节目录导航)
 // ==========================================================================
-export function buildHomeToc(lastRead, recentDocs, chapters) {
+export function buildHomeToc(lastRead, recentDocs, chapters, agentSkills = null) {
   hideFloatingTooltip();
   if (!el.tocList || !el.mobileTocList) return;
   const t = window.t || ((k) => k);
@@ -543,13 +543,13 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
   }
 
   // 第二部分：章节目录导航
-  createHomeTocNode(
-    t('dashboard.tocChaptersGroup'),
-    '#homeSectionChapters',
-    '1',
-    icon('book-open', { size: 13 })
-  );
   if (chapters && chapters.length > 0) {
+    createHomeTocNode(
+      t('dashboard.tocChaptersGroup'),
+      '#homeSectionChapters',
+      '1',
+      icon('book-open', { size: 13 })
+    );
     chapters.forEach((ch, idx) => {
       createHomeTocNode(
         `${ch.name} (${t('dashboard.docsCount', { count: ch.docs.length })})`,
@@ -573,6 +573,28 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
     });
   }
 
+  // 第三部分：Agent Skills 技能目录（仅存在 .agents/skills 时显示）
+  const skillsDocs = agentSkills && Array.isArray(agentSkills.docs) ? agentSkills.docs : [];
+  if (skillsDocs.length > 0) {
+    const skillsCount = agentSkills.skillCount || skillsDocs.length;
+    createHomeTocNode(
+      t('dashboard.tocSkillsGroup', { count: skillsCount }),
+      '#monographSkillsSection',
+      '1',
+      icon('sparkles', { size: 13 }),
+      () => {
+        const sec = document.getElementById('monographSkillsSection');
+        if (sec) {
+          sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          sec.classList.remove('is-spotlight');
+          void sec.offsetWidth;
+          sec.classList.add('is-spotlight');
+          setTimeout(() => sec.classList.remove('is-spotlight'), 1400);
+        }
+      }
+    );
+  }
+
   el.tocList.appendChild(desktopFrag);
   el.mobileTocList.appendChild(mobileFrag);
 
@@ -586,13 +608,15 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
   const lastCard = document.getElementById('welcomeLastReadCard');
   if (lastCard) spyTargets.push(lastCard);
   const secChapters = document.getElementById('homeSectionChapters');
-  if (secChapters) spyTargets.push(secChapters);
+  if (secChapters && chapters && chapters.length > 0) spyTargets.push(secChapters);
   if (chapters && chapters.length > 0) {
     chapters.forEach((_, idx) => {
       const cCard = document.getElementById(`chapter-card-${idx}`);
       if (cCard) spyTargets.push(cCard);
     });
   }
+  const secSkills = document.getElementById('monographSkillsSection');
+  if (secSkills) spyTargets.push(secSkills);
 
   if (spyTargets.length > 0) {
     setupScrollSpy(spyTargets);

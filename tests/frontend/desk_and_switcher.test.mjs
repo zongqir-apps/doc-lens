@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { extractChaptersFromTree, extractRootSpecialDocs } from '../../web/js/modules/dashboard.js';
+import { extractAgentSkillsFromTree, extractChaptersFromTree, extractRootSpecialDocs } from '../../web/js/modules/dashboard.js';
 import {
   LINEAR_SPINE_PALETTE,
   getRepoAccent,
@@ -363,4 +363,78 @@ test('monograph chapter extraction deduplicates hero-promoted README/AGENTS and 
     extractChaptersFromTree(pureAgentTree, '/agent', { rootChapterLabel: '根目录文档' }).map((c) => c.name),
     ['.agents']
   );
+  assert.deepEqual(
+    extractChaptersFromTree(pureAgentTree, '/agent', { rootChapterLabel: '根目录文档', includeAgentFallback: false }),
+    []
+  );
+});
+
+test('extractAgentSkillsFromTree extracts, names, and sorts .agents/.agent skill entries ahead of reference docs', () => {
+  const tree = {
+    children: [
+      { name: 'README.md', path: 'README.md', is_dir: false },
+      {
+        name: '.agents',
+        path: '.agents',
+        is_dir: true,
+        children: [
+          { name: 'hooks.json', path: '.agents/hooks.json', is_dir: false },
+          {
+            name: 'scripts',
+            path: '.agents/scripts',
+            is_dir: true,
+            children: [{ name: 'fix.py', path: '.agents/scripts/fix.py', is_dir: false }]
+          },
+          {
+            name: 'skills',
+            path: '.agents/skills',
+            is_dir: true,
+            children: [
+              {
+                name: 'policy-decoder',
+                path: '.agents/skills/policy-decoder',
+                is_dir: true,
+                children: [
+                  { name: 'SKILL.md', path: '.agents/skills/policy-decoder/SKILL.md', is_dir: false, mod_time: 100 }
+                ]
+              },
+              {
+                name: 'kb-explore',
+                path: '.agents/skills/kb-explore',
+                is_dir: true,
+                children: [
+                  {
+                    name: 'references',
+                    path: '.agents/skills/kb-explore/references',
+                    is_dir: true,
+                    children: [
+                      { name: 'lenses.md', path: '.agents/skills/kb-explore/references/lenses.md', is_dir: false, mod_time: 120 }
+                    ]
+                  },
+                  { name: 'SKILL.md', path: '.agents/skills/kb-explore/SKILL.md', is_dir: false, mod_time: 110 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  };
+
+  const extracted = extractAgentSkillsFromTree(tree, '/world_lens');
+  assert.equal(extracted.skillCount, 2);
+  assert.equal(extracted.dirLabel, '.agents/skills');
+  assert.deepEqual(
+    extracted.docs.map((d) => ({ name: d.name, isSkillEntry: d.isSkillEntry, kind: d.kind, route: d.fullRoute })),
+    [
+      { name: 'kb-explore', isSkillEntry: true, kind: 'skill', route: '/world_lens/.agents/skills/kb-explore/SKILL.md' },
+      { name: 'policy-decoder', isSkillEntry: true, kind: 'skill', route: '/world_lens/.agents/skills/policy-decoder/SKILL.md' },
+      { name: 'kb-explore / lenses', isSkillEntry: false, kind: 'ref', route: '/world_lens/.agents/skills/kb-explore/references/lenses.md' }
+    ]
+  );
+
+  // Empty when repo has no .agents / .agent directory
+  const noSkills = extractAgentSkillsFromTree({ children: [{ name: 'README.md', path: 'README.md', is_dir: false }] }, '/fin');
+  assert.deepEqual(noSkills.docs, []);
+  assert.equal(noSkills.skillCount, 0);
 });

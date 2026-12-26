@@ -125,9 +125,11 @@
   border: 1px solid var(--border-default);
   background: var(--bg-surface);
   color: var(--text-secondary);
+  font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 550;
   text-decoration: none;
+  cursor: pointer;
   box-shadow: var(--shadow-xs);
   transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
 }
@@ -148,6 +150,14 @@
   color: #a78bfa;
 }
 
+.monograph-meta-pill.is-skills svg {
+  color: #0d9488;
+}
+
+:root[data-theme="dark"] .monograph-meta-pill.is-skills svg {
+  color: #2dd4bf;
+}
+
 .monograph-meta-pill-arrow {
   opacity: 0.45;
   margin-left: 1px;
@@ -164,6 +174,10 @@
 .monograph-meta-pill:hover .monograph-meta-pill-arrow {
   opacity: 0.9;
   transform: translateX(2px);
+}
+
+.monograph-meta-pill:hover .monograph-meta-pill-arrow.is-down {
+  transform: translateY(1.5px);
 }
 
 /* 2. 扉页右上极轻「筛选本刊」输入框 */
@@ -453,8 +467,162 @@
   transition: transform var(--transition-fast);
 }
 
-.monograph-chapter.is-expanded .monograph-ch-toggle-icon {
+.monograph-chapter.is-expanded .monograph-ch-toggle-icon,
+.monograph-skills-section.is-expanded .monograph-ch-toggle-icon {
   transform: rotate(180deg);
+}
+
+/* 5. 扉页 Agent Skills 专属技能分区（与正文两栏目录清晰分层，同步支持内联筛选与原地展开） */
+.monograph-skills-section {
+  margin-top: 34px;
+  padding-top: 22px;
+  border-top: 1px solid var(--desk-hairline);
+  scroll-margin-top: 18px;
+}
+
+.monograph-skills-section.is-standalone,
+.monograph-skills-section.is-filter-only {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.monograph-skills-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--border-strong);
+  margin-bottom: 4px;
+  transition: border-color 0.35s ease;
+}
+
+.monograph-skills-section.is-spotlight .monograph-skills-head {
+  border-bottom-color: #0d9488;
+}
+
+:root[data-theme="dark"] .monograph-skills-section.is-spotlight .monograph-skills-head {
+  border-bottom-color: #2dd4bf;
+}
+
+.monograph-skills-section.is-spotlight .monograph-skills-dir {
+  color: #0f766e;
+  border-color: rgba(13, 148, 136, 0.35);
+  background: rgba(13, 148, 136, 0.09);
+}
+
+:root[data-theme="dark"] .monograph-skills-section.is-spotlight .monograph-skills-dir {
+  color: #5eead4;
+  border-color: rgba(45, 212, 191, 0.35);
+  background: rgba(45, 212, 191, 0.14);
+}
+
+.monograph-skills-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.monograph-skills-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #0d9488;
+  flex-shrink: 0;
+}
+
+:root[data-theme="dark"] .monograph-skills-icon {
+  color: #2dd4bf;
+}
+
+.monograph-skills-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.monograph-skills-dir {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  padding: 1px 6px;
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.monograph-skills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 38px;
+  align-items: start;
+}
+
+.monograph-skill-row,
+.monograph-skill-row:last-child {
+  border-bottom: 1px solid var(--desk-hairline);
+}
+
+.monograph-skill-row:hover {
+  border-bottom-color: transparent;
+}
+
+.monograph-skill-row.is-skill-ref .monograph-toc-title {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.monograph-skill-row.is-skill-ref:hover .monograph-toc-title {
+  color: var(--text-primary);
+}
+
+.monograph-skill-row .monograph-toc-right {
+  gap: 8px;
+}
+
+.monograph-skill-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  padding: 1px 5.5px;
+  border-radius: 4px;
+  letter-spacing: 0.03em;
+}
+
+.monograph-skill-tag.is-skill {
+  color: #0f766e;
+  background: rgba(13, 148, 136, 0.1);
+}
+
+:root[data-theme="dark"] .monograph-skill-tag.is-skill {
+  color: #5eead4;
+  background: rgba(45, 212, 191, 0.14);
+}
+
+.monograph-skill-tag.is-ref {
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+}
+
+.monograph-skills-section:not(.is-expanded) .monograph-skill-row.is-overflow {
+  display: none;
+}
+
+.monograph-skills-section.is-filtering .monograph-skill-row.is-overflow {
+  display: flex;
 }
 
 .search-item-repo-badge {
@@ -471,16 +639,26 @@
 
 /* 响应式：容器窄屏及移动端自然退化为舒适单栏书籍目录 */
 @container reader-stage (max-width: 760px) {
-  .monograph-toc-spread {
+  .monograph-toc-spread,
+  .monograph-skills-grid {
     grid-template-columns: 1fr;
     gap: 26px;
+  }
+
+  .monograph-skills-grid {
+    gap: 0;
   }
 }
 
 @media (max-width: 900px) {
-  .monograph-toc-spread {
+  .monograph-toc-spread,
+  .monograph-skills-grid {
     grid-template-columns: 1fr;
     gap: 26px;
+  }
+
+  .monograph-skills-grid {
+    gap: 0;
   }
 }
 

@@ -247,7 +247,11 @@ window.__DOCLENS_I18N_EN__ = {
         tocRecentGroup: 'Recent & Activity',
         tocLastRead: 'Last read: {name}',
         tocLatestUpdates: 'Latest updates ({count})',
-        tocChaptersGroup: 'Chapters'
+        tocChaptersGroup: 'Chapters',
+        skillsSectionTitle: 'Agent Skills',
+        skillsCount: '{count} skills',
+        skillsWithRefsCount: '{skills} skills · {docs} docs',
+        tocSkillsGroup: 'Agent Skills ({count})'
       },
       desk: {
         title: 'Reading Desk',
@@ -684,6 +688,7 @@ window.__DOCLENS_I18N_EN__ = {
         agentsBadge: 'AI',
         readmePill: 'Guide · README',
         agentsPill: 'Rules · {name}',
+        skillsPill: 'Skills ({count})',
         readmeDocRole: 'Guide · README',
         agentsDocRole: 'Agent Rules · {name}',
         copyFullAgents: 'Copy raw',

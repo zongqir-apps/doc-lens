@@ -247,7 +247,11 @@ window.__DOCLENS_I18N_ZH__ = {
         tocRecentGroup: '最近阅读与动态',
         tocLastRead: '上次读到: {name}',
         tocLatestUpdates: '最新更新 ({count} 篇)',
-        tocChaptersGroup: '章节目录导航'
+        tocChaptersGroup: '章节目录导航',
+        skillsSectionTitle: 'Agent Skills',
+        skillsCount: '{count} 个技能',
+        skillsWithRefsCount: '{skills} 个技能 · {docs} 篇',
+        tocSkillsGroup: 'Agent Skills ({count})'
       },
       desk: {
         title: '全局书桌',
@@ -684,6 +688,7 @@ window.__DOCLENS_I18N_ZH__ = {
         agentsBadge: 'AI',
         readmePill: '导读 · README',
         agentsPill: '协议 · {name}',
+        skillsPill: '技能 · Skills ({count})',
         readmeDocRole: '导读文档 · README',
         agentsDocRole: 'Agent 协议 · {name}',
         copyFullAgents: '复制原文',

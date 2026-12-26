@@ -366,15 +366,43 @@ async function assertMonographViews(page, baseUrl, label, { isMobile, screenshot
     const pills = Array.from(document.querySelectorAll('.monograph-meta-pill')).map((a) => a.textContent.trim());
     const chapterTitles = Array.from(document.querySelectorAll('.monograph-ch-name')).map((h) => h.textContent.trim());
     const toggle = document.querySelector('.monograph-ch-toggle');
-    return { pills, chapterTitles, toggleTextBefore: toggle ? toggle.textContent.trim() : '' };
+    const skillRows = Array.from(document.querySelectorAll('#monographSkillsSection .monograph-skill-row .monograph-toc-title')).map((el) => el.textContent.trim());
+    return { pills, chapterTitles, toggleTextBefore: toggle ? toggle.textContent.trim() : '', skillRows };
   })()`);
-  assert.ok(info.pills.some((p) => p.includes('README')) && info.pills.some((p) => p.includes('AGENTS')), `[${label}] missing README/AGENTS hero pills: ${JSON.stringify(info.pills)}`);
+  assert.ok(info.pills.some((p) => p.includes('README')) && info.pills.some((p) => p.includes('AGENTS')) && info.pills.some((p) => p.includes('Skills')), `[${label}] missing README/AGENTS/Skills hero pills: ${JSON.stringify(info.pills)}`);
   assert.equal(info.chapterTitles.includes('概览与导读'), false, `[${label}] duplicate 概览与导读 chapter must not appear`);
   assert.equal(info.chapterTitles.includes('根目录文档'), false, `[${label}] promoted README/AGENTS must not create 根目录文档`);
   assert.ok(info.toggleTextBefore.includes('8'), `[${label}] expected expand toggle text for 8 docs, got: ${info.toggleTextBefore}`);
+  assert.ok(info.skillRows.includes('policy-decoder') && info.skillRows.includes('geopolitics-decoder'), `[${label}] monograph skills section missing expected skills: ${JSON.stringify(info.skillRows)}`);
 
   if (screenshotPath) await page.screenshot(screenshotPath);
   if (!isMobile) await assertDesktopTocHeader(page, `${label}:world_lens`);
+
+  // Verify hero Skills pill jump + monograph inline filter hits skills cleanly
+  await page.evaluate(`document.getElementById('monographSkillsPillBtn')?.click()`);
+  await new Promise((r) => setTimeout(r, 350));
+  await page.settle();
+  if (screenshotPath && !isMobile) {
+    await page.screenshot(screenshotPath.replace(/\.png$/, '-skills.png'));
+  }
+  await page.evaluate(`(() => {
+    const inp = document.getElementById('monographFilterInput');
+    if (inp) { inp.value = 'policy-decoder'; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+  })()`);
+  await page.settle();
+  const skillFilterCheck = await page.evaluate(`(() => {
+    const sec = document.getElementById('monographSkillsSection');
+    const visibleSkills = Array.from(document.querySelectorAll('#monographSkillsSection .monograph-skill-row'))
+      .filter((r) => getComputedStyle(r).display !== 'none')
+      .map((r) => r.querySelector('.monograph-toc-title')?.textContent?.trim() || '');
+    const noMatch = Boolean(document.getElementById('monographNoMatchHint'));
+    return { secVisible: Boolean(sec && getComputedStyle(sec).display !== 'none'), visibleSkills, noMatch };
+  })()`);
+  assert.equal(skillFilterCheck.secVisible, true, `[${label}] skills section should remain visible when filtering skills`);
+  assert.equal(skillFilterCheck.noMatch, false, `[${label}] filtering skills must not trigger no-match hint`);
+  assert.ok(skillFilterCheck.visibleSkills.includes('policy-decoder'), `[${label}] skill filter missed policy-decoder: ${JSON.stringify(skillFilterCheck.visibleSkills)}`);
+  await page.evaluate(`document.getElementById('monographFilterClearBtn')?.click()`);
+  await page.settle();
 
   await page.evaluate(`document.querySelector('.monograph-ch-toggle').click()`);
   await page.settle();
@@ -785,7 +813,7 @@ async function runProfile(browser, fixture, sessionValue, p, { suite, screenshot
       await assertArticleView(page, fixture.baseUrl, p.id, { isMobile: false, isDesktopLight: false, screenshotPath: shot('04-article-desktop-dark.png') });
     } else if (p.id === 'mobile-393-light') {
       await assertWorkspaceSwitcher(page, p.id, { isDesktop: false, screenshotPath: shot('06-switcher-mobile-393-light.png') });
-      await assertMonographViews(page, fixture.baseUrl, p.id, { isMobile: true, screenshotPath: '' });
+      await assertMonographViews(page, fixture.baseUrl, p.id, { isMobile: true, screenshotPath: shot('16-monograph-mobile-393-light.png') });
       await assertArticleView(page, fixture.baseUrl, p.id, { isMobile: true, isDesktopLight: false, screenshotPath: shot('05-article-mobile-393-light.png') });
       if (suite === 'full') {
         await page.evaluate(`document.getElementById('excerptsHubBtn').click()`);

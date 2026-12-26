@@ -204,6 +204,9 @@ function populateFixtureRepos(reposRoot) {
   writeDoc(worldDir, '专题/2_全球实相与国家祛魅/01_国家账本概览.md', '# 国家账本概览\n\n测试两栏首行齐头排布。');
   writeDoc(worldDir, '专题/3_制度精算与财富暗礁/01_制度摩擦分析.md', '# 制度摩擦分析\n\n测试多章节渲染。');
   writeDoc(worldDir, '纪实/01_纪实样本.md', '# 纪实样本\n\n测试同级平铺目录。');
+  writeDoc(worldDir, '.agents/skills/policy-decoder/SKILL.md', '---\nname: policy-decoder\ndescription: 政策解读技能\n---\n\n# Policy Decoder\n\n测试扉页 Skills 展示与筛选。');
+  writeDoc(worldDir, '.agents/skills/geopolitics-decoder/SKILL.md', '---\nname: geopolitics-decoder\ndescription: 地缘博弈拆解技能\n---\n\n# Geopolitics Decoder\n\n测试扉页 Skills 展示与筛选。');
+  writeDoc(worldDir, '.agents/skills/policy-decoder/references/lens.md', '# Lens Reference\n\n技能参考资料。');
 
   // finance_lens: extra root doc CHRONICLE_SPEC.md
   const finDir = path.join(reposRoot, 'finance_lens');
