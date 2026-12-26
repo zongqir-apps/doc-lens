@@ -464,7 +464,10 @@ func TestPWA_ManifestServiceWorkerAndVersionAPI(t *testing.T) {
 	var manifest struct {
 		Display         string   `json:"display"`
 		DisplayOverride []string `json:"display_override"`
-		Icons           []struct {
+		LaunchHandler   struct {
+			ClientMode []string `json:"client_mode"`
+		} `json:"launch_handler"`
+		Icons []struct {
 			Src string `json:"src"`
 		} `json:"icons"`
 		ShareTarget struct {
@@ -474,7 +477,7 @@ func TestPWA_ManifestServiceWorkerAndVersionAPI(t *testing.T) {
 	if err := json.Unmarshal(wMan.Body.Bytes(), &manifest); err != nil {
 		t.Fatalf("manifest json invalid: %v", err)
 	}
-	if manifest.Display != "standalone" || len(manifest.DisplayOverride) == 0 || manifest.DisplayOverride[0] != "window-controls-overlay" || len(manifest.Icons) < 3 || manifest.ShareTarget.Action == "" {
+	if manifest.Display != "standalone" || len(manifest.DisplayOverride) == 0 || manifest.DisplayOverride[0] != "window-controls-overlay" || len(manifest.LaunchHandler.ClientMode) == 0 || manifest.LaunchHandler.ClientMode[0] != "navigate-existing" || len(manifest.Icons) < 3 || manifest.ShareTarget.Action == "" {
 		t.Fatalf("unexpected manifest content: %+v", manifest)
 	}
 	for _, ic := range manifest.Icons {
