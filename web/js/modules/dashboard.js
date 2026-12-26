@@ -3,7 +3,7 @@ import { notifyExcerptsDocChanged } from './excerpts-ui.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { openMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
-import { getRepoAccent, getRepoIconName, getSpecialDocKind, parseRepoDisplay } from './repo-meta.js';
+import { getRepoAccent, getRepoIconName, getSpecialDocKind, isAgentMetaDirName, parseRepoDisplay } from './repo-meta.js';
 import { openQuickSearchModal } from './search.js';
 import { el, state } from './state.js';
 import { buildHomeToc } from './toc.js';
@@ -80,8 +80,8 @@ export function extractChaptersFromTree(treeData, cleanPrefix, { excludeRootPath
     return docs;
   }
 
-  // 纯拓扑探测顶层含文档目录与子目录分布（零目录名硬编码）
-  const dirEntries = treeData.children
+  // 纯拓扑探测顶层含文档目录与子目录分布（零目录名硬编码）；.agents/.agent 技能目录不参与解包判定
+  const allDirEntries = treeData.children
     .filter((node) => node && node.is_dir)
     .map((node) => {
       const directNonMetaDocs = (node.children || [])
@@ -96,11 +96,13 @@ export function extractChaptersFromTree(treeData, cleanPrefix, { excludeRootPath
     })
     .filter((entry) => entry.allDocs.length > 0);
 
-  const dirsWithSubDirsCount = dirEntries.filter((entry) => entry.nonEmptySubDirs.length > 0).length;
+  const normalDirEntries = allDirEntries.filter((entry) => !isAgentMetaDirName(entry.node.name));
+  const agentDirEntries = allDirEntries.filter((entry) => isAgentMetaDirName(entry.node.name));
+  const dirsWithSubDirsCount = normalDirEntries.filter((entry) => entry.nonEmptySubDirs.length > 0).length;
 
-  dirEntries.forEach(({ node, directNonMetaDocs, nonEmptySubDirs, allDocs }) => {
+  normalDirEntries.forEach(({ node, directNonMetaDocs, nonEmptySubDirs, allDocs }) => {
     // 唯一顶层含文档目录，或全库唯一含 >=3 个子目录的纯容器目录：自动展开一层子目录为章节
-    const isSingleWrapper = dirEntries.length === 1 && nonEmptySubDirs.length >= 2;
+    const isSingleWrapper = normalDirEntries.length === 1 && nonEmptySubDirs.length >= 2;
     const isSoleBranchWrapper = dirsWithSubDirsCount === 1
       && nonEmptySubDirs.length >= 3
       && directNonMetaDocs.length === 0;
@@ -128,6 +130,12 @@ export function extractChaptersFromTree(treeData, cleanPrefix, { excludeRootPath
       name: rootChapterLabel || t('dashboard.rootDocsChapter'),
       path: '',
       docs: remainingRootDocs
+    });
+  }
+
+  if (chapters.length === 0 && agentDirEntries.length > 0) {
+    agentDirEntries.forEach(({ node, allDocs }) => {
+      chapters.push({ name: node.name, path: node.path, docs: allDocs });
     });
   }
 

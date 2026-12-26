@@ -82,6 +82,7 @@ const META_DOC_NAMES = new Set([
   'readme.md',
   'agents.md',
   'claude.md',
+  'skill.md',
   'summary.md',
   'index.md',
   'changelog.md',
@@ -89,6 +90,11 @@ const META_DOC_NAMES = new Set([
   'contributing.md',
   'todo.md'
 ]);
+
+export function isAgentMetaDirName(name) {
+  const trimmed = String(name || '').trim();
+  return trimmed === '.agents' || trimmed === '.agent';
+}
 
 export function parseRepoDisplay(repo) {
   const fullName = String(repo?.Name || repo?.name || repo?.ID || repo?.id || '').trim();
@@ -139,7 +145,9 @@ export function getRepoAccent(repo) {
 export function isMetaDocName(nameOrPath) {
   const raw = String(nameOrPath || '').trim();
   if (!raw) return false;
-  const base = raw.split('/').pop() || raw;
+  const parts = raw.replace(/\\/g, '/').split('/').filter(Boolean);
+  if (parts.some((part) => isAgentMetaDirName(part))) return true;
+  const base = parts[parts.length - 1] || raw;
   return META_DOC_NAMES.has(base.toLowerCase());
 }
 

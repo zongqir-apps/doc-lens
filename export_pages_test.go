@@ -25,6 +25,9 @@ func TestBuildStaticPagesSingleBookEndToEnd(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(bookDir, ".hidden"), 0755); err != nil {
 		t.Fatalf("mkdir .hidden failed: %v", err)
 	}
+	if err := os.MkdirAll(filepath.Join(bookDir, ".agents", "skills", "internal"), 0755); err != nil {
+		t.Fatalf("mkdir .agents failed: %v", err)
+	}
 
 	mdContent := "---\ntitle: 第一章 零后端架构\nsummary: 测试静态书导出与中文 OG 摘要提取。\n---\n\n# 第一章 零后端架构\n\n正文包含关键字 **CloudflarePagesZeroBackend** 与图片 ![diagram](../assets/pic.png)。\n"
 	if err := os.WriteFile(filepath.Join(bookDir, "ch1", "01-intro.md"), []byte(mdContent), 0644); err != nil {
@@ -41,6 +44,12 @@ func TestBuildStaticPagesSingleBookEndToEnd(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(bookDir, ".hidden", "leak.md"), []byte("must not leak"), 0644); err != nil {
 		t.Fatalf("write hidden failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bookDir, ".agents", "skills", "internal", "SKILL.md"), []byte("# Internal Skill"), 0644); err != nil {
+		t.Fatalf("write agent skill failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bookDir, ".agents", "skills", "internal", "asset.png"), []byte{0x89, 'P', 'N', 'G'}, 0644); err != nil {
+		t.Fatalf("write agent asset failed: %v", err)
 	}
 	// 创建越界软链，确认导出器严格拒绝穿透
 	_ = os.Symlink(secretOutside, filepath.Join(bookDir, "leak-symlink.md"))
@@ -120,9 +129,19 @@ func TestBuildStaticPagesSingleBookEndToEnd(t *testing.T) {
 		t.Fatalf("clean URL and .md route should point to same doc JSON")
 	}
 	for k := range routeMap {
-		if strings.Contains(k, "leak") || strings.Contains(k, ".hidden") {
+		if strings.Contains(k, "leak") || strings.Contains(k, ".hidden") || strings.Contains(k, ".agents") || strings.Contains(k, "SKILL.md") {
 			t.Fatalf("routeMap leaked forbidden path: %s", k)
 		}
+	}
+	treeBytes, err := os.ReadFile(filepath.Join(outDir, "static-data", "trees", "book.json"))
+	if err != nil {
+		t.Fatalf("read trees/book.json: %v", err)
+	}
+	if strings.Contains(string(treeBytes), ".agents") || strings.Contains(string(treeBytes), "SKILL.md") {
+		t.Fatalf("trees/book.json leaked .agents skill files")
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "raw", "book", ".agents", "skills", "internal", "asset.png")); err == nil {
+		t.Fatalf("raw export leaked .agents asset.png")
 	}
 
 	// 4. 验证搜索索引包含正文关键字

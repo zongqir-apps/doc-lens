@@ -201,7 +201,7 @@ func (rw *RepoWatcher) collectWatchableDirsLocked(realRoot string, ignoreMap, in
 				continue
 			}
 			name := entry.Name()
-			if strings.HasPrefix(name, ".") {
+			if strings.HasPrefix(name, ".") && !isAllowedHiddenDirName(name) {
 				continue
 			}
 			childRel := name

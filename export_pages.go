@@ -397,7 +397,7 @@ func BuildStaticPages(opts BuildPagesOptions) (*BuildPagesReport, error) {
 	// 3. 扫描仓库并生成 static-data/、raw/ 与章级 OG HTML 壳
 	rmCtx, rmCancel := context.WithCancel(context.Background())
 	defer rmCancel()
-	rm := NewRepoManagerWithContext(rmCtx, repos)
+	rm := newRepoManagerWithOptions(rmCtx, repos, true)
 	defer rm.Close()
 	staticDataDir := filepath.Join(absOut, "static-data")
 	var specialRawOverrides []rawHeaderOverride
@@ -796,7 +796,7 @@ func exportRepoRawAssets(rm *RepoManager, repo *RepoConfig, outDir string) (copi
 			if strings.Count(relSlash, "/")+1 > maxStaticRawDepth {
 				return filepath.SkipDir
 			}
-			if isGloballyIgnoredDir(name, relSlash, includeMap) || ignoreMap[relSlash] {
+			if isGloballyIgnoredDirWithPolicy(name, relSlash, includeMap, false) || ignoreMap[relSlash] {
 				return filepath.SkipDir
 			}
 			return nil

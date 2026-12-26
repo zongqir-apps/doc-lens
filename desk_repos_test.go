@@ -132,3 +132,73 @@ func TestRepoSummariesAndGlobalRecentDedup(t *testing.T) {
 		t.Fatalf("expected article-a.md owned by child (not parent), got %+v", overlapRecent[1])
 	}
 }
+
+func TestAgentSkillDenoisingInSummariesAndRecent(t *testing.T) {
+	rootDir := t.TempDir()
+	mixedDir := filepath.Join(rootDir, "mixed")
+	skillsOnlyDir := filepath.Join(rootDir, "skillsonly")
+
+	writeWithTime := func(rel string, content string, ts time.Time) {
+		t.Helper()
+		full := filepath.Join(rootDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(full, ts, ts); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	base := time.Now().Add(-12 * time.Hour).Truncate(time.Second)
+	writeWithTime("mixed/article.md", "# Article", base.Add(1*time.Hour))
+	writeWithTime("mixed/README.md", "# README", base.Add(2*time.Hour))
+	writeWithTime("mixed/.agents/skills/s1/SKILL.md", "# S1", base.Add(8*time.Hour))
+	writeWithTime("mixed/.agents/skills/s1/references/ref.md", "# Ref", base.Add(9*time.Hour))
+	writeWithTime("mixed/.agent/skills/s2/SKILL.md", "# S2", base.Add(10*time.Hour))
+	writeWithTime("mixed/SKILL.md", "# Root Skill", base.Add(11*time.Hour))
+	writeWithTime("skillsonly/.agents/skills/only/SKILL.md", "# Only Skill", base.Add(6*time.Hour))
+
+	rm := NewRepoManager([]RepoConfig{
+		{ID: "mixed", Name: "Mixed", Path: mixedDir, RoutePrefix: "/mixed"},
+		{ID: "skillsonly", Name: "Skills Only", Path: skillsOnlyDir, RoutePrefix: "/skillsonly"},
+	})
+	defer rm.Close()
+
+	summaries := rm.GetRepoSummaries()
+	if len(summaries) != 2 {
+		t.Fatalf("expected 2 summaries, got %d", len(summaries))
+	}
+	if summaries[0].LatestModTime != base.Add(1*time.Hour).Unix() {
+		t.Fatalf("expected mixed LatestModTime to prefer article.md (%d), got %d", base.Add(1*time.Hour).Unix(), summaries[0].LatestModTime)
+	}
+	if summaries[1].LatestModTime != base.Add(6*time.Hour).Unix() {
+		t.Fatalf("expected skillsonly LatestModTime fallback to SKILL.md (%d), got %d", base.Add(6*time.Hour).Unix(), summaries[1].LatestModTime)
+	}
+
+	recentAll, err := rm.GetRecentFiles("all", 20)
+	if err != nil {
+		t.Fatalf("GetRecentFiles(all) failed: %v", err)
+	}
+	if len(recentAll) != 1 || recentAll[0].Path != "article.md" || recentAll[0].RepoID != "mixed" {
+		t.Fatalf("expected GetRecentFiles(all) to return only mixed/article.md, got %+v", recentAll)
+	}
+
+	recentMixed, err := rm.GetRecentFiles("mixed", 20)
+	if err != nil {
+		t.Fatalf("GetRecentFiles(mixed) failed: %v", err)
+	}
+	if len(recentMixed) != 2 || recentMixed[0].Path != "README.md" || recentMixed[1].Path != "article.md" {
+		t.Fatalf("expected GetRecentFiles(mixed) to exclude .agents/.agent/SKILL.md and keep README.md + article.md, got %+v", recentMixed)
+	}
+
+	recentSkillsOnly, err := rm.GetRecentFiles("skillsonly", 10)
+	if err != nil {
+		t.Fatalf("GetRecentFiles(skillsonly) failed: %v", err)
+	}
+	if len(recentSkillsOnly) != 1 || recentSkillsOnly[0].Path != ".agents/skills/only/SKILL.md" {
+		t.Fatalf("expected skillsonly fallback to SKILL.md, got %+v", recentSkillsOnly)
+	}
+}

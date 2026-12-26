@@ -11,6 +11,7 @@ import {
   getRepoIconName,
   getSpecialDocKind,
   groupLibraryRepos,
+  isAgentMetaDirName,
   isDocVeryFresh,
   isMetaDocName,
   isRepoFresh,
@@ -102,8 +103,15 @@ test('repo-meta grouping, utility separation, accent determinism, and freshness 
   assert.equal(sorted.specialCount, 2);
   assert.equal(sorted.hasNormalAfter, true);
 
+  assert.equal(isAgentMetaDirName('.agents'), true);
+  assert.equal(isAgentMetaDirName('.agent'), true);
+  assert.equal(isAgentMetaDirName('.git'), false);
+
   assert.equal(isMetaDocName('README.md'), true);
   assert.equal(isMetaDocName('dir/AGENTS.md'), true);
+  assert.equal(isMetaDocName('SKILL.md'), true);
+  assert.equal(isMetaDocName('.agents/skills/a/references/guide.md'), true);
+  assert.equal(isMetaDocName('sub/.agent/foo.md'), true);
   assert.equal(isMetaDocName('dir/2026-real-doc.md'), false);
 
   const now = 1700000000;
@@ -316,4 +324,43 @@ test('monograph chapter extraction deduplicates hero-promoted README/AGENTS and 
   // 4. Static guard: dashboard.js must not hardcode folder names '专题' / 'chapters' / 'docs'
   const dashSrc = fs.readFileSync(path.join(repoRoot, 'web/js/modules/dashboard.js'), 'utf8');
   assert.equal(dashSrc.includes("node.name === '专题'"), false, 'dashboard.js must not hardcode wrapper directory names');
+
+  // 5. .agents directory must not break wrapper unwrapping, and pure-.agents repos fall back cleanly
+  const worldWithAgent = {
+    children: [
+      ...worldTree.children,
+      {
+        name: '.agents',
+        path: '.agents',
+        is_dir: true,
+        children: [
+          { name: 'skills', path: '.agents/skills', is_dir: true, children: [{ name: 'SKILL.md', path: '.agents/skills/SKILL.md', is_dir: false }] }
+        ]
+      }
+    ]
+  };
+  assert.deepEqual(
+    extractChaptersFromTree(worldWithAgent, '/world', {
+      excludeRootPaths: new Set(worldSpecial.map((d) => d.path)),
+      rootChapterLabel: '根目录文档'
+    }).map((c) => c.name),
+    ['1_章一', '2_章二', '3_章三', '随笔']
+  );
+
+  const pureAgentTree = {
+    children: [
+      {
+        name: '.agents',
+        path: '.agents',
+        is_dir: true,
+        children: [
+          { name: 'skills', path: '.agents/skills', is_dir: true, children: [{ name: 'SKILL.md', path: '.agents/skills/SKILL.md', is_dir: false }] }
+        ]
+      }
+    ]
+  };
+  assert.deepEqual(
+    extractChaptersFromTree(pureAgentTree, '/agent', { rootChapterLabel: '根目录文档' }).map((c) => c.name),
+    ['.agents']
+  );
 });

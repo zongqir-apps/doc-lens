@@ -300,3 +300,56 @@ func TestWatcher_UnreliableFSDetectionAndWatchModes(t *testing.T) {
 		t.Fatalf("expected watch.mode=swr to disable fsnotify")
 	}
 }
+
+func TestWatcher_AllowsAgentSkillDirsOnly(t *testing.T) {
+	repoDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(repoDir, "init.md"), []byte("# Init\n"), 0644)
+	_ = os.MkdirAll(filepath.Join(repoDir, ".agents", "skills"), 0755)
+
+	rm := NewRepoManager([]RepoConfig{{
+		ID:          "docs",
+		Name:        "Docs",
+		Path:        repoDir,
+		RoutePrefix: "/docs",
+	}})
+	defer rm.Close()
+
+	var eventCount atomic.Int32
+	rm.StartWatcher(WatchConfig{
+		Mode:       "fsnotify",
+		MaxDirs:    64,
+		DebounceMS: 100,
+		SWRSeconds: 60,
+	}, func(repoID, reason string) {
+		eventCount.Add(1)
+	})
+
+	if !rm.IsRepoWatched("docs") {
+		t.Fatalf("expected docs repo to be watched")
+	}
+	if _, err := rm.GetTree("docs", true); err != nil {
+		t.Fatalf("initial GetTree failed: %v", err)
+	}
+
+	// 1. .agents 下的隐藏文件不应触发刷新
+	baseEvents := eventCount.Load()
+	_ = os.WriteFile(filepath.Join(repoDir, ".agents", ".secret.md"), []byte("# Secret"), 0644)
+	time.Sleep(180 * time.Millisecond)
+	if got := eventCount.Load(); got != baseEvents {
+		t.Fatalf("hidden file inside .agents should not trigger watcher events, before=%d after=%d", baseEvents, got)
+	}
+
+	// 2. .agents/skills/live/SKILL.md 应触发刷新并进入目录树
+	liveDir := filepath.Join(repoDir, ".agents", "skills", "live")
+	if err := os.MkdirAll(liveDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(80 * time.Millisecond)
+	if err := os.WriteFile(filepath.Join(liveDir, "SKILL.md"), []byte("# Live Skill\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, 2*time.Second, ".agents/skills/live/SKILL.md in cached tree", func() bool {
+		tr, err := rm.GetTree("docs", false)
+		return err == nil && treeContainsPath(tr, ".agents/skills/live/SKILL.md")
+	})
+}

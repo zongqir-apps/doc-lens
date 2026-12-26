@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -118,6 +119,16 @@ var ignoredDirNames = map[string]bool{
 	"logs":          true,
 	"log":           true,
 	"vault":         true,
+}
+
+// allowedHiddenDirNames 仅精准放行 Agent 技能配置目录；其他 "." 开头目录与文件（.git/.env/.ssh/.claude 等）严格拦截。
+var allowedHiddenDirNames = map[string]bool{
+	".agents": true,
+	".agent":  true,
+}
+
+func isAllowedHiddenDirName(name string) bool {
+	return allowedHiddenDirNames[name]
 }
 
 // 文档与有效源码文件白名单（排除海量漫画压缩包、图片、编译二进制、字体地图等杂质）
@@ -257,6 +268,7 @@ var metaDocFilenames = map[string]struct{}{
 	"readme.md":       {},
 	"agents.md":       {},
 	"claude.md":       {},
+	"skill.md":        {},
 	"summary.md":      {},
 	"index.md":        {},
 	"changelog.md":    {},
@@ -268,6 +280,31 @@ var metaDocFilenames = map[string]struct{}{
 func isMetaDocFilename(name string) bool {
 	_, ok := metaDocFilenames[strings.ToLower(strings.TrimSpace(name))]
 	return ok
+}
+
+func isSkillDocFilename(name string) bool {
+	return strings.EqualFold(strings.TrimSpace(name), "skill.md")
+}
+
+func isAgentMetaDirPath(relPath string) bool {
+	norm := strings.Trim(filepath.ToSlash(filepath.Clean(filepath.FromSlash(relPath))), "/")
+	if norm == "" || norm == "." {
+		return false
+	}
+	for _, part := range strings.Split(norm, "/") {
+		if isAllowedHiddenDirName(part) {
+			return true
+		}
+	}
+	return false
+}
+
+func isMetaDocPath(relPath string) bool {
+	if isAgentMetaDirPath(relPath) {
+		return true
+	}
+	norm := filepath.ToSlash(relPath)
+	return isMetaDocFilename(path.Base(norm))
 }
 
 func isUtilityRepoRole(role string) bool {
@@ -312,7 +349,7 @@ func (rm *RepoManager) GetRepoSummaries() []RepoSummary {
 					if n.ModTime > maxAny {
 						maxAny = n.ModTime
 					}
-					if !isMetaDocFilename(n.Name) && n.ModTime > maxNonMeta {
+					if !isMetaDocPath(n.Path) && n.ModTime > maxNonMeta {
 						maxNonMeta = n.ModTime
 					}
 				}
@@ -382,25 +419,30 @@ type CachedDoc struct {
 }
 
 type RepoManager struct {
-	ctx           context.Context
-	repos         []RepoConfig
-	sortedRepos   []RepoConfig
-	treeCache     map[string]*CachedTree
-	treeGroup     singleflight.Group
-	docCache      *simplelru.LRU[string, *CachedDoc]
-	docCacheBytes int64
-	docCacheMu    sync.Mutex
-	cacheMu       sync.RWMutex
-	watcher       *RepoWatcher
-	swrTTL        time.Duration
-	watchedTTL    time.Duration
+	ctx               context.Context
+	repos             []RepoConfig
+	sortedRepos       []RepoConfig
+	treeCache         map[string]*CachedTree
+	treeGroup         singleflight.Group
+	docCache          *simplelru.LRU[string, *CachedDoc]
+	docCacheBytes     int64
+	docCacheMu        sync.Mutex
+	cacheMu           sync.RWMutex
+	watcher           *RepoWatcher
+	swrTTL            time.Duration
+	watchedTTL        time.Duration
+	hideAgentMetaDirs bool
 }
 
 func NewRepoManager(repos []RepoConfig) *RepoManager {
-	return NewRepoManagerWithContext(context.Background(), repos)
+	return newRepoManagerWithOptions(context.Background(), repos, false)
 }
 
 func NewRepoManagerWithContext(ctx context.Context, repos []RepoConfig) *RepoManager {
+	return newRepoManagerWithOptions(ctx, repos, false)
+}
+
+func newRepoManagerWithOptions(ctx context.Context, repos []RepoConfig, hideAgentMetaDirs bool) *RepoManager {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -411,12 +453,13 @@ func NewRepoManagerWithContext(ctx context.Context, repos []RepoConfig) *RepoMan
 	})
 
 	rm := &RepoManager{
-		ctx:         ctx,
-		repos:       repos,
-		sortedRepos: sorted,
-		treeCache:   make(map[string]*CachedTree),
-		swrTTL:      time.Duration(defaultTreeSWRSeconds) * time.Second,
-		watchedTTL:  defaultWatchedTreeTTL,
+		ctx:               ctx,
+		repos:             repos,
+		sortedRepos:       sorted,
+		treeCache:         make(map[string]*CachedTree),
+		swrTTL:            time.Duration(defaultTreeSWRSeconds) * time.Second,
+		watchedTTL:        defaultWatchedTreeTTL,
+		hideAgentMetaDirs: hideAgentMetaDirs,
 	}
 	lruCache, _ := simplelru.NewLRU[string, *CachedDoc](maxDocCacheEntries, func(_ string, doc *CachedDoc) {
 		if doc != nil {
@@ -583,9 +626,9 @@ func buildIncludeMap(includes []string) map[string]bool {
 	return m
 }
 
-func isGloballyIgnoredDir(name, relSlash string, includeMap map[string]bool) bool {
+func isGloballyIgnoredDirWithPolicy(name, relSlash string, includeMap map[string]bool, allowAgentHidden bool) bool {
 	if strings.HasPrefix(name, ".") {
-		return true
+		return !(allowAgentHidden && isAllowedHiddenDirName(name))
 	}
 	if ignoredDirNames[name] {
 		return !includeMap[relSlash]
@@ -593,7 +636,15 @@ func isGloballyIgnoredDir(name, relSlash string, includeMap map[string]bool) boo
 	return false
 }
 
+func isGloballyIgnoredDir(name, relSlash string, includeMap map[string]bool) bool {
+	return isGloballyIgnoredDirWithPolicy(name, relSlash, includeMap, true)
+}
+
 func isPathPermitted(repo *RepoConfig, cleanRel string) error {
+	return isPathPermittedWithPolicy(repo, cleanRel, true)
+}
+
+func isPathPermittedWithPolicy(repo *RepoConfig, cleanRel string, allowAgentHidden bool) error {
 	norm := filepath.ToSlash(cleanRel)
 	includeMap := buildIncludeMap(repo.IncludeDirs)
 	parts := strings.Split(norm, "/")
@@ -608,9 +659,11 @@ func isPathPermitted(repo *RepoConfig, cleanRel string) error {
 			cur += "/" + part
 		}
 		if strings.HasPrefix(part, ".") {
-			return errors.New("access to hidden file or directory is forbidden")
+			if !allowAgentHidden || !isAllowedHiddenDirName(part) {
+				return errors.New("access to hidden file or directory is forbidden")
+			}
 		}
-		if isGloballyIgnoredDir(part, cur, includeMap) {
+		if isGloballyIgnoredDirWithPolicy(part, cur, includeMap, allowAgentHidden) {
 			return fmt.Errorf("access to restricted directory '%s' is forbidden", part)
 		}
 	}
@@ -638,8 +691,9 @@ func (rm *RepoManager) SafeResolve(repo *RepoConfig, relPath string) (string, er
 		return "", errors.New("invalid path: path traversal detected")
 	}
 
-	// 深度安全防护：禁止访问隐藏文件/目录（如 .git, .env）以及受保护/配置忽略的敏感目录
-	if err := isPathPermitted(repo, cleanRel); err != nil {
+	allowAgentHidden := !rm.hideAgentMetaDirs
+	// 深度安全防护：禁止访问隐藏文件/目录（如 .git, .env；仅按策略放行 .agents/.agent）以及受保护/配置忽略的敏感目录
+	if err := isPathPermittedWithPolicy(repo, cleanRel, allowAgentHidden); err != nil {
 		return "", err
 	}
 
@@ -664,6 +718,9 @@ func (rm *RepoManager) SafeResolve(repo *RepoConfig, relPath string) (string, er
 			}
 			if lInfo.Mode()&os.ModeSymlink != 0 {
 				return "", errors.New("security check failed: symlinks inside repository are forbidden")
+			}
+			if strings.HasPrefix(part, ".") && !lInfo.IsDir() {
+				return "", errors.New("access to hidden file is forbidden")
 			}
 		}
 	}
@@ -695,7 +752,7 @@ func (rm *RepoManager) SafeResolve(repo *RepoConfig, relPath string) (string, er
 	}
 
 	if realRel, rErr := filepath.Rel(realRepo, realTarget); rErr == nil {
-		if err := isPathPermitted(repo, realRel); err != nil {
+		if err := isPathPermittedWithPolicy(repo, realRel, allowAgentHidden); err != nil {
 			return "", err
 		}
 	}
@@ -892,14 +949,16 @@ func (rm *RepoManager) scanDirectory(realRoot, relPath string, currentDepth, max
 	for _, entry := range entries {
 		name := entry.Name()
 		if strings.HasPrefix(name, ".") {
-			continue
+			if rm.hideAgentMetaDirs || !entry.IsDir() || !isAllowedHiddenDirName(name) {
+				continue
+			}
 		}
 
 		childRel := filepath.Join(relPath, name)
 		cleanChildRel := filepath.ToSlash(filepath.Clean(childRel))
 		cleanChildRel = strings.Trim(cleanChildRel, "/")
 
-		if isGloballyIgnoredDir(name, cleanChildRel, includeMap) || ignoreMap[cleanChildRel] {
+		if isGloballyIgnoredDirWithPolicy(name, cleanChildRel, includeMap, !rm.hideAgentMetaDirs) || ignoreMap[cleanChildRel] {
 			continue
 		}
 
@@ -944,10 +1003,17 @@ func (rm *RepoManager) scanDirectory(realRoot, relPath string, currentDepth, max
 		return nil, nil
 	}
 
-	// 排序：目录在前，按名称字典序
+	// 排序：目录在前，Agent 技能隐藏目录（.agents/.agent）沉底排在普通目录之后
 	sort.Slice(children, func(i, j int) bool {
 		if children[i].IsDir != children[j].IsDir {
 			return children[i].IsDir
+		}
+		if children[i].IsDir {
+			iAgent := isAllowedHiddenDirName(children[i].Name)
+			jAgent := isAllowedHiddenDirName(children[j].Name)
+			if iAgent != jAgent {
+				return !iAgent
+			}
 		}
 		return naturalLess(children[i].Name, children[j].Name)
 	})
@@ -1021,10 +1087,13 @@ func (rm *RepoManager) GetRecentFiles(repoID string, limit int) ([]RecentFileInf
 							return
 						}
 						seenRealPaths[realKey] = struct{}{}
-						if isMetaDocFilename(n.Name) {
+						if isMetaDocPath(n.Path) {
 							metaFiles = append(metaFiles, recentCandidate{node: n, repo: repo})
 							return
 						}
+					} else if isAgentMetaDirPath(n.Path) || isSkillDocFilename(n.Name) {
+						metaFiles = append(metaFiles, recentCandidate{node: n, repo: repo})
+						return
 					}
 					nonMetaFiles = append(nonMetaFiles, recentCandidate{node: n, repo: repo})
 				}

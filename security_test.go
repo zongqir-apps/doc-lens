@@ -218,6 +218,125 @@ func TestSecurity_IncludeDirsScopedOptIn(t *testing.T) {
 	}
 }
 
+func TestSecurity_AllowAgentHiddenDirsOnly(t *testing.T) {
+	tempDir := t.TempDir()
+	outsideDir := t.TempDir()
+	mustWrite := func(base, rel, content string) string {
+		full := filepath.Join(base, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return full
+	}
+
+	mustWrite(tempDir, "01-guide/intro.md", "# Guide")
+	mustWrite(tempDir, ".agents/skills/demo/SKILL.md", "# Demo Skill")
+	mustWrite(tempDir, ".agent/skills/legacy/SKILL.md", "# Legacy Skill")
+	mustWrite(tempDir, "sub/.agents/skills/x/references/note.md", "# Ref Note")
+	mustWrite(tempDir, "foo/.agents", "not a dir")
+	mustWrite(tempDir, ".agents/.env", "SECRET=1")
+	mustWrite(tempDir, ".agents/.git/config", "[core]")
+	mustWrite(tempDir, ".agents/skills/demo/.secret.md", "# Hidden")
+	mustWrite(tempDir, ".claude/settings.json", "{}")
+	mustWrite(tempDir, ".hidden/note.md", "# Hidden")
+	mustWrite(tempDir, ".git/config", "[core]")
+	mustWrite(tempDir, ".env", "API_KEY=1")
+
+	linkedTargetDir := filepath.Join(outsideDir, "linked-skill")
+	mustWrite(linkedTargetDir, "SKILL.md", "# Outside Skill")
+	linkedTargetFile := mustWrite(outsideDir, "outside.md", "# Outside File")
+	if err := os.Symlink(linkedTargetDir, filepath.Join(tempDir, ".agents", "skills", "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(linkedTargetFile, filepath.Join(tempDir, ".agents", "skills", "demo", "link.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := &RepoConfig{
+		ID:          "agent_repo",
+		Name:        "Agent Repo",
+		Path:        tempDir,
+		RoutePrefix: "/agent",
+	}
+	rm := NewRepoManager([]RepoConfig{*repo})
+	defer rm.Close()
+
+	// 1. 允许解析 .agents/.agent 下非隐藏真实文件
+	for _, allowed := range []string{
+		".agents/skills/demo/SKILL.md",
+		".agent/skills/legacy/SKILL.md",
+		"sub/.agents/skills/x/references/note.md",
+	} {
+		if _, err := rm.SafeResolve(repo, allowed); err != nil {
+			t.Fatalf("expected %s to be allowed, got err: %v", allowed, err)
+		}
+	}
+
+	// 2. 目录树应包含放行的 SKILL，排除所有隐藏项、同名普通文件与软链，且 .agents/.agent 排在普通目录之后
+	tree, err := rm.GetTree(repo.ID, true)
+	if err != nil {
+		t.Fatalf("GetTree failed: %v", err)
+	}
+	var rootDirOrder []string
+	for _, c := range tree.Children {
+		if c.IsDir {
+			rootDirOrder = append(rootDirOrder, c.Name)
+		}
+	}
+	if len(rootDirOrder) != 4 || rootDirOrder[0] != "01-guide" || rootDirOrder[1] != "sub" || rootDirOrder[2] != ".agent" || rootDirOrder[3] != ".agents" {
+		t.Fatalf("expected root dirs [01-guide sub .agent .agents], got %v", rootDirOrder)
+	}
+
+	seen := map[string]bool{}
+	var collect func(n *TreeNode)
+	collect = func(n *TreeNode) {
+		if n == nil {
+			return
+		}
+		if !n.IsDir {
+			seen[n.Path] = true
+		}
+		for _, c := range n.Children {
+			collect(c)
+		}
+	}
+	collect(tree)
+	for _, want := range []string{
+		"01-guide/intro.md",
+		".agents/skills/demo/SKILL.md",
+		".agent/skills/legacy/SKILL.md",
+		"sub/.agents/skills/x/references/note.md",
+	} {
+		if !seen[want] {
+			t.Fatalf("expected %s in tree, got %v", want, seen)
+		}
+	}
+	if len(seen) != 4 {
+		t.Fatalf("expected exactly 4 files in tree, got %v", seen)
+	}
+
+	// 3. 拦截同名普通文件、嵌套隐藏文件、其他隐藏目录与符号链接
+	for _, blocked := range []string{
+		"foo/.agents",
+		".agents/.env",
+		".agents/.git/config",
+		".agents/skills/demo/.secret.md",
+		".claude/settings.json",
+		".hidden/note.md",
+		".git/config",
+		".env",
+		".agents/skills/linked/SKILL.md",
+		".agents/skills/demo/link.md",
+	} {
+		if _, err := rm.SafeResolve(repo, blocked); err == nil {
+			t.Fatalf("expected %s to remain forbidden", blocked)
+		}
+	}
+}
+
 func TestSecurity_RateLimiters(t *testing.T) {
 	limiter := NewGlobalAPILimiter()
 
