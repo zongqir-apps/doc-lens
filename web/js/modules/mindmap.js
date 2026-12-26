@@ -304,6 +304,7 @@ export function updateMindmapTheme() {
 }
 
 export async function openDocMindmap(doc) {
+  initMindmapEvents();
   if (!doc || !doc.content) return;
   const modal = document.getElementById('mindmapModal');
   if (!modal) return;
@@ -523,7 +524,11 @@ export async function openDocMindmap(doc) {
   }
 }
 
+let mindmapEventsBound = false;
+
 export function initMindmapEvents() {
+  if (mindmapEventsBound) return;
+  mindmapEventsBound = true;
   const mindmapFitBtn = document.getElementById('mindmapFitBtn');
   if (mindmapFitBtn) {
     mindmapFitBtn.addEventListener('click', () => {

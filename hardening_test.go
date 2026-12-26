@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"net/http"
@@ -768,5 +769,118 @@ func TestSecurity_SPACSPAndImmutableVersionedAssets(t *testing.T) {
 	rawCfg, _ := os.ReadFile(cfgPath)
 	if strings.Contains(string(rawCfg), "plaintext_should_not_persist") {
 		t.Fatalf("SaveConfig persisted plaintext initial_password to disk")
+	}
+}
+
+func TestMobilePWA_PrecompressedAssetsAndLeanPrecache(t *testing.T) {
+	webFS, err := fs.Sub(embeddedWeb, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := buildWebAssetBundle(webFS)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Precompressed gzip cache must cover core JS assets and decompress identically
+	appPre, ok := bundle.precompressed["/js/app.js"]
+	if !ok || len(appPre.gz) == 0 || len(appPre.raw) == 0 {
+		t.Fatalf("expected /js/app.js to be precompressed at startup")
+	}
+	gr, err := gzip.NewReader(bytes.NewReader(appPre.gz))
+	if err != nil {
+		t.Fatalf("invalid precompressed gzip for /js/app.js: %v", err)
+	}
+	decomp, err := io.ReadAll(gr)
+	_ = gr.Close()
+	if err != nil || !bytes.Equal(decomp, appPre.raw) {
+		t.Fatalf("precompressed /js/app.js roundtrip mismatch: err=%v", err)
+	}
+
+	// 2. index.html must expose hashes for all lazy vendor bundles and drop blocking script tags
+	htmlStr := string(bundle.indexHTML)
+	metaRe := regexp.MustCompile(`<meta name="doclens-asset-hashes" content="([^"]+)"`)
+	metaM := metaRe.FindStringSubmatch(htmlStr)
+	if len(metaM) != 2 {
+		t.Fatalf("expected doclens-asset-hashes meta tag in index.html")
+	}
+	var lazyMap map[string]string
+	if err := json.Unmarshal([]byte(html.UnescapeString(metaM[1])), &lazyMap); err != nil {
+		t.Fatalf("invalid doclens-asset-hashes json: %v", err)
+	}
+	for _, lazyPath := range []string{
+		"/js/markdown-it.min.js",
+		"/js/markdown-it-task-lists.min.js",
+		"/js/purify.min.js",
+		"/js/prism.min.js",
+		"/js/panzoom.min.js",
+	} {
+		if lazyMap[lazyPath] == "" {
+			t.Fatalf("expected lazy asset hash for %s in doclens-asset-hashes meta", lazyPath)
+		}
+		if strings.Contains(htmlStr, `src="`+lazyPath) {
+			t.Fatalf("expected %s to be lazy-loaded rather than eagerly linked in index.html", lazyPath)
+		}
+	}
+
+	// 3. SW PRECACHE_SHELL must stay lean: exclude i18n-en, lazy vendors, and non-startup modules
+	swStr := string(bundle.swJS)
+	precacheRe := regexp.MustCompile(`const PRECACHE_SHELL = (\[[^\]]*\]);`)
+	preM := precacheRe.FindStringSubmatch(swStr)
+	if len(preM) != 2 {
+		t.Fatalf("expected PRECACHE_SHELL JSON array in sw.js")
+	}
+	var precache []string
+	if err := json.Unmarshal([]byte(preM[1]), &precache); err != nil {
+		t.Fatalf("invalid PRECACHE_SHELL JSON: %v", err)
+	}
+	if len(precache) > 40 {
+		t.Fatalf("PRECACHE_SHELL grew too large (%d URLs, expected <= 40)", len(precache))
+	}
+	precacheJoined := strings.Join(precache, "\n")
+	for _, excluded := range []string{
+		"/js/i18n-en.js",
+		"/js/i18n-en-extra.js",
+		"/js/markdown-it.min.js",
+		"/js/prism.min.js",
+		"/js/panzoom.min.js",
+		"/js/modules/excerpts-ui.js",
+		"/js/modules/mermaid.js",
+		"/js/modules/mindmap.js",
+		"/js/modules/share-reader.js",
+		"/js/modules/audio.js",
+		"/js/modules/dashboard.js",
+		"/js/modules/search.js",
+	} {
+		if strings.Contains(precacheJoined, excluded) {
+			t.Fatalf("PRECACHE_SHELL must exclude non-startup/lazy asset %s", excluded)
+		}
+	}
+	for _, required := range []string{"/js/app.js?v=", "/css/bundle.css?v=", "/js/modules/fab.js?v="} {
+		if !strings.Contains(precacheJoined, required) {
+			t.Fatalf("PRECACHE_SHELL must retain core startup shell asset %s", required)
+		}
+	}
+
+	// 4. HTTP serving path returns valid single-gzipped precompressed JS with immutable Cache-Control
+	tmpDir := t.TempDir()
+	app := &App{cfg: &Config{StateDir: tmpDir, Auth: AuthConfig{SessionSecret: "precomp_secret_1234567890abcdef"}}}
+	h := app.routes()
+	appHash := bundle.hashes["/js/app.js"]
+	req := httptest.NewRequest("GET", "/js/app.js?v="+appHash, nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Encoding") != "gzip" || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("unexpected precompressed response: code=%d ce=%q cc=%q", w.Code, w.Header().Get("Content-Encoding"), w.Header().Get("Cache-Control"))
+	}
+	grHTTP, err := gzip.NewReader(bytes.NewReader(w.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("HTTP precompressed response is not valid gzip: %v", err)
+	}
+	httpBody, err := io.ReadAll(grHTTP)
+	_ = grHTTP.Close()
+	if err != nil || !bytes.Equal(httpBody, appPre.raw) {
+		t.Fatalf("HTTP precompressed body mismatch: err=%v", err)
 	}
 }

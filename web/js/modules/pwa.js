@@ -1,13 +1,32 @@
 import { fetchServerVersion } from './api.js';
 import { showConfirmDialog } from './dialog.js';
-import { initPodcastSheetAndSleepTimer, toggleListenQueue } from './listen-queue.js';
-import { initMobileImmersiveHeader, initMobileKeyboardGuard, initMobileSheetAndDrawerGestures, initSwipeChapterGesture } from './pwa-mobile.js';
-import { initOfflineShelfEvents, openOfflineShelfModal } from './pwa-offline.js';
-import { initSelectionActionPopover } from './pwa-selection.js';
 import { routeTo } from './reader.js';
-import { openQuickSearchModal } from './search.js';
 import { audioState, offlineCachedAudioUrls, pwaState, state } from './state.js';
-import { copyTextToClipboard } from './utils.js';
+import { canUseNativeShare, copyTextToClipboard, resolveLastReadRoute, shareViaSystem } from './utils.js';
+
+export { canUseNativeShare, resolveLastReadRoute, shareViaSystem };
+
+function openLazyListenQueue() {
+  return Promise.all([import('./audio.js'), import('./listen-queue.js')])
+    .then(([audioMod, queueMod]) => {
+      audioMod.initAudioPlayer();
+      queueMod.initPodcastSheetAndSleepTimer();
+      queueMod.toggleListenQueue();
+    })
+    .catch(() => {});
+}
+
+function openLazyOfflineShelf(closePopovers = false) {
+  const tasks = [import('./pwa-offline.js')];
+  if (closePopovers) tasks.push(import('./preferences.js'));
+  return Promise.all(tasks)
+    .then(([offMod, prefMod]) => {
+      if (prefMod) prefMod.closeHeaderPopovers();
+      offMod.initOfflineShelfEvents();
+      offMod.openOfflineShelfModal();
+    })
+    .catch(() => {});
+}
 
 export function postMessageToSW(msg, timeoutMs = 15000) {
   return new Promise((resolve) => {
@@ -334,60 +353,6 @@ export function getSelectLockMode() {
   return resolveDefaultSelectMode();
 }
 
-export function canUseNativeShare() {
-  return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-}
-
-export async function shareViaSystem({ title = '', text = '', url = '', files = null } = {}) {
-  if (!canUseNativeShare()) {
-    return { ok: false, unsupported: true };
-  }
-  const payload = {};
-  if (title) payload.title = String(title);
-  if (text) payload.text = String(text);
-  if (url) payload.url = String(url);
-  if (Array.isArray(files) && files.length > 0 && typeof navigator.canShare === 'function') {
-    try {
-      if (navigator.canShare({ files })) {
-        payload.files = files;
-      }
-    } catch (_) {}
-  }
-  try {
-    await navigator.share(payload);
-    return { ok: true };
-  } catch (err) {
-    if (err && err.name === 'AbortError') {
-      return { ok: false, cancelled: true };
-    }
-    return { ok: false, error: err };
-  }
-}
-
-export function resolveLastReadRoute(storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!storage || typeof storage.getItem !== 'function') return '';
-  try {
-    const raw = storage.getItem('doc_lens_recent_reads');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const sorted = [...parsed]
-          .filter((item) => item && typeof item.path === 'string' && item.path && item.path !== '/')
-          .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-        if (sorted.length > 0) return sorted[0].path;
-      }
-    }
-  } catch (_) {}
-  try {
-    const lastRepo = storage.getItem('doc_lens_last_repo');
-    if (lastRepo) {
-      const lastActive = storage.getItem('doc_lens_last_active_' + lastRepo);
-      if (lastActive && lastActive !== '/') return lastActive;
-    }
-  } catch (_) {}
-  return '';
-}
-
 export function applyReadingSelectLock(mode, notify = false) {
   const normalized = mode === 'locked' ? 'locked' : 'selectable';
   if (typeof document !== 'undefined') {
@@ -469,19 +434,32 @@ export async function refreshPwaDiagnostics(probeManifest = false) {
   }
 }
 
-function initNativeBrowserMenuGuard() {
-  // 桌面端分场景右键菜单与移动端受控长按菜单延后至首屏闲时懒加载，降低冷启动解析压力
-  const bootContextMenus = () => {
-    import('./pwa-context-ui.js')
-      .then((m) => m.initPwaContextMenus())
-      .catch(() => {});
+let deferredPwaUxScheduled = false;
+
+export function scheduleDeferredPwaUX() {
+  if (deferredPwaUxScheduled) return;
+  deferredPwaUxScheduled = true;
+  const bootUx = () => {
+    import('./pwa-mobile.js').then((m) => {
+      m.initMobileKeyboardGuard();
+      m.initSwipeChapterGesture();
+      m.initMobileSheetAndDrawerGestures();
+      m.initMobileImmersiveHeader();
+    }).catch(() => {});
+    import('./pwa-selection.js').then((m) => m.initSelectionActionPopover()).catch(() => {});
+    import('./pwa-context-ui.js').then((m) => m.initPwaContextMenus()).catch(() => {});
   };
   if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(bootContextMenus, { timeout: 400 });
+    window.requestIdleCallback(bootUx, { timeout: 1200 });
   } else {
-    setTimeout(bootContextMenus, 120);
+    setTimeout(bootUx, 300);
   }
+  if (!state.isShareMode && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+    setTimeout(() => checkServerVersion(false), 3000);
+  }
+}
 
+function initNativeBrowserMenuGuard() {
   // 阻止导航链接、按钮、图标、正文图片与侧边栏项被拖拽弹出浏览器幽灵预览
   document.addEventListener('dragstart', (e) => {
     const t = e.target;
@@ -512,11 +490,11 @@ export function handlePwaShortcutAction() {
         setTimeout(() => showPwaToast(t('pwa.resumeNoneToast'), 2800), 120);
       }
     } else if (action === 'search') {
-      setTimeout(() => openQuickSearchModal(), 120);
+      setTimeout(() => import('./search.js').then((m) => m.openQuickSearchModal()).catch(() => {}), 120);
     } else if (action === 'listen') {
-      setTimeout(() => toggleListenQueue(), 120);
+      setTimeout(() => openLazyListenQueue(), 120);
     } else if (action === 'offline') {
-      setTimeout(() => openOfflineShelfModal(), 120);
+      setTimeout(() => openLazyOfflineShelf(false), 120);
     } else if (action === 'share-target') {
       const t = window.t || ((k) => k);
       const parts = [];
@@ -534,7 +512,7 @@ export function handlePwaShortcutAction() {
             cancelText: copiedInitial ? t('common.close') : t('pwa.shareTargetCopyBtn')
           });
           if (wantSearch) {
-            openQuickSearchModal((sharedTitle || sharedText || sharedUrl).slice(0, 48));
+            import('./search.js').then((m) => m.openQuickSearchModal((sharedTitle || sharedText || sharedUrl).slice(0, 48))).catch(() => {});
           } else if (!copiedInitial) {
             const copied = await copyTextToClipboard(combined);
             if (copied) showPwaToast(t('pwa.shareTargetCopiedToast'), 3000);
@@ -573,13 +551,21 @@ export function syncAppBadge() {
 }
 
 function initPwaV2Features() {
-  initMobileKeyboardGuard();
-  initSwipeChapterGesture();
-  initMobileSheetAndDrawerGestures();
-  initMobileImmersiveHeader();
-  initOfflineShelfEvents();
-  initPodcastSheetAndSleepTimer();
-  initSelectionActionPopover();
+  const openOfflineBtn = document.getElementById('openOfflineShelfBtn');
+  if (openOfflineBtn) {
+    openOfflineBtn.addEventListener('click', () => {
+      if (openOfflineBtn.dataset.offlineReady === '1') return;
+      openLazyOfflineShelf(true);
+    });
+  }
+  const listenBtn = document.getElementById('listenQueueBtn');
+  if (listenBtn) {
+    listenBtn.addEventListener('click', (e) => {
+      if (listenBtn.dataset.audioReady === '1') return;
+      e.stopPropagation();
+      openLazyListenQueue();
+    });
+  }
 }
 
 export function initPwaExperience() {
@@ -761,10 +747,6 @@ export function initPwaExperience() {
     checkServerVersion(true);
   });
   window.addEventListener('offline', updateOnlineBadge);
-  // Cache-First 壳模式下首屏不等待 / 网络请求，后台错峰静默探测服务端新版本
-  if (!state.isShareMode && typeof navigator !== 'undefined' && navigator.onLine !== false) {
-    setTimeout(() => checkServerVersion(false), 1800);
-  }
   setInterval(() => {
     if (document.visibilityState === 'visible') {
       checkServerVersion(false);

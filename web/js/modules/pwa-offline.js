@@ -485,9 +485,14 @@ export function openOfflineShelfModal() {
   renderOfflineShelfData();
 }
 
+let offlineShelfBound = false;
+
 export function initOfflineShelfEvents() {
+  if (offlineShelfBound) return;
+  offlineShelfBound = true;
   const openBtn = document.getElementById('openOfflineShelfBtn');
   if (openBtn) {
+    openBtn.dataset.offlineReady = '1';
     openBtn.addEventListener('click', () => {
       closeHeaderPopovers();
       openOfflineShelfModal();

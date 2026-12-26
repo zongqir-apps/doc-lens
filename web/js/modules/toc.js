@@ -3,10 +3,15 @@ import { scrollToAnchor } from './markdown.js';
 import { closeModal } from './preferences.js';
 import { replaceAppHistory, showPwaToast } from './pwa.js';
 import { el, state } from './state.js';
-import { hideFloatingTooltip } from './tooltip.js';
 import { copyTextToClipboard, escapeHtml } from './utils.js';
 
 let scrollSpyObserver = null;
+
+function hideFloatingTooltip() {
+  if (typeof document !== 'undefined' && document.querySelector('.doclens-floating-tooltip.visible')) {
+    import('./tooltip.js').then((m) => m.hideFloatingTooltip()).catch(() => {});
+  }
+}
 
 // ==========================================================================
 // 本页大纲 (TOC) 多层级快速收缩与精准导轨控制器

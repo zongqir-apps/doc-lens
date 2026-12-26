@@ -1,4 +1,5 @@
 import { parseYamlFrontmatter, stripFrontmatterBlock } from './sanitize.js';
+import { setLocalAssetResolver, state } from './state.js';
 import { searchStaticEntries } from './static-provider.js';
 import { safeDecodeURIComponent } from './utils.js';
 
@@ -100,6 +101,8 @@ export function clearLocalFolderSession() {
     }
   }
   localSession.active = false;
+  state.isLocalFolderMode = false;
+  setLocalAssetResolver(null);
   localSession.folderName = '';
   localSession.repo = null;
   localSession.tree = null;
@@ -227,6 +230,8 @@ function ingestFileEntries(folderName, entries) {
 
   clearLocalFolderSession();
   localSession.active = true;
+  state.isLocalFolderMode = true;
+  setLocalAssetResolver(resolveLocalAssetUrl);
   localSession.folderName = repo.Name;
   localSession.repo = repo;
   localSession.tree = rootNode;

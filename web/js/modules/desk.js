@@ -1,7 +1,5 @@
 import { fetchRecentDocs } from './api.js';
-import { icon, SVG_ICONS } from './icons.js';
-import { notifyExcerptsDocChanged } from './excerpts-ui.js';
-import { renderListenCurrentDocCard } from './listen-queue.js';
+import { icon } from './icons.js';
 import { routeTo } from './reader.js';
 import {
   getRepoAccent,
@@ -292,7 +290,7 @@ async function refreshGlobalRecentFeed(libraryRepos, t) {
   }
 }
 
-export function renderGlobalDesk() {
+export function renderGlobalDesk(options = {}) {
   state.isGlobalDesk = true;
   state.currentDoc = null;
   state.prevDoc = null;
@@ -310,7 +308,9 @@ export function renderGlobalDesk() {
   const progressBar = document.getElementById('readingProgressBar');
   if (progressBar) progressBar.classList.remove('is-visible');
 
-  renderListenCurrentDocCard();
+  if (el.listenQueueDrawer && el.listenQueueDrawer.style.display !== 'none') {
+    import('./listen-queue.js').then((m) => m.renderListenCurrentDocCard()).catch(() => {});
+  }
   syncWorkspaceSwitcherUI();
 
   const t = window.t || ((k) => k);
@@ -451,9 +451,11 @@ export function renderGlobalDesk() {
     Array.isArray(state.globalRecentCache) &&
     state.globalRecentFetchedAt > 0 &&
     Date.now() - state.globalRecentFetchedAt < 10000;
-  if (!isFreshBootstrap) {
+  if (!options?.skipNetworkFeed && !isFreshBootstrap) {
     refreshGlobalRecentFeed(libraryRepos, t);
   }
   buildDeskToc(!!resumeHtml, hasGroups ? groups : []);
-  notifyExcerptsDocChanged();
+  if (state.excerptsUiReady) {
+    import('./excerpts-ui.js').then((m) => m.notifyExcerptsDocChanged()).catch(() => {});
+  }
 }

@@ -1,5 +1,10 @@
-import { computePosition, flip, offset, shift } from './floating-ui.js';
 import { icon } from './icons.js';
+
+let floatingUiPromise = null;
+function loadFloatingUi() {
+  if (!floatingUiPromise) floatingUiPromise = import('./floating-ui.js');
+  return floatingUiPromise;
+}
 
 // ==========================================================================
 // 通用轻量确认弹层 (替代原生 confirm/alert) 与 Floating UI 浮层定位工具
@@ -236,16 +241,18 @@ export function positionAnchoredPopover(triggerEl, popoverEl, opts = {}) {
     popoverEl.style.visibility = 'visible';
   };
 
-  const middleware = [offset(offsetPx)];
-  if (allowFlip) {
-    middleware.push(flip({ padding }));
-  }
-  middleware.push(shift({ padding }));
+  return loadFloatingUi().then(({ computePosition, flip, offset, shift }) => {
+    const middleware = [offset(offsetPx)];
+    if (allowFlip) {
+      middleware.push(flip({ padding }));
+    }
+    middleware.push(shift({ padding }));
 
-  return computePosition(triggerEl, popoverEl, {
-    strategy: 'fixed',
-    placement,
-    middleware
+    return computePosition(triggerEl, popoverEl, {
+      strategy: 'fixed',
+      placement,
+      middleware
+    });
   }).then(({ x, y }) => {
     applyClampedCoords(x, y);
   }).catch(() => {

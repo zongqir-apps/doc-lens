@@ -1,5 +1,4 @@
-import { isLocalFolderActive } from './local-dir-provider.js';
-import { state } from './state.js';
+import { isLocalFolderActive, state } from './state.js';
 
 export const DOC_STORAGE_PREFIX = 'doc_lens_doc_v2_';
 export const DOC_REVALIDATE_MS = 20 * 1000;

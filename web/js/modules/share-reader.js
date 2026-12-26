@@ -7,6 +7,7 @@ import { applyTtsCapability, closeMobileSidebar, closeModal, openModal } from '.
 import { renderCodeDoc, renderDocumentSkeleton, renderHtmlDoc, renderPdfDoc, resetDocScroll } from './reader.js';
 import { audioState, el, state } from './state.js';
 import { cleanDocTitle, copyTextToClipboard, escapeHtml, estimateReadingStats, formatStorageBytes, formatTimeAgo, safeDecodeURIComponent } from './utils.js';
+import { ensureMarkdownDepsLoaded, isMarkdownDepsReady } from './vendor-loader.js';
 
 let loadShareSeq = 0;
 let chapterSeq = 0;
@@ -14,22 +15,15 @@ let chapterAbortCtrl = null;
 
 export function getStoredSharePasscode(shareId) {
   if (!shareId) return '';
-  try {
-    return sessionStorage.getItem('doc_lens_share_pass_' + shareId) || '';
-  } catch (e) {
-    return '';
-  }
+  try { return sessionStorage.getItem('doc_lens_share_pass_' + shareId) || ''; } catch (_) { return ''; }
 }
 
 export function setStoredSharePasscode(shareId, code) {
   if (!shareId) return;
   try {
-    if (code) {
-      sessionStorage.setItem('doc_lens_share_pass_' + shareId, code);
-    } else {
-      sessionStorage.removeItem('doc_lens_share_pass_' + shareId);
-    }
-  } catch (e) {}
+    if (code) sessionStorage.setItem('doc_lens_share_pass_' + shareId, code);
+    else sessionStorage.removeItem('doc_lens_share_pass_' + shareId);
+  } catch (_) {}
 }
 
 export function filterSharedTree(query = '') {
@@ -138,6 +132,11 @@ export async function loadSharedDoc(shareId, passcode = '', subpath = '') {
     setStoredSharePasscode(shareId, effectivePass);
     if (el.sharePasscodeError) el.sharePasscodeError.textContent = '';
     closeModal(el.sharePasscodeModal);
+
+    if ((docData.doc_type || docData.type) === 'markdown' && !isMarkdownDepsReady()) {
+      await ensureMarkdownDepsLoaded();
+      if (seq !== loadShareSeq) return;
+    }
 
     if (docData.is_folder) {
       document.body.classList.add('is-share-folder');
@@ -270,6 +269,11 @@ export async function switchSharedChapter(subpath, anchor = '') {
     if (seq !== chapterSeq || ctrl.signal.aborted) return;
     state.sharedActiveSubpath = docData.subpath || subpath;
     state.currentShareDoc = docData;
+
+    if ((docData.doc_type || docData.type) === 'markdown' && !isMarkdownDepsReady()) {
+      await ensureMarkdownDepsLoaded();
+      if (seq !== chapterSeq || ctrl.signal.aborted) return;
+    }
 
     // 防止 hash 变更循环触发 popstate 全量重载
     state.isInternalHashChange = true;

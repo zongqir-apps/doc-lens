@@ -1,32 +1,31 @@
 import { applyStaticBranding, getActiveLocaleInfo, isMultiLocaleStaticBook, updateStaticLocalFolderControls } from './api.js';
-import { renderWelcomeDashboard } from './dashboard.js';
-import { loadExcerpts } from './excerpts-store.js';
 import { clearRecentReads, loadRecentCreated } from './favorites.js';
-import { clearLocalFolderSession, isLocalFolderActive, openLocalDirectoryHandle, openLocalFileList } from './local-dir-provider.js';
-import { initMindmapEvents, openDocMindmap } from './mindmap.js';
 import { closeAllModals, closeMobileSidebar, closeModal, toggleMobileSidebar } from './preferences.js';
 import { replaceAppHistory, showPwaToast } from './pwa.js';
 import { routeTo } from './reader.js';
-import { clearModalSearch, onModalSearchInput, onModalSearchKeydown, openQuickSearchModal, switchSearchMode, triggerModalSearch } from './search.js';
-import {
-  copyActiveSharePasscode,
-  copyMainShareUrl,
-  copySafeShareUrl,
-  generateRandomPasscode,
-  getCurrentShareTargetUrl,
-  handleActiveExpireChange,
-  handleActiveRemovePasscode,
-  handleActiveSavePasscode,
-  handleCancelShare,
-  handleStartShare,
-  setShareChannel,
-  shareActiveLinkNatively
-} from './share-admin.js';
-import { handleGuestPasscodeSubmit, switchSharedChapter } from './share-reader.js';
-import { el, state } from './state.js';
+import { el, isLocalFolderActive, state } from './state.js';
 import { toggleDesktopSidebar } from './toc.js';
-import { checkAuth, clearSearch, closeRepoDropdown, collapseAllTreeNodes, handleLoginSubmit, loadRepos, loadTree, onSearchInput, selectRepo, toggleRepoDropdown } from './tree.js';
+import { checkAuth, clearSearch, closeRepoDropdown, collapseAllTreeNodes, ensureCurrentRepoTreeLoaded, handleLoginSubmit, loadRepos, loadTree, onSearchInput, selectRepo, toggleRepoDropdown } from './tree.js';
 import { copyTextToClipboard } from './utils.js';
+
+let shareAdminModPromise = null;
+function loadShareAdmin() {
+  if (!shareAdminModPromise) shareAdminModPromise = import('./share-admin.js');
+  return shareAdminModPromise;
+}
+
+let searchModPromise = null;
+function loadSearchMod() {
+  if (!searchModPromise) searchModPromise = import('./search.js');
+  return searchModPromise;
+}
+
+function generateLocalPasscode() {
+  const chars = '23456789abcdefghjkmnpqrstuvwxyz';
+  let out = '';
+  for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
 
 export function bindDOMElements() {
   el.menuBtn = document.getElementById('menuBtn');
@@ -201,10 +200,10 @@ export function bindDOMElements() {
       await routeTo(result.firstRoute, false);
     } else {
       replaceAppHistory(result.repo.RoutePrefix || '/local');
-      renderWelcomeDashboard();
+      import('./dashboard.js').then((m) => m.renderWelcomeDashboard()).catch(() => {});
     }
     updateStaticLocalFolderControls();
-    loadExcerpts(false).catch(() => {});
+    import('./excerpts-store.js').then((m) => m.loadExcerpts(false)).catch(() => {});
     showPwaToast(t('header.localFolderLoadedToast', { name: result.repo.Name, count: result.fileCount }), 3400);
   };
 
@@ -213,7 +212,8 @@ export function bindDOMElements() {
       if (!isTouchMobileDevice() && typeof window.showDirectoryPicker === 'function') {
         try {
           const handle = await window.showDirectoryPicker({ mode: 'read' });
-          const result = await openLocalDirectoryHandle(handle);
+          const localMod = await import('./local-dir-provider.js');
+          const result = await localMod.openLocalDirectoryHandle(handle);
           await activateLocalFolderResult(result);
         } catch (err) {
           if (err && err.name !== 'AbortError') {
@@ -235,7 +235,8 @@ export function bindDOMElements() {
   const handleLocalFilesSelected = async (e) => {
     const files = e.target && e.target.files ? e.target.files : [];
     if (!files.length) return;
-    const result = openLocalFileList(files);
+    const localMod = await import('./local-dir-provider.js');
+    const result = localMod.openLocalFileList(files);
     await activateLocalFolderResult(result);
   };
 
@@ -249,7 +250,8 @@ export function bindDOMElements() {
   if (el.exitLocalFolderBtn) {
     el.exitLocalFolderBtn.addEventListener('click', async () => {
       const t = window.t || ((k) => k);
-      clearLocalFolderSession();
+      const localMod = await import('./local-dir-provider.js');
+      localMod.clearLocalFolderSession();
       state.isLocalFolderMode = false;
       if (state.docCache) state.docCache.clear();
       if (state.repoTreeCache) state.repoTreeCache.clear();
@@ -260,33 +262,33 @@ export function bindDOMElements() {
         const defaultRepo = state.repos.find(r => r.ID === targetRepoId) || state.repos[0];
         await selectRepo(defaultRepo.ID, false);
         replaceAppHistory('/');
-        renderWelcomeDashboard();
+        import('./dashboard.js').then((m) => m.renderWelcomeDashboard()).catch(() => {});
       }
       applyStaticBranding(state.staticManifest);
       updateStaticLocalFolderControls();
-      loadExcerpts(false).catch(() => {});
+      import('./excerpts-store.js').then((m) => m.loadExcerpts(false)).catch(() => {});
       showPwaToast(t('header.localFolderExitedToast'), 2600);
     });
   }
 
   if (el.mainCopyShareBtn) {
-    el.mainCopyShareBtn.addEventListener('click', copyMainShareUrl);
+    el.mainCopyShareBtn.addEventListener('click', () => loadShareAdmin().then((m) => m.copyMainShareUrl()).catch(() => {}));
   }
 
   if (el.safeCopyShareBtn) {
-    el.safeCopyShareBtn.addEventListener('click', copySafeShareUrl);
+    el.safeCopyShareBtn.addEventListener('click', () => loadShareAdmin().then((m) => m.copySafeShareUrl()).catch(() => {}));
   }
 
   if (el.shareNativeBtn) {
-    el.shareNativeBtn.addEventListener('click', shareActiveLinkNatively);
+    el.shareNativeBtn.addEventListener('click', () => loadShareAdmin().then((m) => m.shareActiveLinkNatively()).catch(() => {}));
   }
 
   if (el.activeShareCopyPassBtn) {
-    el.activeShareCopyPassBtn.addEventListener('click', copyActiveSharePasscode);
+    el.activeShareCopyPassBtn.addEventListener('click', () => loadShareAdmin().then((m) => m.copyActiveSharePasscode()).catch(() => {}));
   }
 
   if (el.cancelShareBtn) {
-    el.cancelShareBtn.addEventListener('click', handleCancelShare);
+    el.cancelShareBtn.addEventListener('click', () => loadShareAdmin().then((m) => m.handleCancelShare()).catch(() => {}));
   }
 
   if (el.shareChannelPills) {
@@ -294,7 +296,7 @@ export function bindDOMElements() {
       const btn = e.target.closest('.share-channel-pill');
       if (!btn) return;
       const ch = btn.getAttribute('data-channel');
-      if (ch) setShareChannel(ch);
+      if (ch) loadShareAdmin().then((m) => m.setShareChannel(ch)).catch(() => {});
     });
   }
 
@@ -307,7 +309,7 @@ export function bindDOMElements() {
   }
 
   if (el.activeShareExpireSelect) {
-    el.activeShareExpireSelect.addEventListener('change', handleActiveExpireChange);
+    el.activeShareExpireSelect.addEventListener('change', (e) => loadShareAdmin().then((m) => m.handleActiveExpireChange(e)).catch(() => {}));
   }
 
   if (el.activeShareEditPassToggle) {
@@ -317,7 +319,7 @@ export function bindDOMElements() {
       el.activeSharePassDrawer.style.display = isHidden ? 'block' : 'none';
       if (isHidden && el.activeSharePassInput) {
         if (!el.activeSharePassInput.value) {
-          el.activeSharePassInput.value = generateRandomPasscode();
+          el.activeSharePassInput.value = generateLocalPasscode();
         }
         el.activeSharePassInput.focus();
       }
@@ -326,16 +328,16 @@ export function bindDOMElements() {
 
   if (el.activeShareDiceBtn) {
     el.activeShareDiceBtn.addEventListener('click', () => {
-      if (el.activeSharePassInput) el.activeSharePassInput.value = generateRandomPasscode();
+      if (el.activeSharePassInput) el.activeSharePassInput.value = generateLocalPasscode();
     });
   }
 
   if (el.activeShareSavePassBtn) {
-    el.activeShareSavePassBtn.addEventListener('click', handleActiveSavePasscode);
+    el.activeShareSavePassBtn.addEventListener('click', () => loadShareAdmin().then((m) => m.handleActiveSavePasscode()).catch(() => {}));
   }
 
   if (el.activeShareRemovePassBtn) {
-    el.activeShareRemovePassBtn.addEventListener('click', handleActiveRemovePasscode);
+    el.activeShareRemovePassBtn.addEventListener('click', () => loadShareAdmin().then((m) => m.handleActiveRemovePasscode()).catch(() => {}));
   }
 
   if (el.activeShareClosePassBtn) {
@@ -349,7 +351,7 @@ export function bindDOMElements() {
       if (el.newShareEnablePass.checked) {
         if (el.newSharePassWrap) el.newSharePassWrap.style.display = 'flex';
         if (el.newSharePassInput && !el.newSharePassInput.value) {
-          el.newSharePassInput.value = generateRandomPasscode();
+          el.newSharePassInput.value = generateLocalPasscode();
         }
       } else {
         if (el.newSharePassWrap) el.newSharePassWrap.style.display = 'none';
@@ -359,17 +361,52 @@ export function bindDOMElements() {
 
   if (el.newShareDiceBtn) {
     el.newShareDiceBtn.addEventListener('click', () => {
-      if (el.newSharePassInput) el.newSharePassInput.value = generateRandomPasscode();
+      if (el.newSharePassInput) el.newSharePassInput.value = generateLocalPasscode();
     });
   }
 
   if (el.startShareBtn) {
-    el.startShareBtn.addEventListener('click', handleStartShare);
+    el.startShareBtn.addEventListener('click', () => loadShareAdmin().then((m) => m.handleStartShare()).catch(() => {}));
   }
 
   if (el.sharePasscodeForm) {
-    el.sharePasscodeForm.addEventListener('submit', handleGuestPasscodeSubmit);
+    el.sharePasscodeForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      import('./share-reader.js').then((m) => m.handleGuestPasscodeSubmit(e)).catch(() => {});
+    });
   }
+
+  // 轻摘录按需首击入口：在后台闲时加载完成前点击摘录本或右侧栏摘录 Tab 时瞬间按需拉起
+  const excerptsHubBtn = document.getElementById('excerptsHubBtn');
+  if (excerptsHubBtn) {
+    excerptsHubBtn.addEventListener('click', () => {
+      if (state.excerptsUiReady) return;
+      import('./excerpts-ui.js').then((m) => {
+        m.initExcerptsFeature();
+        m.openExcerptsHub();
+      }).catch(() => {});
+    });
+  }
+  document.querySelectorAll('#tocModeTabs .toc-mode-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.excerptsUiReady) return;
+      const tab = btn.getAttribute('data-toc-tab');
+      import('./excerpts-ui.js').then((m) => {
+        m.initExcerptsFeature();
+        m.switchDesktopTocTab(tab);
+      }).catch(() => {});
+    });
+  });
+  document.querySelectorAll('#mobileTocModeTabs .toc-mode-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.excerptsUiReady) return;
+      const tab = btn.getAttribute('data-mobile-toc-tab');
+      import('./excerpts-ui.js').then((m) => {
+        m.initExcerptsFeature();
+        m.switchMobileTocTab(tab);
+      }).catch(() => {});
+    });
+  });
 
   if (el.menuBtn) {
     el.menuBtn.addEventListener('click', () => {
@@ -377,6 +414,7 @@ export function bindDOMElements() {
         toggleMobileSidebar();
       } else {
         toggleDesktopSidebar();
+        ensureCurrentRepoTreeLoaded();
       }
     });
   }
@@ -384,7 +422,10 @@ export function bindDOMElements() {
     el.sidebarCollapseBtn.addEventListener('click', () => toggleDesktopSidebar(true));
   }
   if (el.desktopSidebarFloatBtn) {
-    el.desktopSidebarFloatBtn.addEventListener('click', () => toggleDesktopSidebar(false));
+    el.desktopSidebarFloatBtn.addEventListener('click', () => {
+      toggleDesktopSidebar(false);
+      ensureCurrentRepoTreeLoaded();
+    });
   }
   if (el.sidebarOverlay) el.sidebarOverlay.addEventListener('click', closeMobileSidebar);
   if (el.closeSidebarBtn) el.closeSidebarBtn.addEventListener('click', closeMobileSidebar);
@@ -411,7 +452,7 @@ export function bindDOMElements() {
       if (el.mobileTocModal) closeModal(el.mobileTocModal);
       const targetDoc = state.isShareMode ? state.currentShareDoc : state.currentDoc;
       if (targetDoc) {
-        openDocMindmap(targetDoc);
+        import('./mindmap.js').then((m) => m.openDocMindmap(targetDoc)).catch(() => {});
       }
     });
   }
@@ -419,7 +460,11 @@ export function bindDOMElements() {
     let originCopyTimer = null;
     el.copyOriginDocLinkBtn.addEventListener('click', async () => {
       const t = window.t || ((k) => k);
-      const targetUrl = getCurrentShareTargetUrl() || window.location.href;
+      let targetUrl = window.location.href;
+      try {
+        const m = await loadShareAdmin();
+        targetUrl = m.getCurrentShareTargetUrl() || window.location.href;
+      } catch (_) {}
       const ok = await copyTextToClipboard(targetUrl);
       if (!ok) return;
       if (originCopyTimer) clearTimeout(originCopyTimer);
@@ -437,35 +482,35 @@ export function bindDOMElements() {
   if (el.clearSearchBtn) el.clearSearchBtn.addEventListener('click', clearSearch);
   if (el.quickSearchBtn) {
     el.quickSearchBtn.addEventListener('click', () => {
-      openQuickSearchModal();
+      loadSearchMod().then((m) => m.openQuickSearchModal()).catch(() => {});
     });
     el.quickSearchBtn.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        openQuickSearchModal();
+        loadSearchMod().then((m) => m.openQuickSearchModal()).catch(() => {});
       }
     });
   }
 
   if (el.modalSearchInput) {
-    el.modalSearchInput.addEventListener('input', onModalSearchInput);
-    el.modalSearchInput.addEventListener('keydown', onModalSearchKeydown);
+    el.modalSearchInput.addEventListener('input', (e) => loadSearchMod().then((m) => m.onModalSearchInput(e)).catch(() => {}));
+    el.modalSearchInput.addEventListener('keydown', (e) => loadSearchMod().then((m) => m.onModalSearchKeydown(e)).catch(() => {}));
   }
   if (el.modalSearchClearBtn) {
-    el.modalSearchClearBtn.addEventListener('click', clearModalSearch);
+    el.modalSearchClearBtn.addEventListener('click', () => loadSearchMod().then((m) => m.clearModalSearch()).catch(() => {}));
   }
   if (el.searchTabTitle) {
-    el.searchTabTitle.addEventListener('click', () => switchSearchMode('title'));
+    el.searchTabTitle.addEventListener('click', () => loadSearchMod().then((m) => m.switchSearchMode('title')).catch(() => {}));
   }
   if (el.searchTabContent) {
-    el.searchTabContent.addEventListener('click', () => switchSearchMode('content'));
+    el.searchTabContent.addEventListener('click', () => loadSearchMod().then((m) => m.switchSearchMode('content')).catch(() => {}));
   }
   if (el.modalSearchScope) {
     el.modalSearchScope.addEventListener('change', () => {
       const val = el.modalSearchScope.value;
       state.searchModalScope = (val === '' || val === 'all_with_utility') ? val : 'all';
       try { localStorage.setItem('doc_lens_search_scope', state.searchModalScope); } catch (_) {}
-      triggerModalSearch(true);
+      loadSearchMod().then((m) => m.triggerModalSearch(true)).catch(() => {});
     });
   }
   if (el.modalSearchResults) {
@@ -474,15 +519,13 @@ export function bindDOMElements() {
     }, { passive: true });
   }
 
-  initMindmapEvents();
-
   const brandTitle = document.querySelector('.brand-title');
   if (brandTitle) {
     brandTitle.addEventListener('click', (e) => {
       e.preventDefault();
       if (state.isShareMode) {
         if (state.isSharedFolder && state.sharedDefaultSubpath) {
-          switchSharedChapter(state.sharedDefaultSubpath);
+          import('./share-reader.js').then((m) => m.switchSharedChapter(state.sharedDefaultSubpath)).catch(() => {});
         }
         return;
       }

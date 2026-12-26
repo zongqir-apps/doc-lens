@@ -1,6 +1,5 @@
 import { isMultiLocaleStaticBook } from './api.js';
 import { icon } from './icons.js';
-import { isLocalFolderActive } from './local-dir-provider.js';
 import { closeHeaderPopovers, closeModal, openModal } from './preferences.js';
 import { routeTo } from './reader.js';
 import {
@@ -12,7 +11,7 @@ import {
   parseRepoDisplay,
   shouldUseGlobalDesk
 } from './repo-meta.js';
-import { el, state } from './state.js';
+import { el, isLocalFolderActive, state } from './state.js';
 import { escapeHtml, joinRoute } from './utils.js';
 
 let activeSwitcherItems = [];

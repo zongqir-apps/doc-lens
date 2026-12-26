@@ -1,7 +1,63 @@
 import { isUtilityRepo } from './repo-meta.js';
-import { joinRoute } from './utils.js';
+import { isLocalFolderActive } from './state.js';
+import { escapeHtml, joinRoute } from './utils.js';
 
 export const UTILITY_TREE_INITIAL_DEPTH = 2;
+export const TREE_STORAGE_PREFIX = 'doc_lens_tree_v3_';
+const MAX_STORED_TREE_CHARS = 512 * 1024;
+
+export function getStoredTree(repoID) {
+  if (isLocalFolderActive()) return null;
+  try {
+    const raw = sessionStorage.getItem(TREE_STORAGE_PREFIX + repoID);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.data && parsed.ts) return parsed;
+  } catch (_) {}
+  return null;
+}
+
+export function saveStoredTree(repoID, data) {
+  if (isLocalFolderActive()) return;
+  try {
+    const serialized = JSON.stringify({ ts: Date.now(), data });
+    if (serialized.length > MAX_STORED_TREE_CHARS) {
+      sessionStorage.removeItem(TREE_STORAGE_PREFIX + repoID);
+      return;
+    }
+    sessionStorage.setItem(TREE_STORAGE_PREFIX + repoID, serialized);
+  } catch (_) {
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(TREE_STORAGE_PREFIX) && k !== (TREE_STORAGE_PREFIX + repoID)) {
+          sessionStorage.removeItem(k);
+        }
+      }
+      const serialized = JSON.stringify({ ts: Date.now(), data });
+      if (serialized.length <= MAX_STORED_TREE_CHARS) {
+        sessionStorage.setItem(TREE_STORAGE_PREFIX + repoID, serialized);
+      }
+    } catch (err) {}
+  }
+}
+
+export function renderHighlightedText(text, query) {
+  const raw = String(text == null ? '' : text);
+  if (!query) return escapeHtml(raw);
+  const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+  let out = '';
+  let lastIdx = 0;
+  let m;
+  while ((m = regex.exec(raw)) !== null) {
+    if (m.index > lastIdx) out += escapeHtml(raw.slice(lastIdx, m.index));
+    out += `<mark>${escapeHtml(m[0])}</mark>`;
+    lastIdx = m.index + m[0].length;
+    if (m[0].length === 0) break;
+  }
+  if (lastIdx < raw.length) out += escapeHtml(raw.slice(lastIdx));
+  return out;
+}
 
 export function shouldUseLazySubtree(repo, ctx = {}) {
   if (!repo || !isUtilityRepo(repo)) return false;

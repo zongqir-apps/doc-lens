@@ -1,10 +1,9 @@
 import { fetchRecentDocs } from './api.js';
 import { icon, SVG_ICONS } from './icons.js';
-import { isLocalFolderActive } from './local-dir-provider.js';
 import { closeMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
 import { getRepoAccent, parseRepoDisplay, resolveDocDisplayTitle, shouldUseGlobalDesk } from './repo-meta.js';
-import { el, state } from './state.js';
+import { el, isLocalFolderActive, state } from './state.js';
 import { expandPathToNode, findRepoForRoute, selectRepo, setDirExpanded } from './tree.js';
 import { pushUserStatePatch } from './user-state.js';
 import { cleanDocTitle, escapeHtml, extractDocExcerpt, formatTimeAgo } from './utils.js';

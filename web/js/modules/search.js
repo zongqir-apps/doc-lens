@@ -1,10 +1,9 @@
 import { isMultiLocaleStaticBook, searchDocuments } from './api.js';
 import { icon, SVG_ICONS } from './icons.js';
-import { isLocalFolderActive } from './local-dir-provider.js';
 import { closeAllModals, closeMobileSidebar, closeModal, openModal } from './preferences.js';
 import { routeTo } from './reader.js';
 import { getRepoAccent, isSkillDocPath, isUtilityRepo, matchesRepoQuery, parseRepoDisplay, resolveDocDisplayTitle } from './repo-meta.js';
-import { el, state } from './state.js';
+import { el, isLocalFolderActive, state } from './state.js';
 import { extractRecentDocsFromTree } from './tree.js';
 import { escapeHtml, formatTimeAgo, joinRoute } from './utils.js';
 

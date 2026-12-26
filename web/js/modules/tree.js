@@ -1,31 +1,27 @@
 import { fetchReposList, fetchRepoTree } from './api.js';
 import { checkAuth, handleLoginSubmit } from './auth.js';
-import { renderWelcomeDashboard } from './dashboard.js';
 import { isDirectoryFavorite, loadRecentCreated, renderFavorites, renderRecentReads, toggleDirFavorite } from './favorites.js';
 import { icon, SVG_ICONS } from './icons.js';
-import { isLocalFolderActive } from './local-dir-provider.js';
-import { renderDocPagination } from './pagination.js';
-import { scheduleDirectoryPrefetch } from './prefetch.js';
 import { closeMobileSidebar, switchSidebarTab } from './preferences.js';
-import { cacheDirectoryOffline } from './pwa-offline.js';
 import { prefetchDocument, routeTo } from './reader.js';
 import { getSpecialDocKind, parseRepoDisplay, sortTreeChildrenWithMetaFirst } from './repo-meta.js';
-import { openShareModal } from './share-admin.js';
-import { filterSharedTree } from './share-reader.js';
-import { el, state } from './state.js';
+import { el, isLocalFolderActive, state } from './state.js';
 import {
   extractRecentDocsFromTree,
   filterTreeNodes,
   findTreeNodeByPath,
+  getStoredTree,
   hasTruncatedDescendants,
   mergeFetchedSubtree,
+  renderHighlightedText,
+  saveStoredTree,
   shouldUseLazySubtree,
   UTILITY_TREE_INITIAL_DEPTH
 } from './tree-helpers.js';
 import { escapeHtml, joinRoute, safeDecodeURIComponent } from './utils.js';
 import { renderSidebarRepoDropdownList } from './workspace-switcher.js';
 
-export { checkAuth, extractRecentDocsFromTree, handleLoginSubmit };
+export { checkAuth, extractRecentDocsFromTree, getStoredTree, handleLoginSubmit };
 
 let searchDebounceTimer = null;
 
@@ -177,7 +173,7 @@ export async function selectRepo(repoID, restoreLastActive = true, options = {})
 
   // 异步加载并渲染目录树
   loadTree(repoID);
-  loadRecentCreated(repoID);
+  if (state.activeSidebarTab === 'recent') loadRecentCreated(repoID);
 
   if (restoreLastActive) {
     const lastDoc = localStorage.getItem('doc_lens_last_active_' + repoID);
@@ -191,56 +187,37 @@ export async function selectRepo(repoID, restoreLastActive = true, options = {})
   }
 
   if (!options?.silentDashboard && !state.isGlobalDesk && (!state.currentDoc || window.location.pathname === '/' || window.location.pathname === (repo.RoutePrefix || ''))) {
-    renderWelcomeDashboard();
+    import('./dashboard.js').then((m) => m.renderWelcomeDashboard()).catch(() => {});
   }
 
   restoreSidebarScroll(repoID);
 }
 
-const TREE_STORAGE_PREFIX = 'doc_lens_tree_v3_';
-
-export function getStoredTree(repoID) {
-  if (isLocalFolderActive()) return null;
+// 书桌首屏仅轻量绑定后台默认库上下文，绝不提前发起 /api/tree 与 /api/recent 抢占移动网络带宽
+export function prepareBackgroundRepoForDesk(repo) {
+  if (!repo) return;
+  const switched = !state.currentRepo || state.currentRepo.ID !== repo.ID;
+  state.currentRepo = repo;
+  if (switched) {
+    state.treeData = null;
+  }
+  state.expandedDirs = new Set();
+  const titleEl = document.getElementById('currentRepoName');
+  if (titleEl) titleEl.textContent = parseRepoDisplay(repo).shortName;
+  renderRepoDropdownMenu();
   try {
-    const raw = sessionStorage.getItem(TREE_STORAGE_PREFIX + repoID);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.data && parsed.ts) {
-      return parsed;
-    }
-  } catch (e) {}
-  return null;
+    localStorage.setItem('doc_lens_last_repo', repo.ID);
+  } catch (_) {}
 }
 
-const MAX_STORED_TREE_CHARS = 512 * 1024;
-
-function saveStoredTree(repoID, data) {
-  if (isLocalFolderActive()) return;
-  try {
-    const serialized = JSON.stringify({
-      ts: Date.now(),
-      data: data
-    });
-    // 跳过超大仓库树（如 3MB all-code）写入 sessionStorage，避免阻塞主线程并挤爆 5MB 配额
-    if (serialized.length > MAX_STORED_TREE_CHARS) {
-      sessionStorage.removeItem(TREE_STORAGE_PREFIX + repoID);
-      return;
-    }
-    sessionStorage.setItem(TREE_STORAGE_PREFIX + repoID, serialized);
-  } catch (e) {
-    try {
-      for (let i = sessionStorage.length - 1; i >= 0; i--) {
-        const k = sessionStorage.key(i);
-        if (k && k.startsWith(TREE_STORAGE_PREFIX) && k !== (TREE_STORAGE_PREFIX + repoID)) {
-          sessionStorage.removeItem(k);
-        }
-      }
-      const serialized = JSON.stringify({ ts: Date.now(), data: data });
-      if (serialized.length <= MAX_STORED_TREE_CHARS) {
-        sessionStorage.setItem(TREE_STORAGE_PREFIX + repoID, serialized);
-      }
-    } catch (err) {}
+export function ensureCurrentRepoTreeLoaded() {
+  if (state.isShareMode || !state.currentRepo || state.treeData) return;
+  const repoId = state.currentRepo.ID;
+  if (state.inFlightTrees && (state.inFlightTrees.has(repoId) || state.inFlightTrees.has(`${repoId}:pruned`))) {
+    return;
   }
+  loadTree(repoId);
+  if (state.activeSidebarTab === 'recent') loadRecentCreated(repoId);
 }
 
 export async function loadTree(repoID, forceRefresh = false, options = {}) {
@@ -274,7 +251,9 @@ export async function loadTree(repoID, forceRefresh = false, options = {}) {
     } else {
       renderFileTree(state.treeData, el.fileTree);
     }
-    renderDocPagination();
+    if (state.currentDoc) {
+      import('./pagination.js').then((m) => m.renderDocPagination()).catch(() => {});
+    }
     if (!state.currentDoc && !state.isGlobalDesk) {
       const curRepo = state.repos.find((r) => r.ID === repoID) || state.currentRepo;
       const prefix = '/' + (curRepo?.RoutePrefix || '').replace(/^\/+|\/+$/g, '');
@@ -282,7 +261,7 @@ export async function loadTree(repoID, forceRefresh = false, options = {}) {
         ? safeDecodeURIComponent(window.location.pathname).replace(/\/+$/, '') || '/'
         : '/';
       if (locPath === '/' || locPath === prefix) {
-        renderWelcomeDashboard();
+        import('./dashboard.js').then((m) => m.renderWelcomeDashboard()).catch(() => {});
       }
     }
   };
@@ -361,23 +340,6 @@ export async function loadTree(repoID, forceRefresh = false, options = {}) {
       el.fileTree.innerHTML = `<div style="padding:16px;color:#ef4444;font-size:12px;">加载失败: ${escapeHtml(e.message)}</div>`;
     }
   }
-}
-
-function renderHighlightedText(text, query) {
-  const raw = String(text == null ? '' : text);
-  if (!query) return escapeHtml(raw);
-  const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-  let out = '';
-  let lastIdx = 0;
-  let m;
-  while ((m = regex.exec(raw)) !== null) {
-    if (m.index > lastIdx) out += escapeHtml(raw.slice(lastIdx, m.index));
-    out += `<mark>${escapeHtml(m[0])}</mark>`;
-    lastIdx = m.index + m[0].length;
-    if (m[0].length === 0) break;
-  }
-  if (lastIdx < raw.length) out += escapeHtml(raw.slice(lastIdx));
-  return out;
 }
 
 function appendSortedTreeChildren(children, targetEl, routePrefix, forceExpand, highlightQuery) {
@@ -475,7 +437,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
         offlineBtn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          cacheDirectoryOffline(node, routePrefix);
+          import('./pwa-offline.js').then((m) => m.cacheDirectoryOffline(node, routePrefix)).catch(() => {});
         });
       }
       const starBtn = item.querySelector('.tree-dir-star-btn');
@@ -491,7 +453,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
         shareBtn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          openShareModal({
+          import('./share-admin.js').then((m) => m.openShareModal({
             is_dir: true,
             type: 'folder',
             path: node.path,
@@ -499,7 +461,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
             name: node.name,
             title: node.name,
             repo_id: state.currentRepo?.ID
-          });
+          })).catch(() => {});
         });
       }
     }
@@ -589,7 +551,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
       }
 
       if (willOpen && !node.is_repo && !state.isShareMode && !node.children_truncated) {
-        scheduleDirectoryPrefetch(node, routePrefix, { delayMs: 350 });
+        import('./prefetch.js').then((m) => m.scheduleDirectoryPrefetch(node, routePrefix, { delayMs: 350 })).catch(() => {});
       }
     };
     item._ensureExpanded = async () => {
@@ -736,7 +698,7 @@ export function onSearchInput(e) {
   const q = e.target.value.trim();
   if (el.clearSearchBtn) el.clearSearchBtn.style.display = q ? 'flex' : 'none';
   if (state.isShareMode) {
-    filterSharedTree(q);
+    import('./share-reader.js').then((m) => m.filterSharedTree(q)).catch(() => {});
     return;
   }
   if (q && state.activeSidebarTab !== 'tree') {
@@ -754,7 +716,7 @@ export function clearSearch() {
   el.searchInput.value = '';
   if (el.clearSearchBtn) el.clearSearchBtn.style.display = 'none';
   if (state.isShareMode) {
-    filterSharedTree('');
+    import('./share-reader.js').then((m) => m.filterSharedTree('')).catch(() => {});
     return;
   }
   filterFileTree('');

@@ -530,6 +530,7 @@ export function initExcerptsFeature() {
     return;
   }
   initialized = true;
+  state.excerptsUiReady = true;
 
   subscribeExcerpts(() => renderAllExcerptViews());
 

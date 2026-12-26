@@ -315,3 +315,51 @@ export function extractDocExcerpt(markdown, maxLen = 110) {
   if (chars.length <= maxLen) return joined;
   return chars.slice(0, maxLen).join('').replace(/[，。、；：,.;:\s]+$/, '') + '…';
 }
+
+export function canUseNativeShare() {
+  return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+}
+
+export async function shareViaSystem({ title = '', text = '', url = '', files = null } = {}) {
+  if (!canUseNativeShare()) return { ok: false, unsupported: true };
+  const payload = {};
+  if (title) payload.title = String(title);
+  if (text) payload.text = String(text);
+  if (url) payload.url = String(url);
+  if (Array.isArray(files) && files.length > 0 && typeof navigator.canShare === 'function') {
+    try {
+      if (navigator.canShare({ files })) payload.files = files;
+    } catch (_) {}
+  }
+  try {
+    await navigator.share(payload);
+    return { ok: true };
+  } catch (err) {
+    if (err && err.name === 'AbortError') return { ok: false, cancelled: true };
+    return { ok: false, error: err };
+  }
+}
+
+export function resolveLastReadRoute(storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  if (!storage || typeof storage.getItem !== 'function') return '';
+  try {
+    const raw = storage.getItem('doc_lens_recent_reads');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const sorted = [...parsed]
+          .filter((item) => item && typeof item.path === 'string' && item.path && item.path !== '/')
+          .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        if (sorted.length > 0) return sorted[0].path;
+      }
+    }
+  } catch (_) {}
+  try {
+    const lastRepo = storage.getItem('doc_lens_last_repo');
+    if (lastRepo) {
+      const lastActive = storage.getItem('doc_lens_last_active_' + lastRepo);
+      if (lastActive && lastActive !== '/') return lastActive;
+    }
+  } catch (_) {}
+  return '';
+}

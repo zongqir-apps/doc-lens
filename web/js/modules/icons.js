@@ -41,12 +41,51 @@ function escapeAttr(val) {
 }
 
 export function initLucideIcons(root) {
-  if (typeof window === 'undefined' || !window.lucide || typeof window.lucide.createIcons !== 'function') {
+  if (typeof window === 'undefined' || !window.lucide) {
     return;
   }
-  const opts = { attrs: { 'aria-hidden': 'true' } };
-  if (root && root !== document) opts.root = root;
-  window.lucide.createIcons(opts);
+  const scope = (root && root !== document) ? root : document;
+  if (!scope || typeof scope.querySelectorAll !== 'function') return;
+  const lucideRef = window.lucide;
+  if (lucideRef.icons && typeof lucideRef.createElement === 'function') {
+    const nodes = scope.querySelectorAll('i[data-lucide]');
+    if (!nodes.length) return;
+    nodes.forEach((node) => {
+      const name = node.getAttribute('data-lucide');
+      const def = lucideRef.icons[toLucidePascalName(name)];
+      if (!def) return;
+      const attrs = { 'aria-hidden': 'true' };
+      Array.from(node.attributes).forEach((at) => { attrs[at.name] = at.value; });
+      attrs.class = ['lucide', `lucide-${name}`, attrs.class || ''].filter(Boolean).join(' ');
+      const svg = lucideRef.createElement(def, attrs);
+      if (node.parentNode) node.parentNode.replaceChild(svg, node);
+    });
+    return;
+  }
+  if (typeof lucideRef.createIcons === 'function') {
+    const opts = { attrs: { 'aria-hidden': 'true' } };
+    if (scope !== document) opts.root = scope;
+    lucideRef.createIcons(opts);
+  }
+}
+
+const VISIBLE_SHELL_ICON_SELECTORS = [
+  'header',
+  '#sidebar',
+  '#tocSidebar',
+  '#fabContainer',
+  '#pwaUpdateToast',
+  '#docAudioBar',
+  '#desktopSidebarFloatBtn',
+  '#desktopTocFloatBtn'
+];
+
+export function initVisibleShellIcons() {
+  if (typeof document === 'undefined') return;
+  for (const sel of VISIBLE_SHELL_ICON_SELECTORS) {
+    const elNode = document.querySelector(sel);
+    if (elNode) initLucideIcons(elNode);
+  }
 }
 
 export function icon(name, opts = {}) {

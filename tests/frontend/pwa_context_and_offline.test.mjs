@@ -214,3 +214,63 @@ test('PWA v3 structural guards: Shift escape hatch, mobile selection dock, FAB t
     assert.ok(enSrc.includes(`${key}:`), `i18n-en.js missing pwa.${key}`);
   }
 });
+
+test('Mobile PWA startup performance budget: lean static ESM graph, lazy vendors, delta SW & head early-flight', () => {
+  // 1. Traverse static ES module graph from web/js/app.js
+  const visited = new Set();
+  const queue = [path.join(repoRoot, 'web/js/app.js')];
+  const importRe = /^\s*(?:import|export)\s+(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/gm;
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    if (visited.has(cur)) continue;
+    visited.add(cur);
+    const src = fs.readFileSync(cur, 'utf8');
+    let m;
+    while ((m = importRe.exec(src)) !== null) {
+      const resolved = path.resolve(path.dirname(cur), m[1]);
+      if (!visited.has(resolved)) queue.push(resolved);
+    }
+  }
+  const relVisited = new Set([...visited].map((p) => path.relative(repoRoot, p)));
+  assert.ok(relVisited.size <= 30, `static startup ESM graph regressed to ${relVisited.size} modules (cap <= 30)`);
+
+  const mustBeLazy = [
+    'web/js/modules/mermaid.js',
+    'web/js/modules/mermaid-engine.js',
+    'web/js/modules/mermaid-lightbox.js',
+    'web/js/modules/mindmap.js',
+    'web/js/modules/excerpts-ui.js',
+    'web/js/modules/excerpts-store.js',
+    'web/js/modules/excerpts-hub.js',
+    'web/js/modules/share-reader.js',
+    'web/js/modules/share-admin.js',
+    'web/js/modules/share-hub.js',
+    'web/js/modules/audio.js',
+    'web/js/modules/listen-queue.js',
+    'web/js/modules/pwa-offline.js',
+    'web/js/modules/local-dir-provider.js',
+    'web/js/modules/static-provider.js',
+    'web/js/modules/dashboard.js',
+    'web/js/modules/search.js',
+    'web/js/modules/floating-ui.js'
+  ];
+  for (const mod of mustBeLazy) {
+    assert.equal(relVisited.has(mod), false, `lazy feature module ${mod} leaked into static startup ESM graph`);
+  }
+
+  // 2. index.html must not eagerly block on lazy vendor scripts
+  const indexHtml = fs.readFileSync(path.join(repoRoot, 'web/index.html'), 'utf8');
+  for (const vendor of ['markdown-it.min.js', 'markdown-it-task-lists.min.js', 'purify.min.js', 'panzoom.min.js', 'prism.min.js']) {
+    assert.equal(indexHtml.includes(`src="/js/${vendor}"`), false, `index.html must not eagerly load /js/${vendor}`);
+  }
+
+  // 3. theme-boot.js fires early-flight auth/content/md deps in <head> with rejection guards
+  const bootSrc = fs.readFileSync(path.join(repoRoot, 'web/js/theme-boot.js'), 'utf8');
+  assert.ok(bootSrc.includes('__DOCLENS_AUTH_BOOT__') && bootSrc.includes('__DOCLENS_CONTENT_BOOT__'), 'theme-boot.js must fire early-flight auth and content promises');
+  assert.ok(bootSrc.includes('__DOCLENS_MD_DEPS_PROMISE__'), 'theme-boot.js must pre-warm markdown deps on article/share routes');
+  assert.ok(bootSrc.includes('authP.catch(') && bootSrc.includes('contentP.catch('), 'theme-boot.js must attach catch guards to prevent unhandled rejections');
+
+  // 4. sw.js performs delta carry-over across doclens-shell-* caches with bounded concurrency
+  const swSrc = fs.readFileSync(path.join(repoRoot, 'web/sw.js'), 'utf8');
+  assert.ok(swSrc.includes('const CONCURRENCY =') && swSrc.includes("k.startsWith('doclens-shell-')"), 'sw.js must carry over unchanged ?v= assets and cap precache concurrency');
+});

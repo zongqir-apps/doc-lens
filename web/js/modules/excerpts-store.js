@@ -1,5 +1,4 @@
-import { isLocalFolderActive } from './local-dir-provider.js';
-import { state } from './state.js';
+import { isLocalFolderActive, state } from './state.js';
 import { safeDecodeURIComponent } from './utils.js';
 
 function normExcerptRoute(r) {

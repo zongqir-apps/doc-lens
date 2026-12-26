@@ -1,6 +1,7 @@
 import { icon, SVG_ICONS } from './icons.js';
 import { el } from './state.js';
 import { copyTextToClipboard, escapeHtml } from './utils.js';
+import { ensurePrismLoaded } from './vendor-loader.js';
 
 export function getLanguageInfo(filePath) {
   if (!filePath) return { lang: 'none', display: 'CODE' };
@@ -156,11 +157,19 @@ export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
         toggleBtn.setAttribute('aria-expanded', 'true');
         toggleBtn.title = t('article.collapseCode');
         toggleText.textContent = t('article.collapse');
-        if (window.Prism && code && !code.dataset.highlighted) {
-          try {
-            Prism.highlightElement(code);
-            code.dataset.highlighted = 'true';
-          } catch (e) {}
+        if (code && !code.dataset.highlighted) {
+          const runHighlight = () => {
+            if (!window.Prism || code.dataset.highlighted) return;
+            try {
+              window.Prism.highlightElement(code);
+              code.dataset.highlighted = 'true';
+            } catch (e) {}
+          };
+          if (window.Prism) {
+            runHighlight();
+          } else {
+            ensurePrismLoaded().then(runHighlight).catch(() => {});
+          }
         }
       }
     }
@@ -192,6 +201,8 @@ export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
     wrapper.appendChild(pre);
   });
 
+  if (immediateHighlightQueue.length === 0) return;
+
   let idx = 0;
   function highlightNextChunk() {
     const deadline = performance.now() + 14;
@@ -200,7 +211,7 @@ export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
       const code = pre.querySelector('code');
       if (window.Prism && code && !code.dataset.highlighted) {
         try {
-          Prism.highlightElement(code);
+          window.Prism.highlightElement(code);
           code.dataset.highlighted = 'true';
         } catch (e) {}
       }
@@ -214,5 +225,12 @@ export function enhanceCodeBlocksAsync(defaultCollapsed = true) {
       }
     }
   }
-  highlightNextChunk();
+
+  if (window.Prism) {
+    highlightNextChunk();
+  } else {
+    ensurePrismLoaded().then((ok) => {
+      if (ok) highlightNextChunk();
+    }).catch(() => {});
+  }
 }

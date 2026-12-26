@@ -1,15 +1,13 @@
 import { icon, SVG_ICONS } from './icons.js';
-import { isLocalFolderActive, resolveLocalAssetUrl } from './local-dir-provider.js';
 import { enhanceCodeBlocksAsync, getLanguageInfo } from './markdown-code.js';
 import MarkdownItGitHubAlerts from './markdown-it-github-alerts.js';
-import { setupLazyMermaidObserver } from './mermaid.js';
-import { openImageLightbox } from './mermaid-lightbox.js';
 import { getFlattenedDocList } from './pagination.js';
 import { routeTo } from './reader.js';
 import { extractMathPlaceholders, fixBrokenEmphasis, parseYamlFrontmatter, sanitizeRenderedHtml, stripFrontmatterBlock } from './sanitize.js';
-import { el, mathStore, mermaidStore, state } from './state.js';
+import { el, isLocalFolderActive, mathStore, mermaidStore, resolveActiveLocalAssetUrl, state } from './state.js';
 import { generateTOC } from './toc.js';
 import { copyTextToClipboard, encodeRoutePath, escapeHtml, joinRoute, mergeOverlappingPaths, normalizePath, safeDecodeURIComponent, versionedAssetUrl } from './utils.js';
+import { ensureMarkdownDepsLoaded, isMarkdownDepsReady } from './vendor-loader.js';
 
 let shareChapterHandler = null;
 
@@ -189,7 +187,20 @@ function hydrateMermaidBlocks(container) {
   }
 }
 
+let mdRenderSeq = 0;
+
 export function renderMarkdownDoc(rawMarkdown, serverFrontmatter = null, serverRawYaml = '') {
+  const seq = ++mdRenderSeq;
+  if (!isMarkdownDepsReady()) {
+    ensureMarkdownDepsLoaded().then((ok) => {
+      if (ok && seq === mdRenderSeq) {
+        initMarkdownParser();
+        renderMarkdownDoc(rawMarkdown, serverFrontmatter, serverRawYaml);
+      }
+    }).catch(() => {});
+    return;
+  }
+  if (!mdParser) initMarkdownParser();
   mermaidStore.clear();
   mathStore.clear();
 
@@ -232,7 +243,9 @@ export function renderMarkdownDoc(rawMarkdown, serverFrontmatter = null, serverR
   interceptMarkdownLinks();
   enhanceCodeBlocksAsync();
   renderMathFormulasAsync();
-  setupLazyMermaidObserver();
+  if (mermaidStore.size > 0) {
+    import('./mermaid.js').then((m) => m.setupLazyMermaidObserver()).catch(() => {});
+  }
 
   requestAnimationFrame(() => {
     generateTOC();
@@ -252,7 +265,7 @@ function resolveAssetUrl(url) {
 
   // 本地文件夹零上传预览模式：在 DOMPurify 清洗后按需解析相对图片为同源 blob: URL
   if (isLocalFolderActive()) {
-    const localUrl = resolveLocalAssetUrl(trimmed, state.currentDoc?.rel_path || '');
+    const localUrl = resolveActiveLocalAssetUrl(trimmed, state.currentDoc?.rel_path || '');
     if (localUrl) return localUrl;
   }
 
@@ -324,7 +337,7 @@ function resolveMarkdownImages() {
     img.addEventListener('click', (e) => {
       if (img.closest('a')) return;
       e.stopPropagation();
-      openImageLightbox(img.src, alt || '');
+      import('./mermaid-lightbox.js').then((m) => m.openImageLightbox(img.src, alt || '')).catch(() => {});
     });
 
     img.addEventListener('error', () => {
@@ -541,7 +554,7 @@ function interceptMarkdownLinks() {
       const ext = targetExtIdx !== -1 ? targetRoute.substring(targetExtIdx).toLowerCase() : '';
       if (assetExts.includes(ext)) {
         const assetUrl = isLocalFolderActive()
-          ? (resolveLocalAssetUrl(rawPath, state.currentDoc?.rel_path || '') || '')
+          ? (resolveActiveLocalAssetUrl(rawPath, state.currentDoc?.rel_path || '') || '')
           : ('/raw' + encodeRoutePath(targetRoute));
         if (assetUrl) {
           window.open(assetUrl, '_blank', 'noopener,noreferrer');

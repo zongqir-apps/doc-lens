@@ -1,24 +1,26 @@
 import { syncStaticBookLocale } from './api.js';
 import { clearPrivateSessionState } from './auth.js';
-import { renderWelcomeDashboard } from './dashboard.js';
 import { renderGlobalDesk } from './desk.js';
 import { attachModalFocusTrap, focusInitialModalControl, isConfirmDialogOpen, positionAnchoredPopover, resolveConfirmDialog, showConfirmDialog, syncMetaThemeColor } from './dialog.js';
 import { loadRecentCreated, renderFavorites, renderRecentReads } from './favorites.js';
-import { SVG_ICONS } from './icons.js';
-import { closeListenQueue, renderListenQueue, syncPodcastSheetUI, updateSleepTimerUI } from './listen-queue.js';
-import { rerenderMermaidForTheme } from './mermaid.js';
-import { hideFocusPill, updateMindmapTheme } from './mindmap.js';
-import { renderOfflineShelfData } from './pwa-offline.js';
+import { initLucideIcons, SVG_ICONS } from './icons.js';
 import { clearPwaPrivateCache, replaceAppHistory, showPwaToast } from './pwa.js';
 import { renderDocument, routeTo } from './reader.js';
-import { openQuickSearchModal } from './search.js';
-import { refreshShareChannelI18n } from './share-admin.js';
-import { renderSharedDocument, renderSharedFolder } from './share-reader.js';
 import { el, pwaState, state } from './state.js';
 import { toggleDesktopSidebar, toggleDesktopToc } from './toc.js';
-import { closeRepoDropdown, selectRepo } from './tree.js';
+import { closeRepoDropdown, ensureCurrentRepoTreeLoaded, selectRepo } from './tree.js';
 import { resolveEffectiveTheme } from './utils.js';
 import { syncWorkspaceSwitcherUI } from './workspace-switcher.js';
+
+function hideFocusPillDom() {
+  const pill = typeof document !== 'undefined' ? document.getElementById('mindmapFocusPill') : null;
+  if (pill) pill.style.display = 'none';
+}
+
+function closeListenQueueDom() {
+  if (el.listenQueueDrawer) el.listenQueueDrawer.style.display = 'none';
+  if (el.listenQueueBtn) el.listenQueueBtn.setAttribute('aria-expanded', 'false');
+}
 
 export { initFabDragAndPosition } from './fab.js';
 
@@ -46,7 +48,7 @@ export function bindGlobalKeybindings() {
         return;
       }
       if (el.listenQueueDrawer && el.listenQueueDrawer.style.display !== 'none') {
-        closeListenQueue();
+        closeListenQueueDom();
         return;
       }
       if (el.activeSharePassDrawer && el.activeSharePassDrawer.style.display !== 'none') {
@@ -69,7 +71,7 @@ export function bindGlobalKeybindings() {
       }
       const pill = document.getElementById('mindmapFocusPill');
       if (pill && pill.style.display !== 'none') {
-        hideFocusPill();
+        hideFocusPillDom();
         return;
       }
       const openModals = Array.from(document.querySelectorAll('.modal-overlay.open'));
@@ -83,7 +85,7 @@ export function bindGlobalKeybindings() {
     if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
       if (state.isShareMode || !state.authenticated || isConfirmDialogOpen()) return;
       e.preventDefault();
-      openQuickSearchModal();
+      import('./search.js').then((m) => m.openQuickSearchModal()).catch(() => {});
     }
     if (e.altKey && (e.key === 't' || e.key === 'T' || e.key === 'o' || e.key === 'O')) {
       const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
@@ -99,6 +101,7 @@ export function bindGlobalKeybindings() {
         toggleMobileSidebar();
       } else {
         toggleDesktopSidebar();
+        ensureCurrentRepoTreeLoaded();
       }
     }
     if (e.altKey && (e.key === 'z' || e.key === 'Z')) {
@@ -166,9 +169,13 @@ export function applyTheme(themeOrMode) {
     }
   }
 
-  rerenderMermaidForTheme();
+  if (typeof document !== 'undefined' && document.querySelector('.mermaid-wrapper')) {
+    import('./mermaid.js').then((m) => m.rerenderMermaidForTheme()).catch(() => {});
+  }
 
-  updateMindmapTheme();
+  if (typeof document !== 'undefined' && document.getElementById('mindmapModal')?.classList.contains('open')) {
+    import('./mindmap.js').then((m) => m.updateMindmapTheme()).catch(() => {});
+  }
 }
 
 export function normalizeReadingWidth(width) {
@@ -197,7 +204,7 @@ export function applyTtsCapability(enabled) {
     }
   }
   if (!isEnabled) {
-    closeListenQueue();
+    closeListenQueueDom();
     if (el.docAudioBar) el.docAudioBar.style.display = 'none';
   }
 }
@@ -376,6 +383,7 @@ export function initFontPreferences() {
     pop.style.display = willOpen ? 'flex' : 'none';
     btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
     if (willOpen) {
+      initLucideIcons(pop);
       positionAnchoredPopover(btn, pop, { placement: 'bottom-end', offsetPx: 8, padding: 10 });
     }
   };
@@ -487,7 +495,7 @@ export function initI18nListener() {
     const switchedLocale = await syncStaticBookLocale(newLang, {
       selectRepo,
       routeTo,
-      renderWelcomeDashboard,
+      renderWelcomeDashboard: () => import('./dashboard.js').then((m) => m.renderWelcomeDashboard()).catch(() => {}),
       replaceAppHistory
     });
 
@@ -497,28 +505,32 @@ export function initI18nListener() {
     }
     syncWorkspaceSwitcherUI();
     syncFontSizeStepperUI();
-    refreshShareChannelI18n();
+    if (el.shareDocModal && el.shareDocModal.classList.contains('open')) {
+      import('./share-admin.js').then((m) => m.refreshShareChannelI18n()).catch(() => {});
+    }
 
     // 刷新当前文档渲染或专栏渲染
     if (!switchedLocale) {
       if (state.isShareMode && state.currentShareDoc) {
-        if (state.currentShareDoc.is_folder) {
-          renderSharedFolder(state.currentShareDoc);
-        } else {
-          renderSharedDocument(state.currentShareDoc);
-        }
+        import('./share-reader.js').then((m) => {
+          if (state.currentShareDoc.is_folder) {
+            m.renderSharedFolder(state.currentShareDoc);
+          } else {
+            m.renderSharedDocument(state.currentShareDoc);
+          }
+        }).catch(() => {});
       } else if (state.currentDoc) {
         renderDocument(state.currentDoc);
       } else if (!state.isShareMode && state.repos && state.repos.length > 0) {
         if (state.isGlobalDesk) renderGlobalDesk();
-        else renderWelcomeDashboard();
+        else import('./dashboard.js').then((m) => m.renderWelcomeDashboard()).catch(() => {});
       }
     }
 
     // 刷新收藏、最近阅读与动态 PWA / 播客 / 离线书架文案
     renderFavorites();
     renderRecentReads();
-    if (state.currentRepo) {
+    if (state.currentRepo && state.activeSidebarTab === 'recent') {
       loadRecentCreated(state.currentRepo.ID);
     }
     const versionHint = document.getElementById('pwaVersionHint');
@@ -526,12 +538,19 @@ export function initI18nListener() {
       const ver = pwaState.version ? pwaState.version.slice(0, 8) : 'dev';
       versionHint.textContent = window.t ? window.t('pwa.versionLabel', { ver }) : `当前版本: ${ver}`;
     }
-    if (typeof updateSleepTimerUI === 'function') updateSleepTimerUI();
-    if (typeof syncPodcastSheetUI === 'function') syncPodcastSheetUI();
-    if (typeof renderListenQueue === 'function') renderListenQueue();
+    const audioVisible = (el.listenQueueDrawer && el.listenQueueDrawer.style.display !== 'none') ||
+      (el.docAudioBar && el.docAudioBar.style.display !== 'none') ||
+      document.getElementById('audioPlayerSheet')?.classList.contains('open');
+    if (audioVisible) {
+      import('./listen-queue.js').then((m) => {
+        m.updateSleepTimerUI();
+        m.syncPodcastSheetUI();
+        m.renderListenQueue();
+      }).catch(() => {});
+    }
     const shelfModal = document.getElementById('offlineShelfModal');
-    if (shelfModal && shelfModal.classList.contains('open') && typeof renderOfflineShelfData === 'function') {
-      renderOfflineShelfData();
+    if (shelfModal && shelfModal.classList.contains('open')) {
+      import('./pwa-offline.js').then((m) => m.renderOfflineShelfData()).catch(() => {});
     }
   });
 }
@@ -608,15 +627,18 @@ function applyFontSize(size, persist = true) {
 }
 
 export function toggleMobileSidebar() {
-  el.sidebar.classList.toggle('open');
-  el.sidebarOverlay.classList.toggle('open');
-  document.body.classList.toggle('modal-open', el.sidebar.classList.contains('open'));
+  const willOpen = !el.sidebar.classList.contains('open');
+  el.sidebar.classList.toggle('open', willOpen);
+  el.sidebarOverlay.classList.toggle('open', willOpen);
+  document.body.classList.toggle('modal-open', willOpen);
+  if (willOpen) ensureCurrentRepoTreeLoaded();
 }
 
 export function openMobileSidebar() {
   el.sidebar.classList.add('open');
   el.sidebarOverlay.classList.add('open');
   document.body.classList.add('modal-open');
+  ensureCurrentRepoTreeLoaded();
 }
 
 export function closeMobileSidebar() {
@@ -699,6 +721,7 @@ function restoreModalFocus(closedModal = null) {
 
 export function openModal(modalEl) {
   if (!modalEl) return;
+  initLucideIcons(modalEl);
   if (!document.querySelector('.modal-overlay.open')) {
     lastFocusedBeforeModal = document.activeElement;
   }
@@ -716,9 +739,7 @@ export function closeModal(modalEl) {
   if (modalEl.id === 'workspaceSwitcherModal') {
     document.getElementById('workspaceSwitcherBtn')?.setAttribute('aria-expanded', 'false');
   }
-  if (typeof hideFocusPill === 'function') {
-    hideFocusPill();
-  }
+  hideFocusPillDom();
   if (!document.querySelector('.modal-overlay.open')) {
     document.body.classList.remove('modal-open');
     syncMetaThemeColor();

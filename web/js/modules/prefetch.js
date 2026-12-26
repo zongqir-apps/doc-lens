@@ -1,6 +1,5 @@
-import { isLocalFolderActive } from './local-dir-provider.js';
 import { getMemoryDocEntry, isPrimaryDocLoading, putMemoryDocCache, touchMemoryDocCheckedAt } from './reader.js';
-import { state } from './state.js';
+import { isLocalFolderActive, state } from './state.js';
 
 export const DIR_PREFETCH_MAX_DOCS = 24;
 export const DIR_PREFETCH_MAX_SINGLE_BYTES = 256 * 1024;

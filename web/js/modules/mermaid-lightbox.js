@@ -2,6 +2,7 @@ import { icon } from './icons.js';
 import { openModal } from './preferences.js';
 import { canUseNativeShare, shareViaSystem, showPwaToast } from './pwa.js';
 import { copyTextToClipboard, escapeHtml, safeDecodeURIComponent } from './utils.js';
+import { ensurePanzoomLoaded } from './vendor-loader.js';
 
 // ==========================================================================
 // 全屏架构图 / 图片高清视窗（基于 @panzoom/panzoom 4.6 统一 Pointer Events 缩放与拖拽）
@@ -248,6 +249,7 @@ function fitLightboxContent(isInitial = false) {
 }
 
 export function openMermaidLightbox(rawSvgString) {
+  initMermaidLightboxEvents();
   const modal = document.getElementById('mermaidModal');
   const canvas = document.getElementById('mermaidCanvas');
   const viewport = document.getElementById('mermaidViewport');
@@ -266,7 +268,16 @@ export function openMermaidLightbox(rawSvgString) {
   activeLightboxMedia = { kind: 'mermaid' };
   renderLightboxActionBar('mermaid');
   openModal(modal);
-  ensurePanzoomInstance();
+  const runMermaidFit = () => {
+    if (seq !== lightboxOpenSeq || !modal.classList.contains('open')) return;
+    ensurePanzoomInstance();
+    fitLightboxContent(true);
+  };
+  if (typeof window.Panzoom === 'function') {
+    ensurePanzoomInstance();
+  } else {
+    ensurePanzoomLoaded().then(runMermaidFit).catch(() => {});
+  }
 
   let vbW = 600;
   let vbH = 400;
@@ -303,6 +314,7 @@ export function openMermaidLightbox(rawSvgString) {
 }
 
 export function openImageLightbox(src, alt = '') {
+  initMermaidLightboxEvents();
   if (!src) return;
   const modal = document.getElementById('mermaidModal');
   const canvas = document.getElementById('mermaidCanvas');
@@ -342,7 +354,15 @@ export function openImageLightbox(src, alt = '') {
   activeLightboxMedia = { kind: 'image', src, alt };
   renderLightboxActionBar('image');
   openModal(modal);
-  ensurePanzoomInstance();
+  if (typeof window.Panzoom === 'function') {
+    ensurePanzoomInstance();
+  } else {
+    ensurePanzoomLoaded().then(() => {
+      if (seq !== lightboxOpenSeq || !modal.classList.contains('open')) return;
+      ensurePanzoomInstance();
+      if (img.complete && img.naturalWidth > 0) applyImageFit();
+    }).catch(() => {});
+  }
   if (img.complete && img.naturalWidth > 0) {
     lightboxFitTimer = setTimeout(() => {
       lightboxFitTimer = null;

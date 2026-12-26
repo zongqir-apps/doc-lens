@@ -816,7 +816,7 @@ test('desktop TOC renders as matching rounded sheet with clean single-line ellip
   assert.ok(tocJs.includes('DESKTOP_TOC_LEVEL_CYCLE'), 'toc.js must keep DESKTOP_TOC_LEVEL_CYCLE');
   assert.equal(/a\.title\s*=\s*text;/.test(tocJs), false, 'toc.js must not use ugly browser-native title tooltip on desktop .toc-link');
   assert.ok(
-    tocJs.includes("from './tooltip.js'") && tocJs.includes('dataset.fullTitle = text'),
+    (tocJs.includes("from './tooltip.js'") || tocJs.includes("import('./tooltip.js')")) && tocJs.includes('dataset.fullTitle = text'),
     'toc.js must delegate truncated hover tooltips to shared tooltip.js'
   );
   assert.ok(

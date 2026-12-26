@@ -1,26 +1,41 @@
-import {
-  getLocalDocument,
-  getLocalRecent,
-  getLocalRepos,
-  getLocalTree,
-  isLocalFolderActive,
-  isLocalFolderSupported,
-  searchLocalDocs
-} from './local-dir-provider.js';
-import { el, state } from './state.js';
-import {
-  getStaticDocument,
-  getStaticRecent,
-  getStaticRepos,
-  getStaticTree,
-  getStaticVersion,
-  isStaticBuildDocument,
-  loadStaticManifest,
-  normalizeStaticRoute,
-  resolveCachedStaticDocUrl,
-  resolveStaticDocUrl,
-  searchStaticDocs
-} from './static-provider.js';
+import { el, isLocalFolderActive, state } from './state.js';
+
+let localProviderPromise = null;
+function loadLocalProvider() {
+  if (!localProviderPromise) localProviderPromise = import('./local-dir-provider.js');
+  return localProviderPromise;
+}
+
+let staticProviderPromise = null;
+function loadStaticProvider() {
+  if (!staticProviderPromise) staticProviderPromise = import('./static-provider.js');
+  return staticProviderPromise;
+}
+
+function isStaticBuildDocument(doc = null) {
+  const targetDoc = doc || (typeof document !== 'undefined' ? document : null);
+  if (!targetDoc || typeof targetDoc.querySelector !== 'function') return false;
+  const meta = targetDoc.querySelector('meta[name="doclens-mode"]');
+  return !!(meta && meta.getAttribute('content') === 'static');
+}
+
+function normalizeStaticRoute(rawPath) {
+  const s = String(rawPath || '').trim().replace(/\\/g, '/');
+  if (!s || s === '/') return '/';
+  return '/' + s.replace(/^\/+|\/+$/g, '');
+}
+
+function isLocalFolderSupported() {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.showDirectoryPicker === 'function') return true;
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    try {
+      const inp = document.createElement('input');
+      if ('webkitdirectory' in inp) return true;
+    } catch (_) {}
+  }
+  return typeof File !== 'undefined' && typeof FileList !== 'undefined';
+}
 
 function getCurrentUiLang() {
   if (typeof window !== 'undefined' && window.i18n && typeof window.i18n.getLang === 'function') {
@@ -126,7 +141,8 @@ export async function syncStaticBookLocale(newLang, handlers = {}) {
   let targetDocRoute = '';
   if (mappedRoute) {
     try {
-      const resolvedUrl = await resolveStaticDocUrl(mappedRoute);
+      const sp = await loadStaticProvider();
+      const resolvedUrl = await sp.resolveStaticDocUrl(mappedRoute);
       if (resolvedUrl) targetDocRoute = mappedRoute;
     } catch (_) {}
   }
@@ -134,7 +150,8 @@ export async function syncStaticBookLocale(newLang, handlers = {}) {
     const mappedDefault = translateRouteToLocale(state.staticManifest.default_doc, newLang);
     if (mappedDefault) {
       try {
-        const resolvedDefault = await resolveStaticDocUrl(mappedDefault);
+        const sp = await loadStaticProvider();
+        const resolvedDefault = await sp.resolveStaticDocUrl(mappedDefault);
         if (resolvedDefault) targetDocRoute = mappedDefault;
       } catch (_) {}
     }
@@ -174,7 +191,8 @@ export async function initRuntimeMode() {
   state.isStaticMode = true;
   let manifest = {};
   try {
-    manifest = await loadStaticManifest();
+    const sp = await loadStaticProvider();
+    manifest = await sp.loadStaticManifest();
   } catch (e) {
     console.warn('Failed to load static manifest, falling back to defaults', e);
   }
@@ -209,7 +227,19 @@ export async function fetchAuthMe(options = {}) {
   }
   const qs = params.toString();
   const url = qs ? `/api/auth/me?${qs}` : '/api/auth/me';
-  const res = await fetch(url, { redirect: 'manual' });
+  let res = null;
+  if (typeof window !== 'undefined' && window.__DOCLENS_AUTH_BOOT__ && window.__DOCLENS_AUTH_BOOT__.url === url) {
+    const bootReq = window.__DOCLENS_AUTH_BOOT__;
+    window.__DOCLENS_AUTH_BOOT__ = null;
+    try {
+      res = await bootReq.promise;
+    } catch (_) {
+      res = null;
+    }
+  }
+  if (!res) {
+    res = await fetch(url, { redirect: 'manual' });
+  }
   if (res.type === 'opaqueredirect') {
     if (typeof navigator !== 'undefined' && navigator.onLine !== false && typeof window !== 'undefined') {
       try {
@@ -237,10 +267,12 @@ export async function fetchAuthMe(options = {}) {
 
 export async function fetchReposList() {
   if (isLocalFolderActive()) {
-    return getLocalRepos();
+    const lp = await loadLocalProvider();
+    return lp.getLocalRepos();
   }
   if (state.isStaticMode) {
-    return getStaticRepos();
+    const sp = await loadStaticProvider();
+    return sp.getStaticRepos();
   }
   const res = await fetch('/api/repos');
   if (!res.ok) return null;
@@ -249,11 +281,13 @@ export async function fetchReposList() {
 
 export async function fetchRepoTree(repoID, forceRefresh = false, fetchOpts = {}) {
   if (isLocalFolderActive()) {
-    const tree = getLocalTree();
+    const lp = await loadLocalProvider();
+    const tree = lp.getLocalTree();
     return { ok: true, status: 200, data: tree };
   }
   if (state.isStaticMode) {
-    const data = await getStaticTree(repoID, null, fetchOpts.signal || null);
+    const sp = await loadStaticProvider();
+    const data = await sp.getStaticTree(repoID, null, fetchOpts.signal || null);
     return { ok: true, status: 200, data };
   }
   const { dir = '', maxDepth = 0, ...netOpts } = (fetchOpts && typeof fetchOpts === 'object') ? fetchOpts : {};
@@ -275,10 +309,12 @@ export async function fetchRepoTree(repoID, forceRefresh = false, fetchOpts = {}
 
 export async function fetchRecentDocs(repoID, limit = 30) {
   if (isLocalFolderActive()) {
-    return getLocalRecent(limit);
+    const lp = await loadLocalProvider();
+    return lp.getLocalRecent(limit);
   }
   if (state.isStaticMode) {
-    return getStaticRecent(repoID, limit);
+    const sp = await loadStaticProvider();
+    return sp.getStaticRecent(repoID, limit);
   }
   const res = await fetch(`/api/recent?repo=${encodeURIComponent(repoID)}&limit=${encodeURIComponent(limit)}`);
   if (!res.ok) throw new Error('Failed to load recent files');
@@ -287,12 +323,27 @@ export async function fetchRecentDocs(repoID, limit = 30) {
 
 export async function fetchDocumentContent(fullRoute, fetchOpts = {}, fallbackEtag = '') {
   if (isLocalFolderActive()) {
-    return getLocalDocument(fullRoute);
+    const lp = await loadLocalProvider();
+    return lp.getLocalDocument(fullRoute);
   }
   if (state.isStaticMode) {
-    return getStaticDocument(fullRoute, { signal: fetchOpts.signal || null });
+    const sp = await loadStaticProvider();
+    return sp.getStaticDocument(fullRoute, { signal: fetchOpts.signal || null });
   }
-  const res = await fetch(`/api/content?path=${encodeURIComponent(fullRoute)}`, fetchOpts);
+  let res = null;
+  const hasCondHeader = Boolean(fetchOpts && fetchOpts.headers && fetchOpts.headers['If-None-Match']);
+  if (!hasCondHeader && typeof window !== 'undefined' && window.__DOCLENS_CONTENT_BOOT__ && window.__DOCLENS_CONTENT_BOOT__.path === fullRoute) {
+    const bootContent = window.__DOCLENS_CONTENT_BOOT__;
+    window.__DOCLENS_CONTENT_BOOT__ = null;
+    try {
+      res = await bootContent.promise;
+    } catch (_) {
+      res = null;
+    }
+  }
+  if (!res) {
+    res = await fetch(`/api/content?path=${encodeURIComponent(fullRoute)}`, fetchOpts);
+  }
   const respEtag = res.headers?.get('ETag') || fallbackEtag || '';
   if (res.status === 304) {
     return { notModified: true, doc: null, etag: respEtag };
@@ -310,16 +361,18 @@ export async function fetchDocumentContent(fullRoute, fetchOpts = {}, fallbackEt
 
 export async function searchDocuments({ q, repo = '', mode = 'title', limit = 35, signal = null }) {
   if (isLocalFolderActive()) {
-    return searchLocalDocs(q, mode, limit);
+    const lp = await loadLocalProvider();
+    return lp.searchLocalDocs(q, mode, limit);
   }
   if (state.isStaticMode) {
+    const sp = await loadStaticProvider();
     let targetRepo = repo;
     // 多语种展示柜下始终限定在当前展示语种内检索，防止中英文结果混排
     if (isMultiLocaleStaticBook()) {
       const activeLocale = getActiveLocaleInfo();
       targetRepo = (state.currentRepo && state.currentRepo.ID) || (activeLocale && activeLocale.repo_id) || repo;
     }
-    return searchStaticDocs(q, targetRepo, mode, limit, null, signal);
+    return sp.searchStaticDocs(q, targetRepo, mode, limit, null, signal);
   }
   const fetchOpts = signal ? { signal } : {};
   const res = await fetch(
@@ -337,7 +390,8 @@ export async function searchDocuments({ q, repo = '', mode = 'title', limit = 35
 export async function fetchServerVersion(now = Date.now()) {
   if (isLocalFolderActive()) return '';
   if (state.isStaticMode) {
-    return getStaticVersion();
+    const sp = await loadStaticProvider();
+    return sp.getStaticVersion();
   }
   const res = await fetch('/api/version?t=' + now, { cache: 'no-store' });
   if (!res.ok) return '';
@@ -348,10 +402,11 @@ export async function fetchServerVersion(now = Date.now()) {
 export async function resolveOfflineContentUrl(fullRoute) {
   if (isLocalFolderActive()) return '';
   if (state.isStaticMode) {
-    const cached = resolveCachedStaticDocUrl(fullRoute, state.repos);
+    const sp = await loadStaticProvider();
+    const cached = sp.resolveCachedStaticDocUrl(fullRoute, state.repos);
     if (cached) return cached;
     try {
-      return await resolveStaticDocUrl(fullRoute, state.repos);
+      return await sp.resolveStaticDocUrl(fullRoute, state.repos);
     } catch (_) {
       return '';
     }

@@ -22,6 +22,7 @@ let playSeq = 0;
 let playAbortCtrl = null;
 let isSeeking = false;
 let activeSharedAudio = null;
+let audioPlayerInitialized = false;
 
 export function setActiveSharedAudio(ctx) {
   activeSharedAudio = ctx || null;
@@ -36,6 +37,7 @@ export function cancelPendingAudioFetch() {
 }
 
 export function initAudioPlayer() {
+  if (audioPlayerInitialized) return;
   el.docAudioBar = document.getElementById('docAudioBar');
   el.audioPlayToggleBtn = document.getElementById('audioPlayToggleBtn');
   el.audioPlayIcon = document.getElementById('audioPlayIcon');
@@ -63,6 +65,8 @@ export function initAudioPlayer() {
   audioState.audio = document.getElementById('globalAudioPlayer');
 
   if (!audioState.audio) return;
+  audioPlayerInitialized = true;
+  if (el.listenQueueBtn) el.listenQueueBtn.dataset.audioReady = '1';
 
   if (el.listenQueueBtn) el.listenQueueBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -491,6 +495,8 @@ export async function playDocAudio(doc, forceRegenerate) {
 
 export function startAudioPlayback(url, title) {
   if (!audioState.audio) return;
+  audioPlayerInitialized = true;
+  if (el.listenQueueBtn) el.listenQueueBtn.dataset.audioReady = '1';
   positionListenQueue();
   requestAnimationFrame(() => syncFabPosition());
   audioState.audio.src = url;

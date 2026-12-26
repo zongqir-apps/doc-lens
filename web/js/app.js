@@ -1,36 +1,59 @@
 import { applyStaticBranding, getActiveLocaleInfo, initRuntimeMode, isMultiLocaleStaticBook, resolveLocaleForRoute, translateRouteToLocale, updateStaticLocalFolderControls } from './modules/api.js';
 import { bindDOMElements } from './modules/app-bindings.js';
-import { initAudioPlayer } from './modules/audio.js';
-import { renderWelcomeDashboard } from './modules/dashboard.js';
 import { hydrateGlobalRecentFromBootstrap, renderGlobalDesk } from './modules/desk.js';
-import { loadExcerpts } from './modules/excerpts-store.js';
-import { initExcerptsFeature } from './modules/excerpts-ui.js';
 import { renderFavorites, renderRecentReads } from './modules/favorites.js';
-import { initLucideIcons } from './modules/icons.js';
-import { loadListenQueue } from './modules/listen-queue.js';
-import { isLocalFolderActive } from './modules/local-dir-provider.js';
-import { initMarkdownParser, registerShareChapterHandler } from './modules/markdown.js';
-import { initMermaid } from './modules/mermaid.js';
-import { initMermaidLightboxEvents } from './modules/mermaid-lightbox.js';
+import { initLucideIcons, initVisibleShellIcons } from './modules/icons.js';
+import { registerShareChapterHandler } from './modules/markdown.js';
 import { applyTheme, applyTtsCapability, bindGlobalKeybindings, initFabDragAndPosition, initFontPreferences, initI18nListener, initSessionSecurityActions, initSidebarTabs } from './modules/preferences.js';
-import { handlePwaShortcutAction, initPwaExperience, replaceAppHistory, syncPwaNavIndexFromHistory } from './modules/pwa.js';
+import { handlePwaShortcutAction, initPwaExperience, replaceAppHistory, scheduleDeferredPwaUX, syncPwaNavIndexFromHistory } from './modules/pwa.js';
 import { initReadingProgressTracker, routeTo } from './modules/reader.js';
 import { isUtilityRepo } from './modules/repo-meta.js';
-import { getStoredSharePasscode, loadSharedDoc, setStoredSharePasscode, switchSharedChapter } from './modules/share-reader.js';
-import { el, state } from './modules/state.js';
+import { el, isExcerptsEnabledLite, isLocalFolderActive, state } from './modules/state.js';
 import { initDesktopSidebar, initDesktopToc, initTocLevelControl } from './modules/toc.js';
-import { initGlobalTooltips } from './modules/tooltip.js';
-import { checkAuth, loadRepos, selectRepo } from './modules/tree.js';
+import { checkAuth, loadRepos, prepareBackgroundRepoForDesk, selectRepo } from './modules/tree.js';
 import { flushPendingScrollSync, syncUserStateFromServer } from './modules/user-state.js';
 import { safeDecodeURIComponent } from './modules/utils.js';
 import { initWorkspaceSwitcher, isGlobalDeskEnabled, syncWorkspaceSwitcherUI } from './modules/workspace-switcher.js';
 
-function scheduleIdleTask(fn, timeoutMs = 300, fallbackDelayMs = 80) {
-  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(() => fn(), { timeout: timeoutMs });
+function schedulePostPaintIdle(fn, delayMs = 500, timeoutMs = 2200) {
+  const kick = () => {
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(() => fn(), { timeout: timeoutMs });
+    } else {
+      setTimeout(fn, 200);
+    }
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => setTimeout(kick, delayMs));
   } else {
-    setTimeout(fn, fallbackDelayMs);
+    setTimeout(kick, delayMs);
   }
+}
+
+function syncExcerptEntryVisibility(optimistic = false) {
+  const enabled = optimistic ? !state.isShareMode : isExcerptsEnabledLite();
+  const show = enabled ? 'inline-flex' : 'none';
+  const hide = enabled ? 'none' : 'inline-flex';
+  const setDisp = (id, val) => {
+    const n = document.getElementById(id);
+    if (n) n.style.display = val;
+  };
+  setDisp('excerptsHubBtn', show);
+  setDisp('tocModeTabs', show);
+  setDisp('tocFallbackTitle', hide);
+  setDisp('mobileTocModeTabs', show);
+  setDisp('mobileTocFallbackTitle', hide);
+}
+
+let shareReaderModPromise = null;
+function loadShareReaderModule() {
+  if (!shareReaderModPromise) {
+    shareReaderModPromise = import('./modules/share-reader.js').then((m) => {
+      registerShareChapterHandler(m.switchSharedChapter);
+      return m;
+    });
+  }
+  return shareReaderModPromise;
 }
 
 async function initApp() {
@@ -51,7 +74,7 @@ async function initApp() {
   }
 
   bindDOMElements();
-  initLucideIcons();
+  initVisibleShellIcons();
   const quickKbd = document.getElementById('quickSearchKbd');
   if (quickKbd && typeof navigator !== 'undefined') {
     const isApple = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
@@ -67,19 +90,12 @@ async function initApp() {
   initSessionSecurityActions();
   applyTtsCapability(state.ttsEnabled);
   initReadingProgressTracker();
-  initMarkdownParser();
-  registerShareChapterHandler(switchSharedChapter);
-  initMermaid();
-  initMermaidLightboxEvents();
   initTocLevelControl();
   initDesktopToc();
-  initGlobalTooltips();
   initDesktopSidebar();
   bindGlobalKeybindings();
-  initAudioPlayer();
   initFabDragAndPosition();
   initWorkspaceSwitcher();
-  initExcerptsFeature();
 
   // 提前识别访客分享模式，避免 PWA 在访客页注册 SW 或轮询受 CF Access 保护的 / 与 /api/version
   const initPath = window.location.pathname;
@@ -100,18 +116,19 @@ async function initApp() {
   renderRecentReads();
   renderFavorites();
 
-  window.addEventListener('popstate', (event) => {
+  window.addEventListener('popstate', async (event) => {
     if (state.isInternalHashChange) return;
     syncPwaNavIndexFromHistory(event.state);
     const sm = window.location.pathname.match(/^\/(s|share)\/([a-zA-Z0-9_-]+)\/?$/);
     if (sm) {
+      const shareMod = await loadShareReaderModule();
       const targetShareId = sm[2];
       const hashSub = safeDecodeURIComponent((window.location.hash || '').replace(/^#/, ''));
       // 如果已处于该专栏分享中，仅仅是 hash (subpath) 变动（含回退至默认根章节空 hash），只平滑切章节不重计 view_count
       if (state.isShareMode && state.shareId === targetShareId && state.currentShareDoc && state.currentShareDoc.is_folder) {
         const targetSub = hashSub || state.sharedDefaultSubpath || '';
         if (targetSub && targetSub !== state.sharedActiveSubpath) {
-          switchSharedChapter(targetSub);
+          shareMod.switchSharedChapter(targetSub);
           return;
         }
         if (hashSub === state.sharedActiveSubpath || (!hashSub && state.sharedActiveSubpath === state.sharedDefaultSubpath)) {
@@ -123,8 +140,8 @@ async function initApp() {
       document.body.classList.add('is-share-mode');
       if (el.sharedBadge) el.sharedBadge.style.display = 'inline-flex';
       if (el.sharedHomeBtn) el.sharedHomeBtn.style.display = 'inline-flex';
-      const effectivePass = state.sharePasscode || getStoredSharePasscode(targetShareId) || '';
-      loadSharedDoc(targetShareId, effectivePass, hashSub);
+      const effectivePass = state.sharePasscode || shareMod.getStoredSharePasscode(targetShareId) || '';
+      shareMod.loadSharedDoc(targetShareId, effectivePass, hashSub);
     } else {
       if (state.isShareMode) {
         state.isShareMode = false;
@@ -158,6 +175,13 @@ async function initApp() {
     document.body.classList.add('is-share-mode');
     if (el.sharedBadge) el.sharedBadge.style.display = 'inline-flex';
     if (el.sharedHomeBtn) el.sharedHomeBtn.style.display = 'inline-flex';
+    const [shareMod, audioMod, queueMod] = await Promise.all([
+      loadShareReaderModule(),
+      import('./modules/audio.js'),
+      import('./modules/listen-queue.js')
+    ]);
+    audioMod.initAudioPlayer();
+    queueMod.initPodcastSheetAndSleepTimer();
     const initSubpath = safeDecodeURIComponent((window.location.hash || '').replace(/^#/, ''));
     window.addEventListener('hashchange', () => {
       if (state.isInternalHashChange) return;
@@ -165,16 +189,16 @@ async function initApp() {
         const newSub = safeDecodeURIComponent((window.location.hash || '').replace(/^#/, ''));
         const targetSub = newSub || state.sharedDefaultSubpath || '';
         if (targetSub && targetSub !== state.sharedActiveSubpath) {
-          switchSharedChapter(targetSub);
+          shareMod.switchSharedChapter(targetSub);
         }
       }
     });
     const urlParams = new URLSearchParams(window.location.search);
     const urlPass = urlParams.get('pwd') || urlParams.get('passcode') || '';
-    const effectivePass = urlPass || state.sharePasscode || getStoredSharePasscode(state.shareId) || '';
+    const effectivePass = urlPass || state.sharePasscode || shareMod.getStoredSharePasscode(state.shareId) || '';
     if (urlPass) {
       state.sharePasscode = urlPass;
-      setStoredSharePasscode(state.shareId, urlPass);
+      shareMod.setStoredSharePasscode(state.shareId, urlPass);
       // 安全边界：立即抹除地址栏中的明文 pwd/passcode，防止泄露进浏览器历史与外链 Referer
       urlParams.delete('pwd');
       urlParams.delete('passcode');
@@ -182,17 +206,46 @@ async function initApp() {
       const scrubbedUrl = window.location.pathname + (remaining ? '?' + remaining : '') + window.location.hash;
       replaceAppHistory(scrubbedUrl);
     }
-    await loadSharedDoc(state.shareId, effectivePass, initSubpath);
+    await shareMod.loadSharedDoc(state.shareId, effectivePass, initSubpath);
+    schedulePostPaintIdle(() => {
+      scheduleDeferredPwaUX();
+      initLucideIcons(document);
+    }, 500, 1500);
     return;
   }
 
   await initRuntimeMode();
   updateStaticLocalFolderControls();
   const isHomeRoute = !initPath || initPath === '/';
+
+  // 手机 PWA 书桌首屏乐观秒绘：在 /api/auth/me?bootstrap=1 往返完成前先用本地已授权缓存秒出书桌，消除白屏等待
+  let paintedOptimisticDesk = false;
+  if (isHomeRoute && !state.isStaticMode && !isLocalFolderActive()) {
+    try {
+      const cachedRepos = JSON.parse(localStorage.getItem('doc_lens_repos_cache_v1') || 'null');
+      if (Array.isArray(cachedRepos) && cachedRepos.length > 0) {
+        state.repos = cachedRepos;
+        if (isGlobalDeskEnabled()) {
+          state.isGlobalDesk = true;
+          state.currentPath = '/';
+          syncExcerptEntryVisibility(true);
+          syncWorkspaceSwitcherUI();
+          renderGlobalDesk({ skipNetworkFeed: true });
+          paintedOptimisticDesk = true;
+        } else {
+          state.repos = [];
+        }
+      }
+    } catch (_) {
+      state.repos = [];
+    }
+  }
+
   const boot = await checkAuth({
     bootstrap: !state.isStaticMode,
     recent: !state.isStaticMode && isHomeRoute
   });
+  syncExcerptEntryVisibility(false);
 
   if (state.authenticated) {
     const canServerState = !state.isStaticMode && state.capabilities?.serverUserState !== false;
@@ -234,7 +287,7 @@ async function initApp() {
         state.isGlobalDesk = true;
         state.currentPath = '/';
         renderGlobalDesk();
-        selectRepo(bgRepo.ID, false, { silentDashboard: true });
+        prepareBackgroundRepoForDesk(bgRepo);
       } else {
         const localeInfo = isMultiLocaleStaticBook() ? getActiveLocaleInfo() : null;
         const manifestDefaultRepo = (localeInfo && localeInfo.repo_id) || state.staticManifest?.default_repo || '';
@@ -249,22 +302,45 @@ async function initApp() {
           if (!lastDoc && manifestDefaultDoc) {
             await routeTo(manifestDefaultDoc, false, { replaceState: true });
           } else if (!lastDoc) {
-            renderWelcomeDashboard();
+            const dashMod = await import('./modules/dashboard.js');
+            dashMod.renderWelcomeDashboard();
           }
         }
       }
     }
-    scheduleIdleTask(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.bootSettled = '1';
+      if (paintedOptimisticDesk) document.documentElement.dataset.bootOptimistic = '1';
+    }
+    schedulePostPaintIdle(() => {
+      scheduleDeferredPwaUX();
+      initLucideIcons(document);
+      if (typeof window !== 'undefined' && (!window.matchMedia || !window.matchMedia('(hover: none) and (pointer: coarse)').matches)) {
+        import('./modules/tooltip.js').then((m) => m.initGlobalTooltips()).catch(() => {});
+      }
       if (state.ttsEnabled && !state.isShareMode && !state.isStaticMode && !isLocalFolderActive()) {
-        loadListenQueue().catch(() => {});
+        Promise.all([import('./modules/audio.js'), import('./modules/listen-queue.js')])
+          .then(([audioMod, queueMod]) => {
+            audioMod.initAudioPlayer();
+            queueMod.initPodcastSheetAndSleepTimer();
+            return queueMod.loadListenQueue();
+          })
+          .catch(() => {});
       }
       if (!state.isStaticMode && state.capabilities?.share !== false) {
         import('./modules/share-hub.js')
           .then((m) => m.loadAllShares())
           .catch(() => {}); // 异步预加载公开链接数据与更新 Header 角标
       }
-      loadExcerpts(false).catch(() => {});
-    });
+      if (!state.isShareMode) {
+        Promise.all([import('./modules/excerpts-ui.js'), import('./modules/excerpts-store.js')])
+          .then(([uiMod, storeMod]) => {
+            uiMod.initExcerptsFeature();
+            return storeMod.loadExcerpts(false);
+          })
+          .catch(() => {});
+      }
+    }, 500, 2200);
     handlePwaShortcutAction();
   }
 }

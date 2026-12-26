@@ -39,6 +39,9 @@ export function generateRandomPasscode() {
 
 export async function openShareModal(doc) {
   if (!doc) return;
+  if (state.rawShareChannels && !shareChannelsSynced) {
+    configureShareChannels(state.rawShareChannels);
+  }
   currentShareTargetDoc = doc;
   currentDocActiveShare = null;
 
@@ -172,7 +175,9 @@ export function formatShareChannelPillContent(cfg) {
   return renderChannelPillInner(cfg);
 }
 
+let shareChannelsSynced = false;
 export function configureShareChannels(channels) {
+  shareChannelsSynced = true;
   const t = window.t || ((k) => k);
   const currentLabel = t('share.channelCurrent') || '当前网络';
   const currentCfg = {

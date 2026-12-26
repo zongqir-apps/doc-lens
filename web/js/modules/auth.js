@@ -1,21 +1,24 @@
 import { fetchAuthMe } from './api.js';
-import { renderWelcomeDashboard } from './dashboard.js';
 import { clearMemoryDocCache } from './doc-cache.js';
-import { clearPrivateServerExcerptsCache, loadExcerpts } from './excerpts-store.js';
 import { loadRecentCreated, renderFavorites, renderRecentReads } from './favorites.js';
-import { isLocalFolderActive } from './local-dir-provider.js';
-import { loadListenQueue } from './listen-queue.js';
 import { applyTtsCapability, closeModal, openModal } from './preferences.js';
 import { clearPwaPrivateCache } from './pwa.js';
 import { routeTo } from './reader.js';
-import { configureShareChannels } from './share-admin.js';
-import { el, state } from './state.js';
+import { el, isLocalFolderActive, setRawShareChannels, state } from './state.js';
 import { loadRepos, selectRepo } from './tree.js';
 import { syncUserStateFromServer } from './user-state.js';
 
 export function clearPrivateSessionState() {
   clearMemoryDocCache();
-  clearPrivateServerExcerptsCache();
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('doc_lens_excerpts_srv_v1');
+      localStorage.removeItem('doc_lens_excerpts_pending_v1');
+    }
+  } catch (_) {}
+  if (state.excerptsUiReady) {
+    import('./excerpts-store.js').then((m) => m.clearPrivateServerExcerptsCache()).catch(() => {});
+  }
   if (state.repoTreeCache && typeof state.repoTreeCache.clear === 'function') {
     state.repoTreeCache.clear();
   }
@@ -77,7 +80,7 @@ export async function checkAuth(options = {}) {
     if (typeof data.tts_enabled === 'boolean') {
       applyTtsCapability(data.tts_enabled);
     }
-    configureShareChannels(data.share_channels);
+    setRawShareChannels(data.share_channels);
     if (!state.authenticated) {
       state.bootstrapData = null;
       clearPrivateSessionState();
@@ -127,15 +130,15 @@ export async function handleLoginSubmit(e) {
     if (typeof data.tts_enabled === 'boolean') {
       applyTtsCapability(data.tts_enabled);
     }
-    configureShareChannels(data.share_channels);
+    setRawShareChannels(data.share_channels);
     closeModal(el.loginModal);
     if (el.loginPass) el.loginPass.value = '';
     await syncUserStateFromServer();
-    loadExcerpts(true).catch(() => {});
+    import('./excerpts-store.js').then((m) => m.loadExcerpts(true)).catch(() => {});
     renderFavorites();
     renderRecentReads();
     if (state.ttsEnabled && !state.isShareMode && !state.isStaticMode && !isLocalFolderActive()) {
-      await loadListenQueue();
+      import('./listen-queue.js').then((m) => m.loadListenQueue()).catch(() => {});
     }
     await loadRepos();
 
@@ -145,9 +148,9 @@ export async function handleLoginSubmit(e) {
     } else if (state.repos.length > 0) {
       await selectRepo(state.repos[0].ID, true, { replaceHistory: true });
       if (window.location.pathname === '/' || window.location.pathname === state.repos[0].RoutePrefix) {
-        renderWelcomeDashboard();
+        import('./dashboard.js').then((m) => m.renderWelcomeDashboard()).catch(() => {});
       }
-      loadRecentCreated(state.repos[0].ID);
+      if (state.activeSidebarTab === 'recent') loadRecentCreated(state.repos[0].ID);
     }
   } catch (err) {
     if (el.loginError) el.loginError.textContent = '网络通信失败，请检查服务状态';

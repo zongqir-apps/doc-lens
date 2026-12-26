@@ -1,9 +1,10 @@
 import { icon, SVG_ICONS } from './icons.js';
-import { enhanceCodeBlocksAsync, getLanguageInfo } from './markdown.js';
-import { openOfflineShelfModal } from './pwa-offline.js';
+import { enhanceCodeBlocksAsync, getLanguageInfo } from './markdown-code.js';
 import { showPwaToast } from './pwa.js';
 import { el, state } from './state.js';
+import { saveDocScrollPos } from './user-state.js';
 import { copyTextToClipboard, encodeRoutePath, escapeHtml } from './utils.js';
+import { ensurePrismLoaded } from './vendor-loader.js';
 
 export function renderErrorDocument(path, errorMsg) {
   const t = window.t || ((k) => k);
@@ -22,7 +23,9 @@ export function renderErrorDocument(path, errorMsg) {
         </div>
       </div>
     `;
-    document.getElementById('offlineErrorOpenShelfBtn')?.addEventListener('click', () => openOfflineShelfModal());
+    document.getElementById('offlineErrorOpenShelfBtn')?.addEventListener('click', () => {
+      import('./pwa-offline.js').then((m) => m.openOfflineShelfModal()).catch(() => {});
+    });
     document.getElementById('offlineErrorRetryBtn')?.addEventListener('click', () => window.location.reload());
   } else {
     el.articleBody.innerHTML = `
@@ -87,7 +90,14 @@ export function renderHtmlDoc(path, content, overrideRawUrl = '') {
 
   document.getElementById('viewSourceBtn').addEventListener('click', () => {
     document.getElementById('htmlContainer').innerHTML = `<pre class="raw-source-pre" style="max-height:75vh;"><code class="language-html">${escapeHtml(content)}</code></pre>`;
-    if (window.Prism) Prism.highlightAll();
+    const runHtmlHighlight = () => {
+      const codeEl = document.querySelector('#htmlContainer code');
+      if (window.Prism && codeEl) {
+        try { window.Prism.highlightElement(codeEl); } catch (_) {}
+      }
+    };
+    if (window.Prism) runHtmlHighlight();
+    else ensurePrismLoaded().then(runHtmlHighlight).catch(() => {});
     document.getElementById('viewSourceBtn').className = 'btn btn-primary';
     document.getElementById('viewRenderBtn').className = 'btn';
   });
@@ -144,4 +154,99 @@ export async function copyContextForAgent(doc, selectedQuote = '', triggerBtn = 
     showPwaToast(t('pwa.copyFailToast'));
   }
   return ok;
+}
+
+// =========================================================================
+// 阅读区滚动复位器：切换文档时坚决瞬间归零至最开头的最初阅读点，杜绝停留在底部的异常
+// =========================================================================
+let scrollResetGen = 0;
+
+export function bumpDocScrollResetGen() {
+  scrollResetGen += 1;
+  return scrollResetGen;
+}
+
+export function resetDocScroll() {
+  const gen = ++scrollResetGen;
+  if (document.activeElement && typeof document.activeElement.blur === 'function') {
+    try { document.activeElement.blur(); } catch (e) {}
+  }
+
+  if (el.contentArea) {
+    el.contentArea.scrollTop = 0;
+    el.contentArea.scrollLeft = 0;
+  }
+  if (typeof window !== 'undefined') {
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  if (document.documentElement) {
+    document.documentElement.scrollTop = 0;
+  }
+  if (document.body) {
+    document.body.scrollTop = 0;
+  }
+
+  const forceTop = () => {
+    if (gen !== scrollResetGen) return;
+    if (!window.location.hash) {
+      if (el.contentArea && el.contentArea.scrollTop !== 0) {
+        el.contentArea.scrollTop = 0;
+      }
+      if (typeof window !== 'undefined' && window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+      if (document.documentElement && document.documentElement.scrollTop !== 0) {
+        document.documentElement.scrollTop = 0;
+      }
+      if (document.body && document.body.scrollTop !== 0) {
+        document.body.scrollTop = 0;
+      }
+    }
+  };
+
+  requestAnimationFrame(() => {
+    forceTop();
+    requestAnimationFrame(forceTop);
+  });
+  setTimeout(forceTop, 30);
+  setTimeout(forceTop, 100);
+  setTimeout(forceTop, 250);
+}
+
+let progressTrackerBound = false;
+let scrollSaveTimer = null;
+
+export function updateReadingProgressUI() {
+  const bar = document.getElementById('readingProgressBar');
+  const fill = document.getElementById('readingProgressFill');
+  if (!bar || !fill || !el.contentArea) return;
+  const hasDoc = !!(state.currentDoc || state.currentShareDoc);
+  const maxScroll = Math.max(0, el.contentArea.scrollHeight - el.contentArea.clientHeight);
+  if (!hasDoc || maxScroll < 160) {
+    bar.classList.remove('is-visible');
+    fill.style.width = '0%';
+    return;
+  }
+  const ratio = Math.min(1, Math.max(0, el.contentArea.scrollTop / maxScroll));
+  bar.classList.add('is-visible');
+  fill.style.width = (ratio * 100).toFixed(1) + '%';
+}
+
+export function captureCurrentDocScroll(syncNow = false) {
+  if (state.isShareMode || !state.currentDoc || !state.currentPath || !el.contentArea) return;
+  const maxScroll = Math.max(0, el.contentArea.scrollHeight - el.contentArea.clientHeight);
+  const top = el.contentArea.scrollTop;
+  const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, top / maxScroll)) : 0;
+  saveDocScrollPos(state.currentPath, top, ratio, syncNow);
+}
+
+export function initReadingProgressTracker() {
+  if (progressTrackerBound || !el.contentArea) return;
+  progressTrackerBound = true;
+  el.contentArea.addEventListener('scroll', () => {
+    updateReadingProgressUI();
+    if (state.isShareMode || !state.currentDoc || !state.currentPath) return;
+    clearTimeout(scrollSaveTimer);
+    scrollSaveTimer = setTimeout(() => captureCurrentDocScroll(false), 320);
+  }, { passive: true });
 }

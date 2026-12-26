@@ -47,9 +47,35 @@ export const state = {
   sharedFolderTree: null,
   isInternalHashChange: false,
   currentShareDoc: null,
+  rawShareChannels: null,
+  excerptsUiReady: false,
   allShares: [],
   sharesFilter: { status: 'all', repo: '', search: '' }
 };
+
+export function isLocalFolderActive() {
+  return Boolean(state.isLocalFolderMode);
+}
+
+export function isExcerptsEnabledLite(overrideState = null) {
+  const st = overrideState || state;
+  if (st.isShareMode) return false;
+  if (!st.isStaticMode && !st.isLocalFolderMode && !st.authenticated) return false;
+  return true;
+}
+
+export function setRawShareChannels(channels) {
+  state.rawShareChannels = Array.isArray(channels) ? channels : null;
+}
+
+let activeLocalAssetResolver = null;
+export function setLocalAssetResolver(fn) {
+  activeLocalAssetResolver = typeof fn === 'function' ? fn : null;
+}
+
+export function resolveActiveLocalAssetUrl(rawHref, currentDocRelPath = '') {
+  return activeLocalAssetResolver ? activeLocalAssetResolver(rawHref, currentDocRelPath) : '';
+}
 
 export const mermaidStore = new Map();
 

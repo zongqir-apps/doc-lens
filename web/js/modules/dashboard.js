@@ -1,6 +1,4 @@
 import { icon, SVG_ICONS } from './icons.js';
-import { notifyExcerptsDocChanged } from './excerpts-ui.js';
-import { renderListenCurrentDocCard } from './listen-queue.js';
 import { openMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
 import { getRepoAccent, getRepoIconName, getSpecialDocKind, isAgentMetaDirName, parseRepoDisplay, resolveDocDisplayTitle } from './repo-meta.js';
@@ -256,7 +254,9 @@ export function renderWelcomeDashboard() {
   if (el.docPagination) el.docPagination.style.display = 'none';
   const progressBar = document.getElementById('readingProgressBar');
   if (progressBar) progressBar.classList.remove('is-visible');
-  renderListenCurrentDocCard();
+  if (el.listenQueueDrawer && el.listenQueueDrawer.style.display !== 'none') {
+    import('./listen-queue.js').then((m) => m.renderListenCurrentDocCard()).catch(() => {});
+  }
   syncWorkspaceSwitcherUI();
   if (!state.repos || state.repos.length === 0) return;
 
@@ -729,5 +729,7 @@ export function renderWelcomeDashboard() {
 
   // 右侧大纲同步本刊章节与 Agent Skills 跳转，同时将侧栏「摘录」切为本知识库作用域
   buildHomeToc(lastRead, [], chapters, hasSkills ? agentSkills : null);
-  notifyExcerptsDocChanged();
+  if (state.excerptsUiReady) {
+    import('./excerpts-ui.js').then((m) => m.notifyExcerptsDocChanged()).catch(() => {});
+  }
 }

@@ -11,14 +11,19 @@ import {
 } from './audio.js';
 import { showConfirmDialog } from './dialog.js';
 import { syncFabPosition } from './fab.js';
-import { icon, SVG_ICONS } from './icons.js';
+import { icon, initLucideIcons, SVG_ICONS } from './icons.js';
 import { closeAllModals, openModal } from './preferences.js';
 import { refreshListenQueueOfflineStatus } from './pwa-offline.js';
 import { postMessageToSW, showPwaToast, syncAppBadge } from './pwa.js';
 import { routeTo } from './reader.js';
-import { buildSharedAudioUrl, playSharedAudio } from './share-reader.js';
 import { audioSleepState, audioState, el, offlineCachedAudioUrls, state } from './state.js';
 import { cleanDocTitle, escapeHtml, joinRoute } from './utils.js';
+
+function buildSharedAudioUrlLocal(shareId, subpath) {
+  const params = new URLSearchParams({ id: shareId, voice: audioState.voice });
+  if (subpath) params.set('subpath', subpath);
+  return `/api/share/audio.mp3?${params}`;
+}
 
 const guestListenQueueKey = 'doc_lens_guest_listen_queue_v1';
 
@@ -123,6 +128,7 @@ function addSharedToListenQueue(docData) {
 
 export function openListenQueue() {
   if (!el.listenQueueDrawer) return;
+  initLucideIcons(el.listenQueueDrawer);
   renderListenCurrentDocCard();
   el.listenQueueDrawer.style.display = 'flex';
   if (el.listenQueueBtn) el.listenQueueBtn.setAttribute('aria-expanded', 'true');
@@ -155,7 +161,7 @@ export function renderListenCurrentDocCard() {
       const subpath = sDoc.is_folder ? (sDoc.subpath || '') : '';
       const id = `${state.shareId}:${subpath}`;
       const title = sDoc.doc_title ? cleanDocTitle(sDoc.doc_title) : (sDoc.title || t('audio.sharedDocTitle'));
-      const expectedUrl = new URL(buildSharedAudioUrl(state.shareId, subpath), window.location.href).href;
+      const expectedUrl = new URL(buildSharedAudioUrlLocal(state.shareId, subpath), window.location.href).href;
       const isCurrentPlaying = !!(audioState.isPlaying && audioState.audio && audioState.audio.src === expectedUrl);
       const isInQueue = getQueueItems().some(item => item.id === id);
       docInfo = {
@@ -163,7 +169,7 @@ export function renderListenCurrentDocCard() {
         isCurrentPlaying,
         isInQueue,
         onPlay: () => {
-          playSharedAudio(sDoc);
+          import('./share-reader.js').then((m) => m.playSharedAudio(sDoc)).catch(() => {});
           if (!isCurrentPlaying) closeListenQueue();
         },
         onQueue: () => {
@@ -379,7 +385,7 @@ export function playListenItem(item, immediate) {
       el.audioTrackTitle.textContent = item.title;
       el.audioTrackTitle.title = item.title;
     }
-    startAudioPlayback(buildSharedAudioUrl(item.share_id, item.subpath), item.title);
+    startAudioPlayback(buildSharedAudioUrlLocal(item.share_id, item.subpath), item.title);
     saveGuestListenQueue();
     return;
   }
@@ -589,7 +595,11 @@ export function openAudioPlayerSheet() {
   syncPodcastSheetUI();
 }
 
+let podcastSheetBound = false;
+
 export function initPodcastSheetAndSleepTimer() {
+  if (podcastSheetBound) return;
+  podcastSheetBound = true;
   const trackInfo = document.getElementById('audioTrackInfoBtn');
   if (trackInfo) {
     trackInfo.addEventListener('click', openAudioPlayerSheet);

@@ -1,10 +1,8 @@
 import { computePosition, flip, offset, shift } from './floating-ui.js';
-import { isExcerptsEnabled } from './excerpts-store.js';
-import { captureSelectionAsExcerpt } from './excerpts-ui.js';
 import { isMobilePwaDevice, showPwaToast } from './pwa.js';
 import { copyContextForAgent } from './reader.js';
 import { openQuickSearchModal, switchSearchMode } from './search.js';
-import { el, state } from './state.js';
+import { el, isExcerptsEnabledLite, state } from './state.js';
 import { cleanDocTitle, copyTextToClipboard } from './utils.js';
 
 // 正文划词动作栏（桌面端：Floating UI 跟随选区气泡；移动端：固定吸底停靠栏，避开系统原生选字条重叠）
@@ -72,7 +70,7 @@ export function initSelectionActionPopover() {
     currentSelectedText = text;
     try { currentSelectedRange = range.cloneRange(); } catch (_) { currentSelectedRange = range; }
     if (excerptBtn) {
-      excerptBtn.style.display = isExcerptsEnabled() ? 'inline-flex' : 'none';
+      excerptBtn.style.display = isExcerptsEnabledLite() ? 'inline-flex' : 'none';
     }
     if (searchBtn) {
       searchBtn.style.display = !state.isShareMode ? 'inline-flex' : 'none';
@@ -162,7 +160,11 @@ export function initSelectionActionPopover() {
       const targetRange = pinnedSelectedRange || currentSelectedRange;
       const fallbackText = pinnedSelectedText || currentSelectedText;
       if (!targetRange && !fallbackText) return;
-      await captureSelectionAsExcerpt(targetRange, fallbackText);
+      try {
+        const m = await import('./excerpts-ui.js');
+        m.initExcerptsFeature();
+        await m.captureSelectionAsExcerpt(targetRange, fallbackText);
+      } catch (_) {}
       interactingWithPopoverUntil = 0;
       hidePopover();
       if (window.getSelection) window.getSelection().removeAllRanges();

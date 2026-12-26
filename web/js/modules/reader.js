@@ -1,7 +1,5 @@
 import { fetchDocumentContent } from './api.js';
-import { renderWelcomeDashboard } from './dashboard.js';
 import { renderGlobalDesk } from './desk.js';
-import { handleExcerptDocumentNotFound, notifyExcerptsDocChanged, runExcerptLocateInCurrentDoc } from './excerpts-ui.js';
 import {
   clearMemoryDocCache,
   DOC_REVALIDATE_MS,
@@ -12,26 +10,48 @@ import {
   saveStoredDoc,
   touchMemoryDocCheckedAt
 } from './doc-cache.js';
-import { copyContextForAgent, renderCodeDoc, renderErrorDocument, renderHtmlDoc, renderPdfDoc } from './doc-viewers.js';
+import { bumpDocScrollResetGen, captureCurrentDocScroll, copyContextForAgent, initReadingProgressTracker, renderCodeDoc, renderErrorDocument, renderHtmlDoc, renderPdfDoc, resetDocScroll, updateReadingProgressUI } from './doc-viewers.js';
 import { isFavorite, loadRecentCreated, recordRecentRead, renderFavorites, renderRecentReads, toggleFavorite } from './favorites.js';
 import { icon, SVG_ICONS } from './icons.js';
-import { isLocalFolderActive } from './local-dir-provider.js';
-import { renderListenCurrentDocCard } from './listen-queue.js';
 import { renderMarkdownDoc, scrollToAnchor } from './markdown.js';
-import { openDocMindmap } from './mindmap.js';
-import { renderDocPagination } from './pagination.js';
-import { cancelBackgroundPrefetch, scheduleSiblingDirectoryPrefetch } from './prefetch.js';
 import { openMobileSidebar } from './preferences.js';
-import { cacheCurrentDocOffline } from './pwa-offline.js';
 import { pushAppHistory, replaceAppHistory, showPwaToast, updatePwaBackBtnVisibility } from './pwa.js';
 import { getSpecialDocKind, parseRepoDisplay, resolveDocDisplayTitle } from './repo-meta.js';
-import { clearSearchHighlights, highlightAndScrollToSearchMatch } from './search.js';
-import { openShareModal } from './share-admin.js';
-import { el, state } from './state.js';
+import { el, isLocalFolderActive, state } from './state.js';
 import { expandPathToNode, findRepoForRoute, getExpandedDirs, loadTree, renderRepoDropdownMenu, restoreSidebarScroll } from './tree.js';
-import { getSavedScrollPos, saveDocScrollPos } from './user-state.js';
+import { getSavedScrollPos } from './user-state.js';
 import { cleanDocTitle, copyTextToClipboard, escapeHtml, estimateReadingStats, formatStorageBytes, formatTimeAgo, joinRoute, safeDecodeURIComponent } from './utils.js';
+import { ensureMarkdownDepsLoaded, ensurePrismLoaded, isMarkdownDepsReady } from './vendor-loader.js';
 import { isGlobalDeskEnabled, syncWorkspaceSwitcherUI } from './workspace-switcher.js';
+
+let prefetchModLoaded = null;
+function cancelBackgroundPrefetchLazy() {
+  if (prefetchModLoaded) prefetchModLoaded.cancelBackgroundPrefetch();
+}
+function scheduleSiblingPrefetchLazy(doc, targetRepo) {
+  if (prefetchModLoaded) {
+    prefetchModLoaded.scheduleSiblingDirectoryPrefetch(doc, targetRepo);
+    return;
+  }
+  import('./prefetch.js').then((m) => {
+    prefetchModLoaded = m;
+    if (state.currentDoc === doc) m.scheduleSiblingDirectoryPrefetch(doc, targetRepo);
+  }).catch(() => {});
+}
+
+function notifyExcerptsLazy() {
+  if (state.isShareMode) return;
+  import('./excerpts-ui.js').then((m) => {
+    m.initExcerptsFeature();
+    m.notifyExcerptsDocChanged();
+  }).catch(() => {});
+}
+
+function renderListenCardLazy() {
+  if (el.listenQueueDrawer && el.listenQueueDrawer.style.display !== 'none') {
+    import('./listen-queue.js').then((m) => m.renderListenCurrentDocCard()).catch(() => {});
+  }
+}
 
 export { clearMemoryDocCache, getMemoryDocEntry, putMemoryDocCache, touchMemoryDocCheckedAt };
 
@@ -73,6 +93,9 @@ export function isPrimaryDocLoading() {
 
 export function prefetchDocument(fullRoute) {
   if (!fullRoute) return;
+  if (!isMarkdownDepsReady() && !/\.(pdf|html?|png|jpe?g|gif|webp|svg)$/i.test(fullRoute)) {
+    ensureMarkdownDepsLoaded().catch(() => {});
+  }
   if (state.docCache && state.docCache.has(fullRoute)) return;
   const stored = getStoredDoc(fullRoute);
   if (stored) return;
@@ -120,119 +143,29 @@ export function renderDocumentSkeleton(path, targetRepo) {
   }
 }
 
-// =========================================================================
-// 阅读区滚动复位器：切换文档时坚决瞬间归零至最开头的最初阅读点，杜绝停留在底部的异常
-// =========================================================================
-let scrollResetGen = 0;
-
-export function resetDocScroll() {
-  const gen = ++scrollResetGen;
-  if (document.activeElement && typeof document.activeElement.blur === 'function') {
-    try { document.activeElement.blur(); } catch (e) {}
-  }
-
-  if (el.contentArea) {
-    el.contentArea.scrollTop = 0;
-    el.contentArea.scrollLeft = 0;
-  }
-  if (typeof window !== 'undefined') {
-    try { window.scrollTo(0, 0); } catch (e) {}
-  }
-  if (document.documentElement) {
-    document.documentElement.scrollTop = 0;
-  }
-  if (document.body) {
-    document.body.scrollTop = 0;
-  }
-
-  const forceTop = () => {
-    if (gen !== scrollResetGen) return;
-    if (!window.location.hash) {
-      if (el.contentArea && el.contentArea.scrollTop !== 0) {
-        el.contentArea.scrollTop = 0;
-      }
-      if (typeof window !== 'undefined' && window.scrollY !== 0) {
-        window.scrollTo(0, 0);
-      }
-      if (document.documentElement && document.documentElement.scrollTop !== 0) {
-        document.documentElement.scrollTop = 0;
-      }
-      if (document.body && document.body.scrollTop !== 0) {
-        document.body.scrollTop = 0;
-      }
-    }
-  };
-
-  requestAnimationFrame(() => {
-    forceTop();
-    requestAnimationFrame(forceTop);
-  });
-  setTimeout(forceTop, 30);
-  setTimeout(forceTop, 100);
-  setTimeout(forceTop, 250);
-}
-
-let progressTrackerBound = false;
-let scrollSaveTimer = null;
-
-function updateReadingProgressUI() {
-  const bar = document.getElementById('readingProgressBar');
-  const fill = document.getElementById('readingProgressFill');
-  if (!bar || !fill || !el.contentArea) return;
-  const hasDoc = !!(state.currentDoc || state.currentShareDoc);
-  const maxScroll = Math.max(0, el.contentArea.scrollHeight - el.contentArea.clientHeight);
-  if (!hasDoc || maxScroll < 160) {
-    bar.classList.remove('is-visible');
-    fill.style.width = '0%';
-    return;
-  }
-  const ratio = Math.min(1, Math.max(0, el.contentArea.scrollTop / maxScroll));
-  bar.classList.add('is-visible');
-  fill.style.width = (ratio * 100).toFixed(1) + '%';
-}
-
-function captureCurrentDocScroll(syncNow = false) {
-  if (state.isShareMode || !state.currentDoc || !state.currentPath || !el.contentArea) return;
-  const maxScroll = Math.max(0, el.contentArea.scrollHeight - el.contentArea.clientHeight);
-  const top = el.contentArea.scrollTop;
-  const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, top / maxScroll)) : 0;
-  saveDocScrollPos(state.currentPath, top, ratio, syncNow);
-}
-
-export function initReadingProgressTracker() {
-  if (progressTrackerBound || !el.contentArea) return;
-  progressTrackerBound = true;
-  el.contentArea.addEventListener('scroll', () => {
-    updateReadingProgressUI();
-    if (state.isShareMode || !state.currentDoc || !state.currentPath) return;
-    clearTimeout(scrollSaveTimer);
-    scrollSaveTimer = setTimeout(() => captureCurrentDocScroll(false), 320);
-  }, { passive: true });
-}
-
 function restoreSavedScrollOrTop(route, options = {}) {
   const { searchQuery = '', searchSnippet = '', excerptTarget = null, resetScroll = false, hash = '' } = options;
   if (excerptTarget) {
-    scrollResetGen++;
+    bumpDocScrollResetGen();
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        runExcerptLocateInCurrentDoc(excerptTarget);
+        import('./excerpts-ui.js').then((m) => m.runExcerptLocateInCurrentDoc(excerptTarget)).catch(() => {});
         updateReadingProgressUI();
       });
     });
     return;
   }
   if (searchQuery) {
-    scrollResetGen++;
+    bumpDocScrollResetGen();
     requestAnimationFrame(() => {
-      highlightAndScrollToSearchMatch(searchQuery, searchSnippet);
+      import('./search.js').then((m) => m.highlightAndScrollToSearchMatch(searchQuery, searchSnippet)).catch(() => {});
       updateReadingProgressUI();
     });
     return;
   }
   const targetHash = hash || ((typeof window !== 'undefined' && window.location.hash) ? window.location.hash : '');
   if (!resetScroll && targetHash) {
-    scrollResetGen++;
+    bumpDocScrollResetGen();
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         scrollToAnchor(targetHash);
@@ -244,7 +177,7 @@ function restoreSavedScrollOrTop(route, options = {}) {
   if (!resetScroll && !state.isShareMode) {
     const saved = getSavedScrollPos(route);
     if (saved && saved.top > 120 && saved.ratio > 0.04 && saved.ratio < 0.97 && el.contentArea) {
-      scrollResetGen++;
+      bumpDocScrollResetGen();
       const applyPos = () => {
         if (state.currentPath !== route || !el.contentArea) return;
         const maxScroll = Math.max(0, el.contentArea.scrollHeight - el.contentArea.clientHeight);
@@ -266,8 +199,10 @@ function restoreSavedScrollOrTop(route, options = {}) {
 
 export async function routeTo(urlPath, pushState = true, options = {}) {
   // P0 绝对优先：切换文档瞬间立刻中止一切后台低优目录预缓与旧文档高亮监听
-  cancelBackgroundPrefetch();
-  clearSearchHighlights();
+  cancelBackgroundPrefetchLazy();
+  if (el.articleBody && el.articleBody.querySelector('mark.doc-search-hit, .search-hit-banner')) {
+    import('./search.js').then((m) => m.clearSearchHighlights()).catch(() => {});
+  }
   captureCurrentDocScroll(true);
   const routeOpts = (options && typeof options === 'object') ? options : {};
   const hashStr = routeOpts.hash ? ('#' + String(routeOpts.hash).replace(/^#/, '')) : '';
@@ -305,27 +240,50 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
   }
 
   const targetRepo = findRepoForRoute(decodedPath);
-  if (targetRepo && (!state.currentRepo || state.currentRepo.ID !== targetRepo.ID)) {
+  const cleanPrefix = targetRepo ? '/' + (targetRepo.RoutePrefix || '').replace(/^\/+|\/+$/g, '') : '/';
+  const isMonographHome = decodedPath === '/' || decodedPath === cleanPrefix;
+  const repoChanged = Boolean(targetRepo && (!state.currentRepo || state.currentRepo.ID !== targetRepo.ID));
+  const needsTreeLoad = Boolean(targetRepo && (repoChanged || !state.treeData));
+  if (repoChanged) {
     state.currentRepo = targetRepo;
+    state.treeData = null;
     state.expandedDirs = getExpandedDirs(targetRepo.ID);
     const titleEl = document.getElementById('currentRepoName');
     if (titleEl) titleEl.textContent = parseRepoDisplay(targetRepo).shortName;
-    // 关键优化：目录树并行异步加载，绝不阻塞正文读取
-    loadTree(targetRepo.ID);
-    loadRecentCreated(targetRepo.ID);
   }
 
-  const cleanPrefix = targetRepo ? '/' + (targetRepo.RoutePrefix || '').replace(/^\/+|\/+$/g, '') : '/';
-  if (decodedPath === '/' || decodedPath === cleanPrefix) {
+  if (isMonographHome) {
+    if (needsTreeLoad && targetRepo) {
+      loadTree(targetRepo.ID);
+      if (state.activeSidebarTab === 'recent') loadRecentCreated(targetRepo.ID);
+    }
     state.isGlobalDesk = false;
     document.querySelectorAll('.tree-item-row.active').forEach(r => r.classList.remove('active'));
     renderRepoDropdownMenu();
     renderRecentReads();
     renderFavorites();
-    renderWelcomeDashboard();
+    import('./dashboard.js').then((m) => m.renderWelcomeDashboard()).catch(() => {});
     resetDocScroll();
     return;
   }
+
+  let deferredTreeScheduled = false;
+  const scheduleDeferredRepoTree = () => {
+    if (deferredTreeScheduled || !needsTreeLoad || !targetRepo) return;
+    deferredTreeScheduled = true;
+    const repoId = targetRepo.ID;
+    const run = () => {
+      if (!state.currentRepo || state.currentRepo.ID !== repoId) return;
+      loadTree(repoId);
+      if (state.activeSidebarTab === 'recent') loadRecentCreated(repoId);
+    };
+    const sidebarHidden = typeof window !== 'undefined' && window.innerWidth <= 900 && (!el.sidebar || !el.sidebar.classList.contains('open'));
+    if (sidebarHidden && typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(run, { timeout: 1200 });
+    } else {
+      setTimeout(run, sidebarHidden ? 240 : 0);
+    }
+  };
 
   state.isGlobalDesk = false;
   if (typeof document !== 'undefined' && document.body?.classList) {
@@ -347,13 +305,15 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
   restoreSidebarScroll(targetRepo?.ID);
 
   if (!state.docCache) state.docCache = new Map();
+  // 与文档拉取并行预热 markdown-it + DOMPurify，确保正文同步零闪烁渲染
+  const mdDepsPromise = ensureMarkdownDepsLoaded();
 
   const applyDocData = (doc, { etag = '', checkedAt = Date.now(), preserveScroll = false } = {}) => {
     const prevScrollTop = preserveScroll && el.contentArea ? el.contentArea.scrollTop : 0;
     state.currentDoc = doc;
     putDocCache(decodedPath, doc, etag, checkedAt);
     renderDocument(doc);
-    notifyExcerptsDocChanged();
+    notifyExcerptsLazy();
     recordRecentRead(doc);
     if (preserveScroll) {
       if (el.contentArea) el.contentArea.scrollTop = prevScrollTop;
@@ -362,7 +322,8 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
       restoreSavedScrollOrTop(decodedPath, routeOpts);
     }
     if (!state.isShareMode) {
-      scheduleSiblingDirectoryPrefetch(doc, targetRepo);
+      scheduleDeferredRepoTree();
+      scheduleSiblingPrefetchLazy(doc, targetRepo);
     }
   };
 
@@ -378,6 +339,8 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
     prevDoc = memDoc;
     localEtag = meta?.etag || '';
     hasLocalDoc = true;
+    if (memDoc?.type === 'markdown' && !isMarkdownDepsReady()) await mdDepsPromise;
+    if (loadSeq !== state.routeLoadSeq || state.currentPath !== decodedPath) return;
     applyDocData(memDoc, { etag: localEtag, checkedAt: meta?.ts || 0 });
     if (meta && (Date.now() - meta.ts) < DOC_REVALIDATE_MS) {
       return;
@@ -388,6 +351,8 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
       prevDoc = local.data;
       localEtag = local.etag || '';
       hasLocalDoc = true;
+      if (local.data?.type === 'markdown' && !isMarkdownDepsReady()) await mdDepsPromise;
+      if (loadSeq !== state.routeLoadSeq || state.currentPath !== decodedPath) return;
       applyDocData(local.data, { etag: localEtag, checkedAt: local.ts });
       if (Date.now() - local.ts < DOC_REVALIDATE_MS) {
         return;
@@ -427,6 +392,8 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
       if (isUnchanged) {
         putDocCache(decodedPath, res.doc, nextEtag, Date.now());
       } else {
+        if (res.doc.type === 'markdown' && !isMarkdownDepsReady()) await mdDepsPromise;
+        if (loadSeq !== state.routeLoadSeq || state.currentPath !== decodedPath) return;
         applyDocData(res.doc, { etag: nextEtag, checkedAt: Date.now(), preserveScroll: hasLocalDoc });
       }
     }
@@ -444,13 +411,14 @@ export async function routeTo(urlPath, pushState = true, options = {}) {
       renderErrorDocument(decodedPath, err.message);
       resetDocScroll();
       if (routeOpts && routeOpts.excerptTarget) {
-        handleExcerptDocumentNotFound(routeOpts.excerptTarget);
+        import('./excerpts-ui.js').then((m) => m.handleExcerptDocumentNotFound(routeOpts.excerptTarget)).catch(() => {});
       }
     }
   } finally {
     if (state.docAbortController === controller) {
       state.docAbortController = null;
     }
+    scheduleDeferredRepoTree();
   }
 }
 
@@ -474,12 +442,14 @@ export function toggleCurrentDocRawMode() {
   if (label) label.textContent = currentDocRawMode ? t('article.viewRendered') : t('article.viewRawSource');
   if (currentDocRawMode) {
     el.articleBody.innerHTML = `<pre class="raw-source-pre"><code class="language-markdown">${escapeHtml(doc.content || '')}</code></pre>`;
-    if (window.Prism) {
-      const codeEl = el.articleBody.querySelector('code');
-      if (codeEl) {
-        try { Prism.highlightElement(codeEl); } catch (_) {}
+    const runRawHighlight = () => {
+      const codeEl = el.articleBody?.querySelector('code');
+      if (window.Prism && codeEl) {
+        try { window.Prism.highlightElement(codeEl); } catch (_) {}
       }
-    }
+    };
+    if (window.Prism) runRawHighlight();
+    else ensurePrismLoaded().then(runRawHighlight).catch(() => {});
   } else {
     renderMarkdownDoc(doc.content, doc.frontmatter, doc.raw_frontmatter);
   }
@@ -603,9 +573,11 @@ export function renderDocument(doc) {
   `;
 
   if (isMarkdown) {
-    document.getElementById('docMindmapBtn')?.addEventListener('click', () => openDocMindmap(doc));
+    document.getElementById('docMindmapBtn')?.addEventListener('click', () => {
+      import('./mindmap.js').then((m) => { m.initMindmapEvents(); m.openDocMindmap(doc); }).catch(() => {});
+    });
   }
-  renderListenCurrentDocCard();
+  renderListenCardLazy();
 
   if (el.mobileMindmapBtn) {
     el.mobileMindmapBtn.style.display = isMarkdown ? 'inline-flex' : 'none';
@@ -625,7 +597,9 @@ export function renderDocument(doc) {
   });
 
   document.getElementById('favoriteBtn')?.addEventListener('click', () => toggleFavorite(doc));
-  document.getElementById('shareDocBtn')?.addEventListener('click', () => openShareModal(doc));
+  document.getElementById('shareDocBtn')?.addEventListener('click', () => {
+    import('./share-admin.js').then((m) => m.openShareModal(doc)).catch(() => {});
+  });
 
   const moreBtn = document.getElementById('docMoreMenuBtn');
   const moreMenu = document.getElementById('articleMoreMenu');
@@ -674,7 +648,7 @@ export function renderDocument(doc) {
 
   document.getElementById('moreCacheOfflineBtn')?.addEventListener('click', () => {
     closeArticleMoreMenu();
-    cacheCurrentDocOffline();
+    import('./pwa-offline.js').then((m) => m.cacheCurrentDocOffline()).catch(() => {});
   });
 
   document.getElementById('morePrintBtn')?.addEventListener('click', () => {
@@ -692,7 +666,9 @@ export function renderDocument(doc) {
     renderCodeDoc(doc.content, doc.path);
   }
 
-  renderDocPagination();
+  if (state.treeData) {
+    import('./pagination.js').then((m) => m.renderDocPagination()).catch(() => {});
+  }
 }
 
 function updateBreadcrumbs(doc) {
@@ -788,4 +764,4 @@ function updateBreadcrumbs(doc) {
   }
 }
 
-export { copyContextForAgent, renderCodeDoc, renderHtmlDoc, renderPdfDoc };
+export { copyContextForAgent, initReadingProgressTracker, renderCodeDoc, renderHtmlDoc, renderPdfDoc, resetDocScroll };

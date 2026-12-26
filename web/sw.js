@@ -111,13 +111,50 @@ function isWithinOfflineAssetSizeLimit(resp) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    getShellCache().then((cache) =>
-      Promise.allSettled(
-        PRECACHE_SHELL.map((url) =>
-          cache.add(new Request(url, { cache: 'reload', credentials: 'same-origin' }))
-        )
-      )
-    )
+    (async () => {
+      const cache = await getShellCache();
+      let prevCaches = [];
+      try {
+        const allKeys = await caches.keys();
+        const prevNames = allKeys.filter((k) => k.startsWith('doclens-shell-') && k !== SHELL_CACHE);
+        prevCaches = (await Promise.all(prevNames.map((k) => caches.open(k).catch(() => null)))).filter(Boolean);
+      } catch (_) {}
+
+      const toFetch = [];
+      for (const url of PRECACHE_SHELL) {
+        const hasVersion = url.includes('?v=');
+        let carried = null;
+        if (hasVersion && prevCaches.length > 0) {
+          for (const pc of prevCaches) {
+            try {
+              carried = await pc.match(url);
+              if (carried) break;
+            } catch (_) {}
+          }
+        }
+        if (carried) {
+          await cache.put(url, carried.clone()).catch(() => {});
+        } else {
+          toFetch.push(url);
+        }
+      }
+
+      // 限流并发拉取增量新增文件（每批 6 条），避免移动网络下 SW 更新挤爆带宽拖慢首屏 API
+      const CONCURRENCY = 6;
+      let cursor = 0;
+      const runWorker = async () => {
+        while (cursor < toFetch.length) {
+          const url = toFetch[cursor++];
+          try {
+            const cacheMode = url.includes('?v=') ? 'default' : 'reload';
+            await cache.add(new Request(url, { cache: cacheMode, credentials: 'same-origin' }));
+          } catch (_) {}
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(CONCURRENCY, toFetch.length) }, () => runWorker())
+      );
+    })()
   );
 });
 
