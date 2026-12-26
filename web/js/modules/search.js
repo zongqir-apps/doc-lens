@@ -3,7 +3,7 @@ import { icon, SVG_ICONS } from './icons.js';
 import { isLocalFolderActive } from './local-dir-provider.js';
 import { closeAllModals, closeMobileSidebar, closeModal, openModal } from './preferences.js';
 import { routeTo } from './reader.js';
-import { getRepoAccent, matchesRepoQuery, parseRepoDisplay } from './repo-meta.js';
+import { getRepoAccent, isSkillDocPath, isUtilityRepo, matchesRepoQuery, parseRepoDisplay, resolveDocDisplayTitle } from './repo-meta.js';
 import { el, state } from './state.js';
 import { extractRecentDocsFromTree } from './tree.js';
 import { escapeHtml, formatTimeAgo, joinRoute } from './utils.js';
@@ -37,10 +37,29 @@ export function openQuickSearchModal(initialQuery = '') {
     const hideScope = !state.repos || state.repos.length <= 1 || isMultiLocaleStaticBook() || isLocalFolderActive() || !!state.staticManifest?.single_book;
     el.modalSearchScope.style.display = hideScope ? 'none' : '';
     if (!hideScope) {
-      const savedScope = state.searchModalScope === '' ? '' : 'all';
+      const t = window.t || ((k) => k);
+      const hasUtilityRepo = Array.isArray(state.repos) && state.repos.some((r) => isUtilityRepo(r));
+      if (el.modalSearchScope.options && typeof document !== 'undefined') {
+        let utilOpt = Array.from(el.modalSearchScope.options).find((o) => o.value === 'all_with_utility');
+        if (hasUtilityRepo && !utilOpt && typeof document.createElement === 'function') {
+          utilOpt = document.createElement('option');
+          utilOpt.value = 'all_with_utility';
+          utilOpt.setAttribute('data-i18n', 'search.scopeAllWithCode');
+          el.modalSearchScope.appendChild(utilOpt);
+        }
+        if (utilOpt) {
+          if (hasUtilityRepo) {
+            utilOpt.textContent = t('search.scopeAllWithCode');
+          } else {
+            utilOpt.remove();
+          }
+        }
+      }
+      const savedScope = state.searchModalScope === ''
+        ? ''
+        : (state.searchModalScope === 'all_with_utility' && hasUtilityRepo ? 'all_with_utility' : 'all');
       el.modalSearchScope.value = savedScope;
       if (state.currentRepo && el.modalSearchScope.options) {
-        const t = window.t || ((k) => k);
         const curOpt = Array.from(el.modalSearchScope.options).find((o) => o.value === '');
         if (curOpt) {
           curOpt.textContent = t('search.scopeCurrentPrefix', { name: parseRepoDisplay(state.currentRepo).shortName });
@@ -141,7 +160,10 @@ export async function triggerModalSearch(immediate = false) {
   renderSearchLoadingState();
 
   const scopeVal = el.modalSearchScope ? el.modalSearchScope.value : '';
-  const repoParam = scopeVal === 'all' ? 'all' : (state.currentRepo ? state.currentRepo.ID : '');
+  const isAllScope = scopeVal === 'all' || scopeVal === 'all_with_utility';
+  const repoParam = scopeVal === 'all_with_utility'
+    ? 'all_with_utility'
+    : (scopeVal === 'all' ? 'all' : (state.currentRepo ? state.currentRepo.ID : ''));
   const mode = state.searchModalMode || 'title';
 
   try {
@@ -154,7 +176,7 @@ export async function triggerModalSearch(immediate = false) {
     });
     if (seq !== modalSearchSeq) return;
     let combined = Array.isArray(data) ? data : [];
-    if (mode === 'title' && repoParam === 'all' && Array.isArray(state.repos) && state.repos.length > 1) {
+    if (mode === 'title' && isAllScope && Array.isArray(state.repos) && state.repos.length > 1) {
       const t = window.t || ((k) => k);
       const repoJumps = state.repos
         .filter((r) => matchesRepoQuery(r, q))
@@ -206,7 +228,7 @@ function renderSearchEmptyState() {
   if (el.modalSearchCount) el.modalSearchCount.style.display = 'none';
 
   const scopeVal = el.modalSearchScope ? el.modalSearchScope.value : '';
-  const useGlobalRecent = scopeVal === 'all' && Array.isArray(state.globalRecentCache) && state.globalRecentCache.length > 0;
+  const useGlobalRecent = (scopeVal === 'all' || scopeVal === 'all_with_utility') && Array.isArray(state.globalRecentCache) && state.globalRecentCache.length > 0;
   const cleanPrefix = joinRoute(state.currentRepo ? state.currentRepo.RoutePrefix || '' : '', '');
   const recentDocs = useGlobalRecent ? state.globalRecentCache.slice(0, 7) : extractRecentDocsFromTree(state.treeData, cleanPrefix, 7);
 
@@ -340,7 +362,10 @@ function renderSearchResults(items, query) {
 
   const html = items.map((item, idx) => {
     const isSelected = idx === state.searchModalSelectedIndex;
-    const highlightedTitle = markText(item.title);
+    const isJump = !!item.is_repo_jump;
+    const isSkill = !isJump && Boolean(item.is_skill || isSkillDocPath(item.path));
+    const displayTitle = isJump ? item.title : (isSkill ? resolveDocDisplayTitle(item.title, item.path) : item.title);
+    const highlightedTitle = markText(displayTitle);
     const highlightedPath = markText(item.path);
 
     let snippetHtml = '';
@@ -352,7 +377,9 @@ function renderSearchResults(items, query) {
 
     const ext = (item.ext || '').toLowerCase();
     let iconSvg = SVG_ICONS.text;
-    if (ext === '.md' || ext === '.markdown') {
+    if (isSkill) {
+      iconSvg = icon('sparkles', { size: 14, strokeWidth: 2, color: '#0d9488' });
+    } else if (ext === '.md' || ext === '.markdown') {
       iconSvg = SVG_ICONS.markdown;
     } else if (ext === '.pdf') {
       iconSvg = SVG_ICONS.pdf;
@@ -360,11 +387,11 @@ function renderSearchResults(items, query) {
       iconSvg = SVG_ICONS.code;
     }
 
-    const isJump = !!item.is_repo_jump;
     const repoObj = item.repo_id ? (state.repos || []).find((r) => r.ID === item.repo_id) : null;
     const repoShort = repoObj ? parseRepoDisplay(repoObj).shortName : (item.repo_name ? parseRepoDisplay({ Name: item.repo_name, ID: item.repo_id }).shortName : '');
     const repoAccent = item.repo_accent || (repoObj ? getRepoAccent(repoObj) : '');
     const iconSvgToUse = isJump ? icon('book-open', { size: 14, strokeWidth: 2, color: repoAccent || undefined }) : iconSvg;
+    const skillTagHtml = isSkill ? '<span class="search-item-skill-tag">SKILL</span>' : '';
     const badgeHtml = isJump
       ? `<span class="search-item-repo-badge is-jump">${escapeHtml(item.jump_label || 'Enter')}</span>`
       : (repoShort ? `<span class="search-item-repo-badge">${repoAccent ? `<span class="desk-micro-dot" style="background-color:${escapeHtml(repoAccent)};"></span>` : ''}${escapeHtml(repoShort)}</span>` : '');
@@ -375,6 +402,7 @@ function renderSearchResults(items, query) {
           <div class="search-item-title-wrap">
             <span class="search-item-icon">${iconSvgToUse}</span>
             <span>${highlightedTitle}</span>
+            ${skillTagHtml}
           </div>
           ${badgeHtml}
         </div>

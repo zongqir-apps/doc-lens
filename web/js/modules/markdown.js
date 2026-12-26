@@ -561,8 +561,11 @@ function buildPropertiesCardHtml(fm, rawYaml) {
   if (keys.length === 0) return '';
 
   const t = window.t || ((k) => k);
-  // 生成折叠状态下的一行预览信息（提取 tags、date 或 author）
+  // 生成折叠状态下的一行预览信息（支持 Skill 的 name/description 与普通文档的 tags/author/date）
   const previewItems = [];
+  if (typeof fm.name === 'string' && fm.name.trim()) {
+    previewItems.push(`<span class="prop-preview-tag prop-preview-name">${escapeHtml(fm.name.trim())}</span>`);
+  }
   if (fm.tags && Array.isArray(fm.tags) && fm.tags.length > 0) {
     const previewTags = fm.tags.slice(0, 3).map(tag => `<span class="prop-preview-tag">${escapeHtml(String(tag))}</span>`).join('');
     previewItems.push(`<span class="prop-preview-tags">${previewTags}${fm.tags.length > 3 ? '<span class="prop-preview-more">...</span>' : ''}</span>`);
@@ -570,6 +573,11 @@ function buildPropertiesCardHtml(fm, rawYaml) {
     previewItems.push(`<span class="prop-preview-tag">${escapeHtml(String(fm.tag))}</span>`);
   }
 
+  if (typeof fm.description === 'string' && fm.description.trim()) {
+    const compactDesc = fm.description.replace(/\s+/g, ' ').trim();
+    const shortDesc = compactDesc.length > 96 ? compactDesc.slice(0, 96) + '…' : compactDesc;
+    previewItems.push(`<span class="prop-preview-desc" title="${escapeHtml(compactDesc)}">${escapeHtml(shortDesc)}</span>`);
+  }
   if (fm.author) {
     previewItems.push(`<span class="prop-preview-meta"><span class="inline-meta-svg">${SVG_ICONS.user}</span>${escapeHtml(String(fm.author))}</span>`);
   }

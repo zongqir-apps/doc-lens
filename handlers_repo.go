@@ -344,6 +344,11 @@ func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	repoID := r.URL.Query().Get("repo")
+	includeUtility := r.URL.Query().Get("include_utility") == "1" || r.URL.Query().Get("include_utility") == "true"
+	if repoID == "all_with_utility" {
+		repoID = "all"
+		includeUtility = true
+	}
 	mode := r.URL.Query().Get("mode")
 	if mode != "content" {
 		mode = "title"
@@ -356,7 +361,7 @@ func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	results, err := a.rm.SearchContext(r.Context(), repoID, q, mode, limit)
+	results, err := a.rm.SearchWithOptions(r.Context(), repoID, q, mode, limit, includeUtility)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return

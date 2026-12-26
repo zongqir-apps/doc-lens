@@ -229,6 +229,9 @@ function populateFixtureRepos(reposRoot) {
     const dir = path.join(reposRoot, r.id);
     writeDoc(dir, 'README.md', `# ${r.name}\n\n测试知识库。`);
     writeDoc(dir, '01-intro/01_overview.md', `# ${r.name} 概览\n\n用于验证书桌 9 卡与切换器图标。`);
+    if (r.role === 'utility') {
+      writeDoc(dir, 'level1/level2/level3/deep-doc.md', '# Deep Utility Doc\n\n用于验证 utility 大仓按需裁剪子树懒加载。');
+    }
   }
 
   return repos.map((r) => ({ ...r, path: path.join(reposRoot, r.id) }));

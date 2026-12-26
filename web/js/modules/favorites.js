@@ -3,7 +3,7 @@ import { icon, SVG_ICONS } from './icons.js';
 import { isLocalFolderActive } from './local-dir-provider.js';
 import { closeMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
-import { getRepoAccent, parseRepoDisplay, shouldUseGlobalDesk } from './repo-meta.js';
+import { getRepoAccent, parseRepoDisplay, resolveDocDisplayTitle, shouldUseGlobalDesk } from './repo-meta.js';
 import { el, state } from './state.js';
 import { expandPathToNode, findRepoForRoute, selectRepo, setDirExpanded } from './tree.js';
 import { pushUserStatePatch } from './user-state.js';
@@ -41,11 +41,12 @@ export function toggleFavorite(doc) {
     if (existingIdx >= 0) {
       favs.splice(existingIdx, 1);
     } else {
-      const fileName = doc.path.split('/').pop() || doc.path;
+      const rawFileName = doc.path.split('/').pop() || doc.path;
+      const displayName = resolveDocDisplayTitle(rawFileName, doc.rel_path || doc.path, doc.frontmatter);
       favs.unshift({
         type: 'file',
         path: doc.path,
-        name: fileName,
+        name: displayName,
         repoId: state.currentRepo ? state.currentRepo.ID : (doc.repo_id || ''),
         repoName: doc.repo_name || (state.currentRepo ? state.currentRepo.Name : '知识库'),
         timestamp: Date.now()
@@ -231,13 +232,14 @@ export function renderFavorites() {
     const t = window.t || ((k) => k);
     const typeBadge = isDir ? `<span class="bookmark-type-pill">${escapeHtml(t('sidebar.dirBookmarkPill'))}</span>` : '';
     const unfavTitle = isDir ? t('sidebar.unstarBookmarkTitle') : t('article.unstarDocTitle');
+    const displayTitle = isDir ? item.name : resolveDocDisplayTitle(item.name, item.path);
 
     card.innerHTML = `
       ${iconHtml}
       <div class="recent-item-content">
         <div class="recent-item-top">
-          <span class="recent-item-title" data-full-title="${escapeHtml(item.name)}" data-tooltip-placement="right">
-            ${escapeHtml(item.name)}
+          <span class="recent-item-title" data-full-title="${escapeHtml(displayTitle)}" data-tooltip-placement="right">
+            ${escapeHtml(displayTitle)}
             ${typeBadge}
           </span>
           <span class="recent-item-time has-unfav">${timeAgo}</span>
@@ -280,7 +282,8 @@ export function recordRecentRead(doc) {
     let recent = JSON.parse(localStorage.getItem('doc_lens_recent_reads') || '[]');
     const prev = Array.isArray(recent) ? recent.find(r => r && r.path === doc.path) : null;
     recent = Array.isArray(recent) ? recent.filter(r => r && r.path !== doc.path) : [];
-    const fileName = doc.path.split('/').pop() || doc.path;
+    const rawFileName = doc.path.split('/').pop() || doc.path;
+    const displayName = resolveDocDisplayTitle(rawFileName, doc.rel_path || doc.path, doc.frontmatter);
     const repoId = state.currentRepo ? state.currentRepo.ID : (doc.repo_id || '');
     const repoName = doc.repo_name || (state.currentRepo ? state.currentRepo.Name : '知识库');
     const freshExcerpt = doc.type === 'markdown' && doc.content
@@ -289,7 +292,7 @@ export function recordRecentRead(doc) {
     const excerpt = freshExcerpt || (prev && typeof prev.excerpt === 'string' ? prev.excerpt : '');
     const entry = {
       path: doc.path,
-      name: fileName,
+      name: displayName,
       repoId: repoId,
       repoName: repoName,
       timestamp: Date.now()
@@ -359,11 +362,12 @@ export function renderRecentReads() {
     const repoShort = matchedRepo ? parseRepoDisplay(matchedRepo).shortName : (item.repoName ? parseRepoDisplay({ Name: item.repoName }).shortName : '');
     const subtitleText = showGlobalRecent && repoShort ? `${repoShort} · ${dirPath}` : dirPath;
 
+    const displayTitle = resolveDocDisplayTitle(item.name, item.path);
     card.innerHTML = `
       <div class="recent-item-icon">${repoAccent && showGlobalRecent ? `<span class="desk-micro-dot" style="background-color:${escapeHtml(repoAccent)};width:8px;height:8px;"></span>` : SVG_ICONS.markdown}</div>
       <div class="recent-item-content">
         <div class="recent-item-top">
-          <span class="recent-item-title" data-full-title="${escapeHtml(item.name)}" data-tooltip-placement="right">${escapeHtml(cleanDocTitle(item.name))}</span>
+          <span class="recent-item-title" data-full-title="${escapeHtml(displayTitle)}" data-tooltip-placement="right">${escapeHtml(displayTitle)}</span>
           <span class="recent-item-time">${timeAgo}</span>
         </div>
         <div class="recent-item-path" data-full-title="${escapeHtml(subtitleText)}" data-tooltip-placement="right">${escapeHtml(subtitleText)}</div>
@@ -434,12 +438,13 @@ export async function loadRecentCreated(repoID) {
 
       const timeAgo = formatTimeAgo(f.mod_time * 1000);
       const dirPath = f.path.split('/').slice(0, -1).join('/') || '/';
+      const displayTitle = resolveDocDisplayTitle(f.name, f.path);
 
       card.innerHTML = `
         <div class="recent-item-icon">${SVG_ICONS.markdown}</div>
         <div class="recent-item-content">
           <div class="recent-item-top">
-            <span class="recent-item-title" data-full-title="${escapeHtml(f.name)}" data-tooltip-placement="right">${escapeHtml(f.name)}</span>
+            <span class="recent-item-title" data-full-title="${escapeHtml(displayTitle)}" data-tooltip-placement="right">${escapeHtml(displayTitle)}</span>
             <span class="recent-item-time">${timeAgo}</span>
           </div>
           <div class="recent-item-path" data-full-title="${escapeHtml(dirPath)}" data-tooltip-placement="right">${escapeHtml(dirPath)}</div>

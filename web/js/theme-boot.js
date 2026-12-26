@@ -16,26 +16,31 @@
     var docLang = (document.documentElement.getAttribute('lang') || '').toLowerCase();
     var navLang = (navigator.language || navigator.userLanguage || '').toLowerCase();
     var needEn = storedLang === 'en-US' || (!storedLang && (docLang.indexOf('en') === 0 || navLang.indexOf('zh') !== 0));
-    if (needEn && !window.__DOCLENS_I18N_EN__) {
+    if (needEn && !(window.__DOCLENS_I18N_EN__ && window.__DOCLENS_I18N_EN__.share)) {
       var hashMeta = document.querySelector('meta[name="doclens-asset-hashes"]');
-      var enUrl = '/js/i18n-en.js';
+      var hashMap = null;
       if (hashMeta && hashMeta.content) {
-        try {
-          var map = JSON.parse(hashMeta.content);
-          if (map && map['/js/i18n-en.js']) {
-            enUrl += '?v=' + encodeURIComponent(map['/js/i18n-en.js']);
-          }
-        } catch (_) {}
+        try { hashMap = JSON.parse(hashMeta.content); } catch (_) {}
       }
-      window.__DOCLENS_I18N_EN_PROMISE__ = new Promise(function (resolve) {
-        var s = document.createElement('script');
-        s.src = enUrl;
-        s.setAttribute('data-cfasync', 'false');
-        s.async = true;
-        s.onload = function () { resolve(true); };
-        s.onerror = function () { resolve(false); };
-        (document.head || document.documentElement).appendChild(s);
-      });
+      var loadScript = function (basePath) {
+        var url = basePath;
+        if (hashMap && hashMap[basePath]) {
+          url += '?v=' + encodeURIComponent(hashMap[basePath]);
+        }
+        return new Promise(function (resolve) {
+          var s = document.createElement('script');
+          s.src = url;
+          s.setAttribute('data-cfasync', 'false');
+          s.async = true;
+          s.onload = function () { resolve(true); };
+          s.onerror = function () { resolve(false); };
+          (document.head || document.documentElement).appendChild(s);
+        });
+      };
+      window.__DOCLENS_I18N_EN_PROMISE__ = Promise.all([
+        loadScript('/js/i18n-en.js'),
+        loadScript('/js/i18n-en-extra.js')
+      ]);
     }
   } catch (e) {}
 })();

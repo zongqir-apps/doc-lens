@@ -9,7 +9,8 @@ import {
   groupLibraryRepos,
   isDocVeryFresh,
   isRepoFresh,
-  parseRepoDisplay
+  parseRepoDisplay,
+  resolveDocDisplayTitle
 } from './repo-meta.js';
 import { el, state } from './state.js';
 import { buildDeskToc } from './toc.js';
@@ -106,7 +107,7 @@ function buildResumeSectionHtml(recentReads, t) {
         ${secondaryReads.map((item) => {
           const r = resolveItemRepo(item);
           const rAccent = r ? getRepoAccent(r) : '#64748b';
-          const title = cleanDocTitle(item.name || item.path.split('/').pop() || '');
+          const title = resolveDocDisplayTitle(item.name, item.path);
           return `
             <a href="${escapeHtml(item.path)}" class="desk-also-chip" data-desk-route="${escapeHtml(item.path)}" data-full-title="${escapeHtml(title)}" data-tooltip-target=".desk-also-chip-text">
               <span class="desk-micro-dot" style="background-color:${escapeHtml(rAccent)};"></span>
@@ -133,7 +134,7 @@ function buildResumeSectionHtml(recentReads, t) {
             <span class="desk-resume-time">${escapeHtml(timeAgo)}</span>
           </div>
           <a href="${escapeHtml(primary.path)}" class="desk-resume-title" data-desk-route="${escapeHtml(primary.path)}">
-            ${escapeHtml(cleanDocTitle(primary.name || primary.path.split('/').pop() || ''))}
+            ${escapeHtml(resolveDocDisplayTitle(primary.name, primary.path))}
           </a>
           ${excerptText ? `<p class="desk-resume-excerpt">${escapeHtml(excerptText)}</p>` : ''}
           ${showProgress ? `
@@ -353,9 +354,13 @@ export function renderGlobalDesk() {
       const iconName = getRepoIconName(repo);
       const route = joinRoute(repo.RoutePrefix || '', '') || '/';
       const count = Number(repo.doc_count) || 0;
+      const skillCount = Number(repo.skill_count) || 0;
       const latestTs = Number(repo.latest_mod_time) || 0;
       const fresh = isRepoFresh(latestTs, nowSec);
       const timeLabel = latestTs > 0 ? formatTimeAgo(latestTs * 1000) : '';
+      const skillPillHtml = skillCount > 0
+        ? `<span class="desk-book-skill-pill">${icon('sparkles', { size: 10.5, strokeWidth: 2.1 })}<span>${escapeHtml(t('desk.skillsBadge', { count: skillCount }))}</span></span>`
+        : '';
       return `
         <a href="${escapeHtml(route)}" class="desk-book-card" data-desk-route="${escapeHtml(route)}" style="--repo-accent:${escapeHtml(accent)};">
           <span class="desk-book-icon" aria-hidden="true">${icon(iconName, { size: 17, strokeWidth: 1.85 })}</span>
@@ -363,6 +368,7 @@ export function renderGlobalDesk() {
             <span class="desk-book-top">
               <span class="desk-book-name">${escapeHtml(disp.shortName)}</span>
               <span class="desk-book-meta">
+                ${skillPillHtml}
                 <span class="desk-book-count">${count > 0 ? escapeHtml(t('dashboard.docsCount', { count })) : escapeHtml(t('desk.unindexedCount'))}</span>
                 ${timeLabel ? `<span class="desk-book-sep" aria-hidden="true">·</span><span class="desk-book-time ${fresh ? 'is-fresh' : ''}">${fresh ? `<span class="desk-fresh-dot" title="${escapeHtml(t('desk.recentlyActive'))}" aria-hidden="true"></span>` : ''}<span>${escapeHtml(timeLabel)}</span></span>` : ''}
               </span>

@@ -353,3 +353,38 @@ func TestWatcher_AllowsAgentSkillDirsOnly(t *testing.T) {
 		return err == nil && treeContainsPath(tr, ".agents/skills/live/SKILL.md")
 	})
 }
+
+func TestWatcher_AsyncStartupAndUtilityRepoSkipsWatch(t *testing.T) {
+	kbDir := t.TempDir()
+	utilDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(kbDir, "a.md"), []byte("# A\n"), 0644)
+	_ = os.WriteFile(filepath.Join(utilDir, "b.md"), []byte("# B\n"), 0644)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	rm := NewRepoManagerWithContext(ctx, []RepoConfig{
+		{ID: "kb", Name: "KB", Path: kbDir, RoutePrefix: "/kb"},
+		{ID: "all-code", Name: "Code Root", Path: utilDir, RoutePrefix: "/files", Role: "utility"},
+	})
+	defer rm.Close()
+
+	rm.StartWatcherAsync(WatchConfig{
+		Mode:       "auto",
+		MaxDirs:    64,
+		DebounceMS: 80,
+		SWRSeconds: 60,
+	}, nil)
+
+	waitUntil(t, 2*time.Second, "kb repo reaches fsnotify asynchronously", func() bool {
+		return rm.IsRepoWatched("kb")
+	})
+
+	active, modes := rm.WatcherStats()
+	if modes["all-code"] != "swr" {
+		t.Fatalf("expected utility repo to skip fsnotify and remain swr, got %q", modes["all-code"])
+	}
+	if active != 1 {
+		t.Fatalf("expected only kb dir watched (1), got %d", active)
+	}
+}

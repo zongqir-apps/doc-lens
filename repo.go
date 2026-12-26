@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -261,6 +262,7 @@ func PruneTreeNode(root *TreeNode, dirPath string, maxDepth int) (*TreeNode, boo
 type RepoSummary struct {
 	RepoConfig
 	DocCount      int   `json:"doc_count"`
+	SkillCount    int   `json:"skill_count,omitempty"`
 	LatestModTime int64 `json:"latest_mod_time"`
 }
 
@@ -284,6 +286,114 @@ func isMetaDocFilename(name string) bool {
 
 func isSkillDocFilename(name string) bool {
 	return strings.EqualFold(strings.TrimSpace(name), "skill.md")
+}
+
+// deriveSkillDisplayName 从 .agents/skills/<name>/SKILL.md 路径提取可读技能名称（避免所有 SKILL.md 撞名显示为 "SKILL"）
+func deriveSkillDisplayName(relPath string) string {
+	norm := strings.Trim(filepath.ToSlash(filepath.Clean(filepath.FromSlash(relPath))), "/")
+	if norm == "" || norm == "." {
+		return ""
+	}
+	segs := strings.Split(norm, "/")
+	if len(segs) < 2 || !isSkillDocFilename(segs[len(segs)-1]) {
+		return ""
+	}
+	dirSegs := segs[:len(segs)-1]
+	idx := 0
+	if idx < len(dirSegs) && isAllowedHiddenDirName(dirSegs[idx]) {
+		idx++
+	}
+	if idx < len(dirSegs) && (strings.EqualFold(dirSegs[idx], "skills") || strings.EqualFold(dirSegs[idx], "skill")) {
+		idx++
+	}
+	rem := dirSegs[idx:]
+	if len(rem) == 0 {
+		return ""
+	}
+	if len(rem) == 1 {
+		return rem[0]
+	}
+	return strings.Join(rem, " / ")
+}
+
+func isAgentSkillDocExt(ext string) bool {
+	switch strings.ToLower(ext) {
+	case ".md", ".markdown", ".mdown", ".html", ".txt", ".pdf":
+		return true
+	default:
+		return false
+	}
+}
+
+func isMarkdownExt(ext string) bool {
+	switch strings.ToLower(ext) {
+	case ".md", ".markdown", ".mdown":
+		return true
+	default:
+		return false
+	}
+}
+
+// extractMarkdownHeadMeta 仅读取 Markdown 文件头部 4KB 提取 Frontmatter (name/title/tags) 与首个 H1，零重依赖
+func extractMarkdownHeadMeta(absPath string) (fmName, fmTitle, h1 string, tags []string) {
+	f, err := os.Open(absPath)
+	if err != nil {
+		return "", "", "", nil
+	}
+	defer f.Close()
+
+	buf, err := io.ReadAll(io.LimitReader(f, 4096))
+	if err != nil || len(buf) == 0 {
+		return "", "", "", nil
+	}
+	text := string(buf)
+	fm, _, body := parseMarkdownFrontmatter(text)
+	if len(fm) > 0 {
+		if s, ok := fm["name"].(string); ok {
+			fmName = strings.TrimSpace(s)
+		}
+		if s, ok := fm["title"].(string); ok {
+			fmTitle = strings.TrimSpace(s)
+		}
+		extractTags := func(v any) {
+			switch tv := v.(type) {
+			case string:
+				for _, part := range strings.Split(tv, ",") {
+					if p := strings.TrimSpace(part); p != "" {
+						tags = append(tags, p)
+					}
+				}
+			case []any:
+				for _, item := range tv {
+					if p := strings.TrimSpace(fmt.Sprint(item)); p != "" {
+						tags = append(tags, p)
+					}
+				}
+			}
+		}
+		if v, ok := fm["tags"]; ok {
+			extractTags(v)
+		} else if v, ok := fm["tag"]; ok {
+			extractTags(v)
+		}
+	}
+
+	inFence := false
+	for _, line := range strings.Split(body, "\n") {
+		trimmed := strings.TrimSpace(strings.TrimRight(line, "\r"))
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			inFence = !inFence
+			continue
+		}
+		if inFence {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "# ") {
+			h1 = strings.TrimSpace(strings.TrimPrefix(trimmed, "# "))
+			break
+		}
+	}
+	return fmName, fmTitle, h1, tags
 }
 
 func isAgentMetaDirPath(relPath string) bool {
@@ -320,7 +430,7 @@ func isSummaryDocExt(ext string) bool {
 	}
 }
 
-// GetRepoSummaries returns repository metadata enriched with cached document counts and latest activity.
+// GetRepoSummaries returns repository metadata enriched with precomputed O(1) document/skill counts and latest activity.
 // Utility repositories (e.g. physical root supersets) are skipped to avoid scanning multi-MB trees on hot paths.
 func (rm *RepoManager) GetRepoSummaries() []RepoSummary {
 	out := make([]RepoSummary, 0, len(rm.repos))
@@ -335,37 +445,9 @@ func (rm *RepoManager) GetRepoSummaries() []RepoSummary {
 			out = append(out, summary)
 			continue
 		}
-		var docCount int
-		var maxNonMeta int64
-		var maxAny int64
-		var walk func(n *TreeNode)
-		walk = func(n *TreeNode) {
-			if n == nil {
-				return
-			}
-			if !n.IsDir {
-				if isSummaryDocExt(n.Ext) {
-					docCount++
-					if n.ModTime > maxAny {
-						maxAny = n.ModTime
-					}
-					if !isMetaDocPath(n.Path) && n.ModTime > maxNonMeta {
-						maxNonMeta = n.ModTime
-					}
-				}
-				return
-			}
-			for _, child := range n.Children {
-				walk(child)
-			}
-		}
-		walk(cached.Root)
-		summary.DocCount = docCount
-		if maxNonMeta > 0 {
-			summary.LatestModTime = maxNonMeta
-		} else {
-			summary.LatestModTime = maxAny
-		}
+		summary.DocCount = cached.Stats.DocCount
+		summary.SkillCount = cached.Stats.SkillCount
+		summary.LatestModTime = cached.Stats.LatestModTime
 		out = append(out, summary)
 	}
 	return out
@@ -396,11 +478,35 @@ type FileContentResponse struct {
 	RoutePrefix    string         `json:"route_prefix"`
 }
 
+type DocMetaEntry struct {
+	ModTime      int64
+	Size         int64
+	DisplayTitle string
+	FMName       string
+	FMTitle      string
+	H1           string
+	Tags         []string
+	IsSkill      bool
+	SkillName    string
+}
+
+type CachedTreeStats struct {
+	DocCount        int
+	SkillCount      int
+	LatestModTime   int64
+	RecentNonMeta   []*TreeNode
+	RecentMeta      []*TreeNode
+	RecentNonSkill  []*TreeNode
+	RecentSkillMeta []*TreeNode
+}
+
 type CachedTree struct {
 	Root      *TreeNode
 	JSONBytes []byte
 	ETag      string
 	ModTime   time.Time
+	Stats     CachedTreeStats
+	DocMeta   map[string]DocMetaEntry
 }
 
 const (
@@ -484,6 +590,9 @@ func newRepoManagerWithOptions(ctx context.Context, repos []RepoConfig, hideAgen
 			if ctx.Err() != nil {
 				return
 			}
+			if isUtilityRepoRole(r.Role) {
+				continue
+			}
 			_, _ = rm.GetCachedTree(r.ID, true)
 		}
 	}()
@@ -491,8 +600,17 @@ func newRepoManagerWithOptions(ctx context.Context, repos []RepoConfig, hideAgen
 	return rm
 }
 
-// StartWatcher 启用预算制 fsnotify 实时目录监听与按需 SWR 双轨保鲜策略
+// StartWatcher 启用预算制 fsnotify 实时目录监听与按需 SWR 双轨保鲜策略（同步注册，适合测试与显式等待场景）
 func (rm *RepoManager) StartWatcher(cfg WatchConfig, onEvent func(repoID, reason string)) {
+	rm.startWatcherWithMode(cfg, onEvent, false)
+}
+
+// StartWatcherAsync 后台异步注册目录监听，服务端口毫秒级立即监听，注册完成前自动以 SWR 兜底
+func (rm *RepoManager) StartWatcherAsync(cfg WatchConfig, onEvent func(repoID, reason string)) {
+	rm.startWatcherWithMode(cfg, onEvent, true)
+}
+
+func (rm *RepoManager) startWatcherWithMode(cfg WatchConfig, onEvent func(repoID, reason string), asyncRegister bool) {
 	if rm == nil {
 		return
 	}
@@ -501,7 +619,7 @@ func (rm *RepoManager) StartWatcher(cfg WatchConfig, onEvent func(repoID, reason
 		rm.swrTTL = time.Duration(cfg.SWRSeconds) * time.Second
 		rm.cacheMu.Unlock()
 	}
-	w := NewRepoWatcher(rm.ctx, rm, cfg, onEvent)
+	w := NewRepoWatcherWithOptions(rm.ctx, rm, cfg, onEvent, asyncRegister)
 	rm.cacheMu.Lock()
 	old := rm.watcher
 	rm.watcher = w
@@ -877,11 +995,19 @@ func (rm *RepoManager) scanAndStoreTree(repo *RepoConfig, forceRefresh bool, swr
 		h := sha256.Sum256(jsonBytes)
 		etag := fmt.Sprintf(`"w_%x"`, h[:12])
 
+		var prevMeta map[string]DocMetaEntry
+		if exists && c != nil {
+			prevMeta = c.DocMeta
+		}
+		stats, docMeta := buildTreeStatsAndMeta(repo, rootNode, prevMeta)
+
 		newCached := &CachedTree{
 			Root:      rootNode,
 			JSONBytes: jsonBytes,
 			ETag:      etag,
 			ModTime:   time.Now(),
+			Stats:     stats,
+			DocMeta:   docMeta,
 		}
 
 		rm.cacheMu.Lock()
@@ -894,6 +1020,130 @@ func (rm *RepoManager) scanAndStoreTree(repo *RepoConfig, forceRefresh bool, swr
 		return nil, scanErr
 	}
 	return v.(*CachedTree), nil
+}
+
+func buildTreeStatsAndMeta(repo *RepoConfig, root *TreeNode, prevMeta map[string]DocMetaEntry) (CachedTreeStats, map[string]DocMetaEntry) {
+	var stats CachedTreeStats
+	if root == nil {
+		return stats, nil
+	}
+	isUtil := isUtilityRepoRole(repo.Role)
+	var docMeta map[string]DocMetaEntry
+	if !isUtil {
+		docMeta = make(map[string]DocMetaEntry)
+	}
+
+	var maxNonMeta int64
+	var maxAny int64
+	var agentSkillEntries int
+	var agentSkillDocs int
+
+	var walk func(n *TreeNode, underTopAgentDir bool)
+	walk = func(n *TreeNode, underTopAgentDir bool) {
+		if n == nil {
+			return
+		}
+		if !n.IsDir {
+			if isSummaryDocExt(n.Ext) {
+				stats.DocCount++
+				if n.ModTime > maxAny {
+					maxAny = n.ModTime
+				}
+				if !isMetaDocPath(n.Path) && n.ModTime > maxNonMeta {
+					maxNonMeta = n.ModTime
+				}
+			}
+			if underTopAgentDir && isAgentSkillDocExt(n.Ext) {
+				agentSkillDocs++
+				if isSkillDocFilename(n.Name) {
+					agentSkillEntries++
+				}
+			}
+			if isMarkdownExt(n.Ext) {
+				if isMetaDocPath(n.Path) {
+					stats.RecentMeta = append(stats.RecentMeta, n)
+				} else {
+					stats.RecentNonMeta = append(stats.RecentNonMeta, n)
+				}
+				if isAgentMetaDirPath(n.Path) || isSkillDocFilename(n.Name) {
+					stats.RecentSkillMeta = append(stats.RecentSkillMeta, n)
+				} else {
+					stats.RecentNonSkill = append(stats.RecentNonSkill, n)
+				}
+				if docMeta != nil {
+					if prev, ok := prevMeta[n.Path]; ok && prev.ModTime == n.ModTime && prev.Size == n.Size {
+						docMeta[n.Path] = prev
+					} else {
+						absPath := filepath.Join(repo.Path, filepath.FromSlash(n.Path))
+						fmName, fmTitle, h1, tags := extractMarkdownHeadMeta(absPath)
+						isSkill := isSkillDocFilename(n.Name)
+						skillName := ""
+						if isSkill {
+							skillName = fmName
+							if skillName == "" {
+								skillName = deriveSkillDisplayName(n.Path)
+							}
+						}
+						displayTitle := ""
+						switch {
+						case isSkill && skillName != "":
+							displayTitle = skillName
+						case fmTitle != "":
+							displayTitle = fmTitle
+						case h1 != "":
+							displayTitle = h1
+						}
+						docMeta[n.Path] = DocMetaEntry{
+							ModTime:      n.ModTime,
+							Size:         n.Size,
+							DisplayTitle: displayTitle,
+							FMName:       fmName,
+							FMTitle:      fmTitle,
+							H1:           h1,
+							Tags:         tags,
+							IsSkill:      isSkill,
+							SkillName:    skillName,
+						}
+					}
+				}
+			}
+			return
+		}
+		for _, child := range n.Children {
+			if child == nil {
+				continue
+			}
+			childUnderAgent := underTopAgentDir
+			if n == root && child.IsDir && isAllowedHiddenDirName(child.Name) {
+				childUnderAgent = true
+			}
+			walk(child, childUnderAgent)
+		}
+	}
+
+	walk(root, false)
+
+	if maxNonMeta > 0 {
+		stats.LatestModTime = maxNonMeta
+	} else {
+		stats.LatestModTime = maxAny
+	}
+	if agentSkillEntries > 0 {
+		stats.SkillCount = agentSkillEntries
+	} else {
+		stats.SkillCount = agentSkillDocs
+	}
+
+	sortDesc := func(list []*TreeNode) {
+		sort.Slice(list, func(i, j int) bool {
+			return list[i].ModTime > list[j].ModTime
+		})
+	}
+	sortDesc(stats.RecentNonMeta)
+	sortDesc(stats.RecentMeta)
+	sortDesc(stats.RecentNonSkill)
+	sortDesc(stats.RecentSkillMeta)
+	return stats, docMeta
 }
 
 func (rm *RepoManager) GetTree(repoID string, forceRefresh bool) (*TreeNode, error) {
@@ -1073,37 +1323,35 @@ func (rm *RepoManager) GetRecentFiles(repoID string, limit int) ([]RecentFileInf
 			continue
 		}
 
-		var collectFiles func(n *TreeNode)
-		collectFiles = func(n *TreeNode) {
-			if n == nil {
-				return
-			}
-			if !n.IsDir {
-				ext := strings.ToLower(n.Ext)
-				if ext == ".md" || ext == ".markdown" || ext == ".mdown" {
-					if repoID == "all" {
-						realKey := filepath.Clean(filepath.Join(repo.Path, filepath.FromSlash(n.Path)))
-						if _, dup := seenRealPaths[realKey]; dup {
-							return
-						}
-						seenRealPaths[realKey] = struct{}{}
-						if isMetaDocPath(n.Path) {
-							metaFiles = append(metaFiles, recentCandidate{node: n, repo: repo})
-							return
-						}
-					} else if isAgentMetaDirPath(n.Path) || isSkillDocFilename(n.Name) {
-						metaFiles = append(metaFiles, recentCandidate{node: n, repo: repo})
-						return
-					}
-					nonMetaFiles = append(nonMetaFiles, recentCandidate{node: n, repo: repo})
+		if repoID == "all" {
+			for _, n := range cached.Stats.RecentNonMeta {
+				realKey := filepath.Clean(filepath.Join(repo.Path, filepath.FromSlash(n.Path)))
+				if _, dup := seenRealPaths[realKey]; dup {
+					continue
 				}
-				return
+				seenRealPaths[realKey] = struct{}{}
+				nonMetaFiles = append(nonMetaFiles, recentCandidate{node: n, repo: repo})
 			}
-			for _, child := range n.Children {
-				collectFiles(child)
+			if len(nonMetaFiles) == 0 {
+				for _, n := range cached.Stats.RecentMeta {
+					realKey := filepath.Clean(filepath.Join(repo.Path, filepath.FromSlash(n.Path)))
+					if _, dup := seenRealPaths[realKey]; dup {
+						continue
+					}
+					seenRealPaths[realKey] = struct{}{}
+					metaFiles = append(metaFiles, recentCandidate{node: n, repo: repo})
+				}
+			}
+		} else {
+			for _, n := range cached.Stats.RecentNonSkill {
+				nonMetaFiles = append(nonMetaFiles, recentCandidate{node: n, repo: repo})
+			}
+			if len(nonMetaFiles) == 0 {
+				for _, n := range cached.Stats.RecentSkillMeta {
+					metaFiles = append(metaFiles, recentCandidate{node: n, repo: repo})
+				}
 			}
 		}
-		collectFiles(cached.Root)
 	}
 
 	chosen := nonMetaFiles

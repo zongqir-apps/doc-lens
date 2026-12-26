@@ -256,7 +256,13 @@ export async function fetchRepoTree(repoID, forceRefresh = false, fetchOpts = {}
     const data = await getStaticTree(repoID, null, fetchOpts.signal || null);
     return { ok: true, status: 200, data };
   }
-  const res = await fetch(`/api/tree?repo=${encodeURIComponent(repoID)}&refresh=${forceRefresh}`, fetchOpts);
+  const { dir = '', maxDepth = 0, ...netOpts } = (fetchOpts && typeof fetchOpts === 'object') ? fetchOpts : {};
+  const params = new URLSearchParams();
+  params.set('repo', repoID);
+  params.set('refresh', forceRefresh ? 'true' : 'false');
+  if (dir) params.set('dir', dir);
+  if (maxDepth > 0) params.set('max_depth', String(maxDepth));
+  const res = await fetch(`/api/tree?${params.toString()}`, netOpts);
   if (res.status === 304) {
     return { ok: true, status: 304, data: null };
   }

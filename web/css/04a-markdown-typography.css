@@ -466,6 +466,27 @@
   color: #94a3b8;
 }
 
+.prop-preview-name {
+  font-family: var(--font-mono);
+  color: #0f766e;
+  background-color: rgba(13, 148, 136, 0.1);
+}
+
+[data-theme="dark"] .prop-preview-name {
+  color: #5eead4;
+  background-color: rgba(45, 212, 191, 0.14);
+}
+
+.prop-preview-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
 .doc-properties-toggle-btn {
   display: inline-flex;
   align-items: center;

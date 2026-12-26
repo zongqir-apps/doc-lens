@@ -24,7 +24,8 @@ const REPO_SEMANTIC_RULES = [
   [/product|design|产品/i, 'layers', 4],
   [/evol|\barch(?:itecture)?\b|架构|演进/i, 'git-branch', 5],
   [/career|grow|职业/i, 'compass', 7],
-  [/research|study|专题|调研/i, 'telescope', 8]
+  [/research|study|专题|调研/i, 'telescope', 8],
+  [/\bskills?\b|技能/i, 'sparkles', 3]
 ];
 
 function matchRepoSemanticRule(repo) {
@@ -46,16 +47,58 @@ export function getRepoIconName(repo) {
 export function getSpecialDocKind(nameOrPath) {
   const raw = String(nameOrPath || '').trim();
   if (!raw) return '';
-  const base = (raw.split('/').pop() || '').toLowerCase();
+  const base = (raw.replace(/\\/g, '/').split('/').pop() || '').toLowerCase();
   if (base === 'readme.md' || base === 'readme.markdown') return 'readme';
   if (base === 'agents.md' || base === 'claude.md') return 'agents';
+  if (base === 'skill.md') return 'skill';
   return '';
+}
+
+export function isSkillDocPath(nameOrPath) {
+  return getSpecialDocKind(nameOrPath) === 'skill';
+}
+
+export function deriveSkillDisplayName(pathOrRelPath) {
+  const raw = String(pathOrRelPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (!raw) return '';
+  const segs = raw.split('/').filter(Boolean);
+  if (segs.length < 2 || !isSkillDocPath(segs[segs.length - 1])) return '';
+  const dirSegs = segs.slice(0, -1);
+  const agentIdx = dirSegs.findIndex((s) => isAgentMetaDirName(s));
+  if (agentIdx >= 0) {
+    let start = agentIdx + 1;
+    if (start < dirSegs.length && /^skills?$/i.test(dirSegs[start])) {
+      start += 1;
+    }
+    const rem = dirSegs.slice(start);
+    if (rem.length > 0) return rem.join(' / ');
+  }
+  const parent = dirSegs[dirSegs.length - 1] || '';
+  if (!parent || isAgentMetaDirName(parent) || /^skills?$/i.test(parent)) return '';
+  return parent;
+}
+
+export function resolveDocDisplayTitle(rawName, pathHint = '', frontmatter = null) {
+  const nameStr = String(rawName || '').trim();
+  const pathStr = String(pathHint || '').trim();
+  const isSkill = isSkillDocPath(nameStr) || isSkillDocPath(pathStr) || /^skill$/i.test(nameStr);
+  if (isSkill) {
+    const fmName = frontmatter && typeof frontmatter.name === 'string' ? frontmatter.name.trim() : '';
+    if (fmName) return fmName;
+    const derived = deriveSkillDisplayName(pathStr || nameStr);
+    if (derived) return derived;
+  }
+  const fmTitle = frontmatter && typeof frontmatter.title === 'string' ? frontmatter.title.trim() : '';
+  if (fmTitle) return fmTitle;
+  const fallbackBase = nameStr || (pathStr.replace(/\\/g, '/').split('/').pop() || '');
+  return fallbackBase.replace(/\.(md|markdown|mdown|html|htm|pdf)$/i, '').replace(/[_]+/g, ' ').trim() || fallbackBase;
 }
 
 export function sortTreeChildrenWithMetaFirst(children) {
   const list = Array.isArray(children) ? children : [];
   const readmes = [];
   const agents = [];
+  const skills = [];
   const others = [];
   for (const child of list) {
     if (!child || child.is_dir) {
@@ -65,9 +108,10 @@ export function sortTreeChildrenWithMetaFirst(children) {
     const kind = getSpecialDocKind(child.name);
     if (kind === 'readme') readmes.push(child);
     else if (kind === 'agents') agents.push(child);
+    else if (kind === 'skill') skills.push(child);
     else others.push(child);
   }
-  const specials = [...readmes, ...agents];
+  const specials = [...readmes, ...agents, ...skills];
   return {
     ordered: [...specials, ...others],
     specialCount: specials.length,

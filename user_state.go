@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -71,14 +72,28 @@ type UserStatePatch struct {
 }
 
 type UserStateManager struct {
-	mu    sync.Mutex
-	file  string
-	state UserState
+	mu            sync.Mutex
+	diskMu        sync.Mutex
+	file          string
+	state         UserState
+	flushDebounce time.Duration
+	dirty         bool
+	writeGen      uint64
+	flushTimer    *time.Timer
+	closed        bool
 }
 
 func NewUserStateManager(stateDir string) *UserStateManager {
+	return NewUserStateManagerWithDebounce(stateDir, 0)
+}
+
+func NewUserStateManagerWithDebounce(stateDir string, debounce time.Duration) *UserStateManager {
+	if debounce < 0 {
+		debounce = 0
+	}
 	um := &UserStateManager{
-		file: filepath.Join(stateDir, "user_state.json"),
+		file:          filepath.Join(stateDir, "user_state.json"),
+		flushDebounce: debounce,
 		state: UserState{
 			Favorites:       []UserFavoriteItem{},
 			RecentReads:     []UserRecentRead{},
@@ -206,14 +221,16 @@ func sanitizeScrollPositions(src map[string]UserScrollPos) map[string]UserScroll
 	return out
 }
 
-func (um *UserStateManager) saveLocked() error {
+func (um *UserStateManager) writeSnapshotToDisk(snap UserState) error {
 	if um.file == "" {
 		return nil
 	}
-	data, err := json.MarshalIndent(um.state, "", "  ")
+	data, err := json.Marshal(snap)
 	if err != nil {
 		return err
 	}
+	um.diskMu.Lock()
+	defer um.diskMu.Unlock()
 	tmp := um.file + ".tmp"
 	if err := os.WriteFile(tmp, data, 0600); err != nil {
 		_ = os.Remove(tmp)
@@ -224,6 +241,52 @@ func (um *UserStateManager) saveLocked() error {
 		return err
 	}
 	return nil
+}
+
+// Flush 将尚未落盘的内存用户状态原子刷入磁盘（不持内存锁执行磁盘 I/O，避免阻塞 Snapshot/Bootstrap）
+func (um *UserStateManager) Flush() error {
+	if um == nil {
+		return nil
+	}
+	um.mu.Lock()
+	if !um.dirty {
+		um.mu.Unlock()
+		return nil
+	}
+	if um.flushTimer != nil {
+		um.flushTimer.Stop()
+		um.flushTimer = nil
+	}
+	snap := cloneUserState(um.state)
+	gen := um.writeGen
+	um.mu.Unlock()
+
+	if err := um.writeSnapshotToDisk(snap); err != nil {
+		slog.Warn("failed to flush user state to disk", "error", err)
+		return err
+	}
+
+	um.mu.Lock()
+	if um.writeGen == gen {
+		um.dirty = false
+	}
+	um.mu.Unlock()
+	return nil
+}
+
+// Close 停止挂起的合并定时器并将脏状态同步刷盘，供服务优雅停机调用
+func (um *UserStateManager) Close() error {
+	if um == nil {
+		return nil
+	}
+	um.mu.Lock()
+	um.closed = true
+	if um.flushTimer != nil {
+		um.flushTimer.Stop()
+		um.flushTimer = nil
+	}
+	um.mu.Unlock()
+	return um.Flush()
 }
 
 func cloneUserState(src UserState) UserState {
@@ -259,7 +322,6 @@ func (um *UserStateManager) Snapshot() UserState {
 
 func (um *UserStateManager) ApplyPatch(patch UserStatePatch) (UserState, error) {
 	um.mu.Lock()
-	defer um.mu.Unlock()
 
 	prev := cloneUserState(um.state)
 	now := time.Now().UnixMilli()
@@ -316,11 +378,45 @@ func (um *UserStateManager) ApplyPatch(patch UserStatePatch) (UserState, error) 
 		}
 	}
 	um.state.UpdatedAt = now
-	if err := um.saveLocked(); err != nil {
-		um.state = prev
+	um.dirty = true
+	um.writeGen++
+	snap := cloneUserState(um.state)
+	debounce := um.flushDebounce
+	isUrgent := patch.Favorites != nil || patch.RecentReads != nil
+
+	if debounce > 0 && !um.closed {
+		delay := debounce
+		if isUrgent && delay > 250*time.Millisecond {
+			delay = 250 * time.Millisecond
+		}
+		if um.flushTimer != nil {
+			um.flushTimer.Stop()
+		}
+		um.flushTimer = time.AfterFunc(delay, func() {
+			_ = um.Flush()
+		})
+		um.mu.Unlock()
+		return snap, nil
+	}
+
+	gen := um.writeGen
+	um.mu.Unlock()
+
+	if err := um.writeSnapshotToDisk(snap); err != nil {
+		um.mu.Lock()
+		if um.writeGen == gen {
+			um.state = prev
+			um.dirty = false
+		}
+		um.mu.Unlock()
 		return UserState{}, err
 	}
-	return cloneUserState(um.state), nil
+	um.mu.Lock()
+	if um.writeGen == gen {
+		um.dirty = false
+	}
+	um.mu.Unlock()
+	return snap, nil
 }
 
 func (a *App) handleUserState(w http.ResponseWriter, r *http.Request) {

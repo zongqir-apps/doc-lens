@@ -606,6 +606,26 @@
   color: var(--text-secondary);
 }
 
+.desk-book-skill-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #0f766e;
+  background: rgba(13, 148, 136, 0.1);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+:root[data-theme="dark"] .desk-book-skill-pill {
+  color: #5eead4;
+  background: rgba(45, 212, 191, 0.14);
+}
+
 .desk-book-desc {
   font-size: 12px;
   line-height: 1.45;

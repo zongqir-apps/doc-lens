@@ -753,6 +753,26 @@
   background: rgba(167, 139, 250, 0.14);
 }
 
+.tree-file-row.is-special-skill .tree-special-icon svg {
+  stroke: #0d9488;
+  opacity: 0.92;
+}
+
+:root[data-theme="dark"] .tree-file-row.is-special-skill .tree-special-icon svg {
+  stroke: #2dd4bf;
+}
+
+.tree-special-badge.is-skill {
+  font-family: var(--font-mono);
+  color: #0f766e;
+  background: rgba(13, 148, 136, 0.11);
+}
+
+:root[data-theme="dark"] .tree-special-badge.is-skill {
+  color: #5eead4;
+  background: rgba(45, 212, 191, 0.14);
+}
+
 /* 紧凑子级缩进（16px/级）与中心竖向导向线：精准垂落于父级 chevron 中心 */
 .tree-children-container {
   padding-left: 6px;

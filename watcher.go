@@ -51,6 +51,10 @@ type RepoWatcher struct {
 var detectUnreliableNotifyFSFn = detectUnreliableNotifyFS
 
 func NewRepoWatcher(parent context.Context, rm *RepoManager, cfg WatchConfig, onEvent func(repoID, reason string)) *RepoWatcher {
+	return NewRepoWatcherWithOptions(parent, rm, cfg, onEvent, false)
+}
+
+func NewRepoWatcherWithOptions(parent context.Context, rm *RepoManager, cfg WatchConfig, onEvent func(repoID, reason string), asyncRegister bool) *RepoWatcher {
 	if parent == nil {
 		parent = context.Background()
 	}
@@ -101,10 +105,23 @@ func NewRepoWatcher(parent context.Context, rm *RepoManager, cfg WatchConfig, on
 	}
 	rw.watcher = fsw
 
-	rw.registerAllRepos()
-
 	rw.wg.Add(1)
-	go rw.eventLoop()
+	go rw.eventLoop(fsw)
+
+	if asyncRegister {
+		rw.wg.Add(1)
+		go func() {
+			defer rw.wg.Done()
+			start := time.Now()
+			rw.registerAllRepos()
+			active, _ := rw.Stats()
+			slog.Info("repo watcher initialization complete",
+				"active_watches", active,
+				"elapsed_ms", time.Since(start).Milliseconds())
+		}()
+	} else {
+		rw.registerAllRepos()
+	}
 	return rw
 }
 
@@ -157,8 +174,11 @@ func isPathIgnoredForRepo(relSlash string, ignoreMap, includeMap map[string]bool
 	return false
 }
 
-// collectWatchableDirs 预扫描某个仓库需要监听的物理目录，一旦所需新增 watch 数超过预算即提前中止
-func (rw *RepoWatcher) collectWatchableDirsLocked(realRoot string, ignoreMap, includeMap map[string]bool, remainingBudget int) ([]string, bool) {
+// collectWatchableDirs 无锁预扫描某个仓库需要监听的物理目录，一旦所需新增 watch 数超过预算或上下文取消即提前中止
+func collectWatchableDirs(ctx context.Context, realRoot string, ignoreMap, includeMap map[string]bool, existingWatched map[string]struct{}, remainingBudget int) ([]string, bool) {
+	if ctx != nil && ctx.Err() != nil {
+		return nil, false
+	}
 	info, err := os.Stat(realRoot)
 	if err != nil || !info.IsDir() {
 		return nil, false
@@ -170,14 +190,14 @@ func (rw *RepoWatcher) collectWatchableDirsLocked(realRoot string, ignoreMap, in
 
 	var walk func(rel string, depth int)
 	walk = func(rel string, depth int) {
-		if overBudget || depth > maxTreeScanDepth {
+		if overBudget || depth > maxTreeScanDepth || (ctx != nil && ctx.Err() != nil) {
 			return
 		}
 		abs := realRoot
 		if rel != "" {
 			abs = filepath.Join(realRoot, rel)
 		}
-		if _, already := rw.watchedDirs[abs]; !already {
+		if _, already := existingWatched[abs]; !already {
 			newNeeded++
 			if newNeeded > remainingBudget {
 				overBudget = true
@@ -194,7 +214,7 @@ func (rw *RepoWatcher) collectWatchableDirsLocked(realRoot string, ignoreMap, in
 			return
 		}
 		for _, entry := range entries {
-			if overBudget {
+			if overBudget || (ctx != nil && ctx.Err() != nil) {
 				return
 			}
 			if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
@@ -216,6 +236,9 @@ func (rw *RepoWatcher) collectWatchableDirsLocked(realRoot string, ignoreMap, in
 	}
 
 	walk("", 0)
+	if ctx != nil && ctx.Err() != nil {
+		return nil, false
+	}
 	if overBudget {
 		return nil, true
 	}
@@ -223,42 +246,91 @@ func (rw *RepoWatcher) collectWatchableDirsLocked(realRoot string, ignoreMap, in
 }
 
 func (rw *RepoWatcher) registerAllRepos() {
-	rw.mu.Lock()
-	defer rw.mu.Unlock()
-	if rw.watcher == nil {
-		return
-	}
-
 	for _, r := range rw.rm.repos {
+		if rw.ctx.Err() != nil {
+			return
+		}
+		rw.mu.Lock()
+		if rw.closed || rw.watcher == nil {
+			rw.mu.Unlock()
+			return
+		}
 		meta := rw.repos[r.ID]
 		if meta == nil {
+			rw.mu.Unlock()
 			continue
 		}
-		// auto 模式下自动识别网络盘/跨宿主机虚拟文件系统（NFS/SMB/CIFS/9p/FUSE/VirtioFS），
-		// 主动降级按需 SWR（默认 60s），避免被误判为 fsnotify 后退化为 30 分钟假死延迟
-		if rw.watchMode == "auto" && detectUnreliableNotifyFSFn != nil {
-			if fsName, unreliable := detectUnreliableNotifyFSFn(meta.realRoot); unreliable {
-				meta.mode = "swr"
-				slog.Info("unreliable inotify filesystem detected; using on-demand SWR (set watch.mode=fsnotify to force)",
-					"repo", r.ID, "fs", fsName, "path", meta.realRoot)
-				continue
-			}
+		// utility 聚合大仓（如 all-code）在非强制 fsnotify 模式下直接走按需 SWR，跳过启动期无意义扫盘
+		if isUtilityRepoRole(r.Role) && rw.watchMode != "fsnotify" {
+			meta.mode = "swr"
+			rw.mu.Unlock()
+			slog.Info("utility repository uses on-demand SWR without watch scan", "repo", r.ID)
+			continue
 		}
+		realRoot := meta.realRoot
+		ignoreMap := meta.ignoreMap
+		includeMap := meta.includeMap
 		remaining := rw.maxDirs - len(rw.watchedDirs)
 		if remaining <= 0 {
 			meta.mode = "swr"
+			rw.mu.Unlock()
 			continue
 		}
+		existingSnap := make(map[string]struct{}, len(rw.watchedDirs))
+		for d := range rw.watchedDirs {
+			existingSnap[d] = struct{}{}
+		}
+		rw.mu.Unlock()
 
-		dirs, overBudget := rw.collectWatchableDirsLocked(meta.realRoot, meta.ignoreMap, meta.includeMap, remaining)
+		// auto 模式下自动识别网络盘/跨宿主机虚拟文件系统（NFS/SMB/CIFS/9p/FUSE/VirtioFS），
+		// 主动降级按需 SWR（默认 60s），避免被误判为 fsnotify 后退化为 30 分钟假死延迟
+		if rw.watchMode == "auto" && detectUnreliableNotifyFSFn != nil {
+			if fsName, unreliable := detectUnreliableNotifyFSFn(realRoot); unreliable {
+				rw.mu.Lock()
+				meta.mode = "swr"
+				rw.mu.Unlock()
+				slog.Info("unreliable inotify filesystem detected; using on-demand SWR (set watch.mode=fsnotify to force)",
+					"repo", r.ID, "fs", fsName, "path", realRoot)
+				continue
+			}
+		}
+
+		dirs, overBudget := collectWatchableDirs(rw.ctx, realRoot, ignoreMap, includeMap, existingSnap, remaining)
+		if rw.ctx.Err() != nil {
+			return
+		}
 		if overBudget {
+			rw.mu.Lock()
 			meta.mode = "swr"
+			rw.mu.Unlock()
 			slog.Info("repo exceeds watch directory budget; using on-demand SWR",
 				"repo", r.ID, "remaining_budget", remaining, "max_dirs", rw.maxDirs)
 			continue
 		}
 		if len(dirs) == 0 {
+			rw.mu.Lock()
 			meta.mode = "swr"
+			rw.mu.Unlock()
+			continue
+		}
+
+		rw.mu.Lock()
+		if rw.closed || rw.watcher == nil {
+			rw.mu.Unlock()
+			return
+		}
+		// 再次校验剩余预算（并发安全兜底）
+		needNew := 0
+		for _, d := range dirs {
+			if rw.watchedDirs[d] == 0 {
+				needNew++
+			}
+		}
+		if len(rw.watchedDirs)+needNew > rw.maxDirs {
+			meta.mode = "swr"
+			rw.mu.Unlock()
+			slog.Info("repo exceeds watch directory budget; using on-demand SWR",
+				"repo", r.ID, "remaining_budget", rw.maxDirs-len(rw.watchedDirs), "max_dirs", rw.maxDirs)
 			continue
 		}
 
@@ -293,26 +365,29 @@ func (rw *RepoWatcher) registerAllRepos() {
 				}
 			}
 			meta.mode = "swr"
+			rw.mu.Unlock()
 			continue
 		}
 
 		meta.mode = "fsnotify"
-		slog.Info("repo watcher registered", "repo", r.ID, "dirs", len(dirs), "total_watches", len(rw.watchedDirs))
+		totalWatches := len(rw.watchedDirs)
+		rw.mu.Unlock()
+		slog.Info("repo watcher registered", "repo", r.ID, "dirs", len(dirs), "total_watches", totalWatches)
 	}
 }
 
-func (rw *RepoWatcher) eventLoop() {
+func (rw *RepoWatcher) eventLoop(fsw *fsnotify.Watcher) {
 	defer rw.wg.Done()
 	for {
 		select {
 		case <-rw.ctx.Done():
 			return
-		case event, ok := <-rw.watcher.Events:
+		case event, ok := <-fsw.Events:
 			if !ok {
 				return
 			}
 			rw.handleEvent(event)
-		case err, ok := <-rw.watcher.Errors:
+		case err, ok := <-fsw.Errors:
 			if !ok {
 				return
 			}
@@ -565,6 +640,7 @@ func (rw *RepoWatcher) Close() {
 		delete(rw.timers, id)
 	}
 	fsw := rw.watcher
+	rw.watcher = nil
 	rw.mu.Unlock()
 
 	rw.cancel()

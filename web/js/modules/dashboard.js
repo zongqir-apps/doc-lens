@@ -3,7 +3,7 @@ import { notifyExcerptsDocChanged } from './excerpts-ui.js';
 import { renderListenCurrentDocCard } from './listen-queue.js';
 import { openMobileSidebar } from './preferences.js';
 import { routeTo } from './reader.js';
-import { getRepoAccent, getRepoIconName, getSpecialDocKind, isAgentMetaDirName, parseRepoDisplay } from './repo-meta.js';
+import { getRepoAccent, getRepoIconName, getSpecialDocKind, isAgentMetaDirName, parseRepoDisplay, resolveDocDisplayTitle } from './repo-meta.js';
 import { openQuickSearchModal } from './search.js';
 import { el, state } from './state.js';
 import { buildHomeToc } from './toc.js';
@@ -378,7 +378,7 @@ export function renderWelcomeDashboard() {
       ? Math.round(Math.max(0, Math.min(1, savedScroll.ratio)) * 100)
       : 0;
     const showProgress = pct >= 3 && pct <= 99;
-    const cleanLastName = cleanDocTitle(lastRead.name || lastRead.path.split('/').pop() || '');
+    const cleanLastName = resolveDocDisplayTitle(lastRead.name, lastRead.path);
     lastReadStripHtml = `
       <div class="monograph-resume-strip" id="welcomeLastReadCard" role="button" tabindex="0" data-path="${escapeHtml(lastRead.path)}">
         <div class="monograph-resume-left">

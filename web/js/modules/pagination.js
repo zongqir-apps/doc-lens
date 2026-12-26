@@ -1,5 +1,6 @@
 import { icon } from './icons.js';
 import { prefetchDocument, routeTo } from './reader.js';
+import { resolveDocDisplayTitle } from './repo-meta.js';
 import { el, state } from './state.js';
 import { getStoredTree, loadTree } from './tree.js';
 import { cleanDocTitle, escapeHtml, joinRoute, safeDecodeURIComponent } from './utils.js';
@@ -61,8 +62,9 @@ function updateHeaderPaginationButtons(prevDoc, nextDoc) {
   let prevBtnHtml = '';
   if (prevDoc) {
     const prevLabel = t('article.prevDoc');
+    const prevTitle = resolveDocDisplayTitle(prevDoc.name, prevDoc.path || prevDoc.fullRoute);
     prevBtnHtml = `
-      <button class="btn-ghost btn-ghost-icon header-nav-btn" id="headerPrevDocBtn" aria-label="${escapeHtml(prevLabel)}: ${escapeHtml(cleanDocTitle(prevDoc.name))}" title="${escapeHtml(prevLabel)}: ${escapeHtml(cleanDocTitle(prevDoc.name))}">
+      <button class="btn-ghost btn-ghost-icon header-nav-btn" id="headerPrevDocBtn" aria-label="${escapeHtml(prevLabel)}: ${escapeHtml(prevTitle)}" title="${escapeHtml(prevLabel)}: ${escapeHtml(prevTitle)}">
         ${icon('chevron-left', { size: 14, strokeWidth: 2.2 })}
       </button>
     `;
@@ -71,8 +73,9 @@ function updateHeaderPaginationButtons(prevDoc, nextDoc) {
   let nextBtnHtml = '';
   if (nextDoc) {
     const nextLabel = t('article.nextDoc');
+    const nextTitle = resolveDocDisplayTitle(nextDoc.name, nextDoc.path || nextDoc.fullRoute);
     nextBtnHtml = `
-      <button class="btn-ghost btn-ghost-icon header-nav-btn" id="headerNextDocBtn" aria-label="${escapeHtml(nextLabel)}: ${escapeHtml(cleanDocTitle(nextDoc.name))}" title="${escapeHtml(nextLabel)}: ${escapeHtml(cleanDocTitle(nextDoc.name))}">
+      <button class="btn-ghost btn-ghost-icon header-nav-btn" id="headerNextDocBtn" aria-label="${escapeHtml(nextLabel)}: ${escapeHtml(nextTitle)}" title="${escapeHtml(nextLabel)}: ${escapeHtml(nextTitle)}">
         ${icon('chevron-right', { size: 14, strokeWidth: 2.2 })}
       </button>
     `;
@@ -218,14 +221,15 @@ export async function renderDocPagination() {
   const nextLabel = t('article.nextDoc');
   let html = '';
   if (prevDoc) {
+    const prevTitle = resolveDocDisplayTitle(prevDoc.name, prevDoc.path || prevDoc.fullRoute);
     html += `
       <div class="doc-pagination-card-wrapper doc-pagination-prev-wrapper">
-        <a href="${escapeHtml(prevDoc.fullRoute)}" class="doc-pagination-card doc-pagination-prev" title="${escapeHtml(prevLabel)}: ${escapeHtml(prevDoc.name)}">
+        <a href="${escapeHtml(prevDoc.fullRoute)}" class="doc-pagination-card doc-pagination-prev" title="${escapeHtml(prevLabel)}: ${escapeHtml(prevTitle)}">
           <div class="doc-pagination-header">
             ${icon('arrow-left', { size: 14, strokeWidth: 2.5, className: 'doc-pagination-arrow' })}
             <span class="doc-pagination-label">${escapeHtml(prevLabel)}</span>
           </div>
-          <div class="doc-pagination-title">${escapeHtml(cleanDocTitle(prevDoc.name))}</div>
+          <div class="doc-pagination-title">${escapeHtml(prevTitle)}</div>
         </a>
       </div>
     `;
@@ -234,14 +238,15 @@ export async function renderDocPagination() {
   }
 
   if (nextDoc) {
+    const nextTitle = resolveDocDisplayTitle(nextDoc.name, nextDoc.path || nextDoc.fullRoute);
     html += `
       <div class="doc-pagination-card-wrapper doc-pagination-next-wrapper">
-        <a href="${escapeHtml(nextDoc.fullRoute)}" class="doc-pagination-card doc-pagination-next" title="${escapeHtml(nextLabel)}: ${escapeHtml(nextDoc.name)}">
+        <a href="${escapeHtml(nextDoc.fullRoute)}" class="doc-pagination-card doc-pagination-next" title="${escapeHtml(nextLabel)}: ${escapeHtml(nextTitle)}">
           <div class="doc-pagination-header">
             <span class="doc-pagination-label">${escapeHtml(nextLabel)}</span>
             ${icon('arrow-right', { size: 14, strokeWidth: 2.5, className: 'doc-pagination-arrow' })}
           </div>
-          <div class="doc-pagination-title">${escapeHtml(cleanDocTitle(nextDoc.name))}</div>
+          <div class="doc-pagination-title">${escapeHtml(nextTitle)}</div>
         </a>
       </div>
     `;

@@ -315,6 +315,8 @@ async function assertGlobalDesk(page, label, { isDesktop }) {
   assert.equal(desk.fabDisplay, 'none', `[${label}] FAB must stay hidden on global desk`);
   assert.deepEqual(desk.rawSlashMetas, [], `[${label}] desk feed meta leaked raw slash: ${JSON.stringify(desk.rawSlashMetas)}`);
   assert.ok(desk.railOverflow && desk.railOverflow.scrollW <= desk.railOverflow.clientW + 1, `[${label}] desk filter rail clipped horizontally: ${JSON.stringify(desk.railOverflow)}`);
+  const skillPillCount = await page.evaluate(`document.querySelectorAll('.desk-book-skill-pill').length`);
+  assert.ok(skillPillCount >= 1, `[${label}] global desk should display skill pill badge on repos with skills (got ${skillPillCount})`);
   if (isDesktop) {
     await page.waitFor(`(() => { const s = document.getElementById('sidebar'); return Boolean(s && (getComputedStyle(s).display === 'none' || s.getBoundingClientRect().width < 2)); })()`, 2000).catch(() => {});
     const sidebarHidden = await page.evaluate(`(() => { const s = document.getElementById('sidebar'); return Boolean(s && (getComputedStyle(s).display === 'none' || s.getBoundingClientRect().width < 2)); })()`);
@@ -420,6 +422,52 @@ async function assertMonographViews(page, baseUrl, label, { isMobile, screenshot
   await waitRouteReady(page, `document.querySelectorAll('.monograph-chapter').length > 0`, `${label}:research_flow`);
   const rfChapters = await page.evaluate(`Array.from(document.querySelectorAll('.monograph-ch-name')).map((h) => h.textContent.trim())`);
   assert.deepEqual(rfChapters, ['topic-a', 'topic-b'], `[${label}] research_flow dossier/ must auto-unwrap into topic-a, topic-b`);
+
+  // Verify SKILL.md reading page: semantic tab title, SKILL badge, copy button, and Frontmatter preview
+  await page.navigate(`${baseUrl}/world_lens/.agents/skills/policy-decoder/SKILL.md`);
+  await waitRouteReady(page, `document.querySelector('.article-special-badge.is-skill') !== null`, `${label}:skill-doc`);
+  const skillDocInfo = await page.evaluate(`(() => {
+    const badge = document.querySelector('.article-special-badge.is-skill')?.textContent?.trim() || '';
+    const copyBtn = document.querySelector('#copyAgentsRawBtn.btn-skill-copy')?.textContent?.trim() || '';
+    const fmName = document.querySelector('.doc-properties-card .prop-preview-name')?.textContent?.trim() || '';
+    const fmDesc = document.querySelector('.doc-properties-card .prop-preview-desc')?.textContent?.trim() || '';
+    return { title: document.title, badge, copyBtn, fmName, fmDesc };
+  })()`);
+  assert.ok(skillDocInfo.title.includes('policy-decoder') && !skillDocInfo.title.startsWith('SKILL -'), `[${label}] SKILL.md tab title must resolve to skill name, got: ${skillDocInfo.title}`);
+  assert.ok(skillDocInfo.badge.includes('policy-decoder'), `[${label}] SKILL.md badge missing skill name: ${skillDocInfo.badge}`);
+  assert.ok(skillDocInfo.copyBtn.length > 0, `[${label}] SKILL.md copy button missing`);
+  assert.equal(skillDocInfo.fmName, 'policy-decoder', `[${label}] SKILL.md frontmatter collapsed preview missing name`);
+  assert.ok(skillDocInfo.fmDesc.includes('政策解读'), `[${label}] SKILL.md frontmatter collapsed preview missing description: ${skillDocInfo.fmDesc}`);
+  if (screenshotPath && !isMobile) {
+    await page.screenshot(screenshotPath.replace(/\.png$/, '-skill-doc.png'));
+  }
+
+  // Verify global quick search resolves SKILL.md as semantic skill title with SKILL badge
+  if (!isMobile) {
+    await page.evaluate(`document.getElementById('quickSearchBtn')?.click()`);
+    await page.waitFor(`document.getElementById('searchModal')?.classList.contains('open')`, 4000);
+    await page.evaluate(`(() => {
+      const inp = document.getElementById('modalSearchInput');
+      if (inp) { inp.value = 'policy-decoder'; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+    })()`);
+    await page.waitFor(`document.querySelectorAll('#modalSearchResults .search-item-skill-tag').length > 0`, 5000);
+    const searchSkillInfo = await page.evaluate(`(() => {
+      const first = document.querySelector('#modalSearchResults .search-result-item');
+      return {
+        text: first ? first.textContent.trim() : '',
+        hasTag: Boolean(first && first.querySelector('.search-item-skill-tag'))
+      };
+    })()`);
+    assert.equal(searchSkillInfo.hasTag, true, `[${label}] search result for policy-decoder missing SKILL tag`);
+    assert.ok(searchSkillInfo.text.includes('policy-decoder'), `[${label}] search result missing skill title: ${searchSkillInfo.text}`);
+    await page.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await page.waitFor(`!document.getElementById('searchModal')?.classList.contains('open')`, 4000);
+
+    // Verify utility repo (all-code) lazy subtree expansion on deep route
+    await page.navigate(`${baseUrl}/files/level1/level2/level3/deep-doc.md`);
+    await waitRouteReady(page, `document.getElementById('articleBody')?.textContent?.includes('Deep Utility Doc')`, `${label}:utility-lazy-doc`);
+    await page.waitFor(`document.querySelector('.tree-file-row[data-path="level1/level2/level3/deep-doc.md"]') !== null`, 5000);
+  }
 }
 
 async function waitForMermaidSvgs(page, expectedCount, timeoutMs = 18000) {

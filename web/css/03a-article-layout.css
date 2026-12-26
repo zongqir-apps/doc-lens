@@ -106,12 +106,31 @@
   background: rgba(167, 139, 250, 0.15);
 }
 
+.article-special-badge.is-skill {
+  font-family: var(--font-mono);
+  color: #0f766e;
+  background: rgba(13, 148, 136, 0.11);
+}
+
+:root[data-theme="dark"] .article-special-badge.is-skill {
+  color: #5eead4;
+  background: rgba(45, 212, 191, 0.15);
+}
+
 .article-actions .btn-agents-copy {
   color: #7c63e6;
 }
 
 :root[data-theme="dark"] .article-actions .btn-agents-copy {
   color: #b49cff;
+}
+
+.article-actions .btn-skill-copy {
+  color: #0f766e;
+}
+
+:root[data-theme="dark"] .article-actions .btn-skill-copy {
+  color: #5eead4;
 }
 
 .article-actions {

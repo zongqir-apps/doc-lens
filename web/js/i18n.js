@@ -11,26 +11,43 @@
 
   let enLoadPromise = null;
 
-  function resolveEnDictUrl() {
-    let url = '/js/i18n-en.js';
+  function resolveAssetUrl(basePath) {
+    let url = basePath;
     try {
       const meta = document.querySelector('meta[name="doclens-asset-hashes"]');
       if (meta && meta.content) {
         const map = JSON.parse(meta.content);
-        if (map && map['/js/i18n-en.js']) {
-          url += '?v=' + encodeURIComponent(map['/js/i18n-en.js']);
+        if (map && map[basePath]) {
+          url += '?v=' + encodeURIComponent(map[basePath]);
         }
       }
     } catch (_) {}
     return url;
   }
 
+  function loadScriptOnce(basePath) {
+    return new Promise(function(resolve) {
+      const s = document.createElement('script');
+      s.src = resolveAssetUrl(basePath);
+      s.setAttribute('data-cfasync', 'false');
+      s.async = true;
+      s.onload = function() { resolve(true); };
+      s.onerror = function() { resolve(false); };
+      (document.head || document.documentElement).appendChild(s);
+    });
+  }
+
+  function hasCompleteEnDict() {
+    const d = window.__DOCLENS_I18N_EN__;
+    return !!(d && d.common && d.share && d.excerpts);
+  }
+
   function loadEnDict() {
-    if (window.__DOCLENS_I18N_EN__) {
+    if (hasCompleteEnDict()) {
       TRANSLATIONS['en-US'] = window.__DOCLENS_I18N_EN__;
       return Promise.resolve(TRANSLATIONS['en-US']);
     }
-    if (TRANSLATIONS['en-US']) {
+    if (TRANSLATIONS['en-US'] && TRANSLATIONS['en-US'].common && TRANSLATIONS['en-US'].share) {
       return Promise.resolve(TRANSLATIONS['en-US']);
     }
     if (enLoadPromise) {
@@ -49,20 +66,15 @@
       });
       return enLoadPromise;
     }
-    enLoadPromise = new Promise(function(resolve) {
-      const s = document.createElement('script');
-      s.src = resolveEnDictUrl();
-      s.setAttribute('data-cfasync', 'false');
-      s.async = true;
-      s.onload = function() {
-        TRANSLATIONS['en-US'] = window.__DOCLENS_I18N_EN__ || {};
-        resolve(TRANSLATIONS['en-US']);
-      };
-      s.onerror = function() {
-        enLoadPromise = null;
-        resolve({});
-      };
-      (document.head || document.documentElement).appendChild(s);
+    enLoadPromise = Promise.all([
+      loadScriptOnce('/js/i18n-en.js'),
+      loadScriptOnce('/js/i18n-en-extra.js')
+    ]).then(function() {
+      TRANSLATIONS['en-US'] = window.__DOCLENS_I18N_EN__ || {};
+      return TRANSLATIONS['en-US'];
+    }).catch(function() {
+      enLoadPromise = null;
+      return {};
     });
     return enLoadPromise;
   }

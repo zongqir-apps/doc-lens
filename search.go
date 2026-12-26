@@ -19,21 +19,28 @@ type SearchResultItem struct {
 	RepoName   string `json:"repo_name"`
 	Path       string `json:"path"`        // 相对路径
 	FullRoute  string `json:"full_route"`  // 前端路由地址，如 /notes/guide.md
-	Title      string `json:"title"`       // 提取的 Markdown 标题或文件名
-	Snippet    string `json:"snippet"`     // 命中的上下文摘要
+	Title      string `json:"title"`       // 提取的 Markdown 标题、技能名或文件名
+	Snippet    string `json:"snippet"`     // 命中的上下文摘要或 H1/标签命中提示
 	LineNumber int    `json:"line_number"` // 命中行号 (正文检索模式)
 	Ext        string `json:"ext"`         // 扩展名
 	ModTime    int64  `json:"mod_time"`
+	IsSkill    bool   `json:"is_skill,omitempty"`
+	SkillName  string `json:"skill_name,omitempty"`
 	Score      int    `json:"-"`
 }
 
-// Search 执行标题/路径快速匹配或正文全文检索
+// Search 执行标题/路径快速匹配或正文全文检索（跨全库默认排除 utility 代码聚合仓）
 func (rm *RepoManager) Search(repoID string, query string, mode string, limit int) ([]SearchResultItem, error) {
-	return rm.SearchContext(context.Background(), repoID, query, mode, limit)
+	return rm.SearchWithOptions(context.Background(), repoID, query, mode, limit, false)
 }
 
 // SearchContext 支持透传请求上下文，前端 AbortController 取消或连接断开时立即终止磁盘扫描工作池
 func (rm *RepoManager) SearchContext(ctx context.Context, repoID string, query string, mode string, limit int) ([]SearchResultItem, error) {
+	return rm.SearchWithOptions(ctx, repoID, query, mode, limit, false)
+}
+
+// SearchWithOptions 支持显式控制跨全库检索是否包含 utility 仓库（如 all-code 代码总览）
+func (rm *RepoManager) SearchWithOptions(ctx context.Context, repoID string, query string, mode string, limit int, includeUtility bool) ([]SearchResultItem, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -57,7 +64,15 @@ func (rm *RepoManager) SearchContext(ctx context.Context, repoID string, query s
 		targetRepos = append(targetRepos, repo)
 	} else {
 		for i := range rm.repos {
+			if !includeUtility && isUtilityRepoRole(rm.repos[i].Role) {
+				continue
+			}
 			targetRepos = append(targetRepos, &rm.repos[i])
+		}
+		if len(targetRepos) == 0 {
+			for i := range rm.repos {
+				targetRepos = append(targetRepos, &rm.repos[i])
+			}
 		}
 	}
 
@@ -67,7 +82,33 @@ func (rm *RepoManager) SearchContext(ctx context.Context, repoID string, query s
 	return rm.searchTitlesAndPaths(targetRepos, q, limit)
 }
 
-// searchTitlesAndPaths 从内存缓存树中毫秒级检索标题与路径（精确/前缀/包含优先 + sahilm/fuzzy 模糊回退）
+func resolveNodeMetaForSearch(node *TreeNode, docMeta map[string]DocMetaEntry) (title string, isSkill bool, skillName string, meta DocMetaEntry, hasMeta bool) {
+	if docMeta != nil {
+		if m, ok := docMeta[node.Path]; ok {
+			meta = m
+			hasMeta = true
+		}
+	}
+	rawExt := filepath.Ext(node.Name)
+	baseTitle := node.Name
+	if rawExt != "" {
+		baseTitle = strings.TrimSuffix(node.Name, rawExt)
+	}
+	isSkill = isSkillDocFilename(node.Name)
+	if isSkill {
+		if hasMeta && meta.SkillName != "" {
+			skillName = meta.SkillName
+		} else {
+			skillName = deriveSkillDisplayName(node.Path)
+		}
+		if skillName != "" {
+			return skillName, true, skillName, meta, hasMeta
+		}
+	}
+	return baseTitle, isSkill, skillName, meta, hasMeta
+}
+
+// searchTitlesAndPaths 从内存缓存树与轻量元索引中毫秒级检索标题/H1/Frontmatter/Skill 名与路径
 func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, limit int) ([]SearchResultItem, error) {
 	results := make([]SearchResultItem, 0)
 	lowerQ := strings.ToLower(query)
@@ -81,27 +122,25 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 	var fuzzyPool []fuzzyCandidate
 	enableFuzzy := len([]rune(lowerQ)) >= 2
 
-	buildItem := func(repo *RepoConfig, node *TreeNode, score int) SearchResultItem {
+	buildItem := func(repo *RepoConfig, node *TreeNode, title string, isSkill bool, skillName string, snippet string, score int) SearchResultItem {
 		cleanPath := strings.TrimPrefix(filepath.ToSlash(node.Path), "/")
 		cleanPrefix := "/" + strings.Trim(repo.RoutePrefix, "/")
 		fullRoute := cleanPrefix + "/" + cleanPath
 		if cleanPrefix == "/" {
 			fullRoute = "/" + cleanPath
 		}
-		title := node.Name
-		rawExt := filepath.Ext(node.Name)
-		ext := strings.ToLower(rawExt)
-		if rawExt != "" {
-			title = strings.TrimSuffix(node.Name, rawExt)
-		}
+		ext := strings.ToLower(filepath.Ext(node.Name))
 		return SearchResultItem{
 			RepoID:    repo.ID,
 			RepoName:  repo.Name,
 			Path:      cleanPath,
 			FullRoute: fullRoute,
 			Title:     title,
+			Snippet:   snippet,
 			Ext:       ext,
 			ModTime:   node.ModTime,
+			IsSkill:   isSkill,
+			SkillName: skillName,
 			Score:     score,
 		}
 	}
@@ -118,6 +157,7 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 		if err != nil || cached == nil || cached.Root == nil {
 			continue
 		}
+		docMeta := cached.DocMeta
 
 		var collect func(node *TreeNode)
 		collect = func(node *TreeNode) {
@@ -131,44 +171,105 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 				}
 				seenRealPaths[realKey] = struct{}{}
 
+				displayTitle, isSkill, skillName, meta, hasMeta := resolveNodeMetaForSearch(node, docMeta)
 				nameLower := strings.ToLower(node.Name)
+				titleLower := strings.ToLower(displayTitle)
 				pathLower := strings.ToLower(node.Path)
+				h1Lower := strings.ToLower(meta.H1)
+				fmTitleLower := strings.ToLower(meta.FMTitle)
+				fmNameLower := strings.ToLower(meta.FMName)
+				tagsJoined := strings.Join(meta.Tags, " · ")
+				tagsLower := strings.ToLower(tagsJoined)
 
 				score := 0
-				if nameLower == lowerQ {
-					score = 1000 // 文件名完全一致
-				} else if strings.HasPrefix(nameLower, lowerQ) {
-					score = 800 // 文件名前缀匹配
-				} else if strings.Contains(nameLower, lowerQ) {
-					score = 600 // 文件名包含
-				} else if strings.Contains(pathLower, lowerQ) {
-					score = 300 // 路径包含
-				} else if len(terms) > 1 {
-					allInName := true
+				snippet := ""
+
+				switch {
+				case nameLower == lowerQ || titleLower == lowerQ:
+					score = 1000
+				case strings.HasPrefix(nameLower, lowerQ) || strings.HasPrefix(titleLower, lowerQ):
+					score = 800
+				case (fmTitleLower != "" && fmTitleLower == lowerQ) || (h1Lower != "" && h1Lower == lowerQ):
+					score = 920
+					if meta.FMTitle != "" {
+						snippet = meta.FMTitle
+					} else {
+						snippet = meta.H1
+					}
+				case (fmTitleLower != "" && strings.HasPrefix(fmTitleLower, lowerQ)) || (h1Lower != "" && strings.HasPrefix(h1Lower, lowerQ)):
+					score = 760
+					if meta.FMTitle != "" && strings.HasPrefix(fmTitleLower, lowerQ) {
+						snippet = meta.FMTitle
+					} else {
+						snippet = meta.H1
+					}
+				case strings.Contains(nameLower, lowerQ) || strings.Contains(titleLower, lowerQ):
+					score = 620
+				case (fmTitleLower != "" && strings.Contains(fmTitleLower, lowerQ)) || (h1Lower != "" && strings.Contains(h1Lower, lowerQ)) || (fmNameLower != "" && strings.Contains(fmNameLower, lowerQ)):
+					score = 580
+					if meta.FMTitle != "" && strings.Contains(fmTitleLower, lowerQ) {
+						snippet = meta.FMTitle
+					} else if meta.H1 != "" && strings.Contains(h1Lower, lowerQ) {
+						snippet = meta.H1
+					} else {
+						snippet = meta.FMName
+					}
+				case tagsLower != "" && strings.Contains(tagsLower, lowerQ):
+					score = 520
+					snippet = "tags: " + tagsJoined
+				case strings.Contains(pathLower, lowerQ):
+					score = 320
+				case len(terms) > 1:
+					metaSearchSpace := titleLower + " " + nameLower + " " + fmTitleLower + " " + h1Lower + " " + fmNameLower + " " + tagsLower
+					allInTitle := true
+					allInMeta := true
 					allInPath := true
 					for _, t := range terms {
-						if !strings.Contains(nameLower, t) {
-							allInName = false
+						if !strings.Contains(nameLower, t) && !strings.Contains(titleLower, t) {
+							allInTitle = false
 						}
-						if !strings.Contains(pathLower, t) && !strings.Contains(nameLower, t) {
+						if !strings.Contains(metaSearchSpace, t) {
+							allInMeta = false
+						}
+						if !strings.Contains(pathLower, t) && !strings.Contains(metaSearchSpace, t) {
 							allInPath = false
 							break
 						}
 					}
-					if allInName {
-						score = 500
+					if allInTitle {
+						score = 520
+					} else if allInMeta {
+						score = 480
+						if meta.H1 != "" {
+							snippet = meta.H1
+						} else if meta.FMTitle != "" {
+							snippet = meta.FMTitle
+						} else if tagsJoined != "" {
+							snippet = "tags: " + tagsJoined
+						}
 					} else if allInPath {
-						score = 280
+						score = 290
 					}
 				}
 
+				if isSkill && snippet == "" && hasMeta && meta.H1 != "" && !strings.EqualFold(meta.H1, displayTitle) {
+					snippet = meta.H1
+				}
+
 				if score > 0 {
-					results = append(results, buildItem(repo, node, score))
+					results = append(results, buildItem(repo, node, displayTitle, isSkill, skillName, snippet, score))
 				} else if enableFuzzy {
-					item := buildItem(repo, node, 0)
+					item := buildItem(repo, node, displayTitle, isSkill, skillName, "", 0)
+					target := displayTitle + " " + item.Path
+					if meta.H1 != "" {
+						target += " " + meta.H1
+					}
+					if meta.FMTitle != "" {
+						target += " " + meta.FMTitle
+					}
 					fuzzyPool = append(fuzzyPool, fuzzyCandidate{
 						item:   item,
-						target: item.Title + " " + item.Path,
+						target: target,
 					})
 				}
 			}
@@ -217,11 +318,14 @@ func (rm *RepoManager) searchTitlesAndPaths(repos []*RepoConfig, query string, l
 }
 
 type contentSearchCandidate struct {
-	repo *RepoConfig
-	node *TreeNode
+	repo     *RepoConfig
+	node     *TreeNode
+	meta     DocMetaEntry
+	hasMeta  bool
+	priority int
 }
 
-// searchContent 按最新修改时间优先 + 并发工作池在白名单文档中扫描正文并评分排序
+// searchContent 按元索引命中优先 + 最新修改时间优先 + 并发工作池在白名单文档中扫描正文并评分排序
 func (rm *RepoManager) searchContent(parentCtx context.Context, repos []*RepoConfig, query string, limit int) ([]SearchResultItem, error) {
 	if parentCtx == nil {
 		parentCtx = context.Background()
@@ -230,6 +334,7 @@ func (rm *RepoManager) searchContent(parentCtx context.Context, repos []*RepoCon
 	defer cancel()
 
 	lowerQ := strings.ToLower(query)
+	terms := strings.Fields(lowerQ)
 
 	// 按物理根路径深度降序排序，确保跨库去重时优先保留专属子仓而非父级聚合仓
 	orderedRepos := make([]*RepoConfig, len(repos))
@@ -245,6 +350,7 @@ func (rm *RepoManager) searchContent(parentCtx context.Context, repos []*RepoCon
 		if err != nil || cached == nil || cached.Root == nil {
 			continue
 		}
+		docMeta := cached.DocMeta
 
 		var collectDocNodes func(node *TreeNode)
 		collectDocNodes = func(node *TreeNode) {
@@ -259,7 +365,33 @@ func (rm *RepoManager) searchContent(parentCtx context.Context, repos []*RepoCon
 					realKey := filepath.Clean(filepath.Join(repo.Path, filepath.FromSlash(node.Path)))
 					if _, dup := seenRealPaths[realKey]; !dup {
 						seenRealPaths[realKey] = struct{}{}
-						candidates = append(candidates, contentSearchCandidate{repo: repo, node: node})
+						var meta DocMetaEntry
+						var hasMeta bool
+						if docMeta != nil {
+							meta, hasMeta = docMeta[node.Path]
+						}
+						prio := 0
+						hay := strings.ToLower(node.Name + " " + node.Path)
+						if hasMeta {
+							hay += " " + strings.ToLower(meta.DisplayTitle+" "+meta.H1+" "+meta.FMTitle+" "+meta.FMName+" "+strings.Join(meta.Tags, " "))
+						}
+						if strings.Contains(hay, lowerQ) {
+							prio = 2
+						} else if len(terms) > 1 {
+							for _, t := range terms {
+								if strings.Contains(hay, t) {
+									prio = 1
+									break
+								}
+							}
+						}
+						candidates = append(candidates, contentSearchCandidate{
+							repo:     repo,
+							node:     node,
+							meta:     meta,
+							hasMeta:  hasMeta,
+							priority: prio,
+						})
 					}
 				}
 			}
@@ -270,8 +402,11 @@ func (rm *RepoManager) searchContent(parentCtx context.Context, repos []*RepoCon
 		collectDocNodes(cached.Root)
 	}
 
-	// 按最近修改时间倒序扫描，避免字典序靠后仓库/新文章被提前截断饿死
+	// 元数据（文件名/路径/H1/Frontmatter/Skill 名）命中的老文档优先入池，防止被近期边缘词截断饿死
 	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].priority != candidates[j].priority {
+			return candidates[i].priority > candidates[j].priority
+		}
 		return candidates[i].node.ModTime > candidates[j].node.ModTime
 	})
 
@@ -306,6 +441,21 @@ func (rm *RepoManager) searchContent(parentCtx context.Context, repos []*RepoCon
 			item, found := scanFileForQuery(ctx, cand.repo, cand.node, absPath, lowerQ)
 			if !found {
 				continue
+			}
+			if isSkillDocFilename(cand.node.Name) {
+				item.IsSkill = true
+				sn := ""
+				if cand.hasMeta && cand.meta.SkillName != "" {
+					sn = cand.meta.SkillName
+				} else {
+					sn = deriveSkillDisplayName(cand.node.Path)
+				}
+				if sn != "" {
+					item.SkillName = sn
+					if strings.EqualFold(item.Title, "skill") || item.Title == "" {
+						item.Title = sn
+					}
+				}
 			}
 			resMu.Lock()
 			results = append(results, item)

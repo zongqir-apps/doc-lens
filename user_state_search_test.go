@@ -2,13 +2,17 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestUserStatePersistenceAndAPI(t *testing.T) {
@@ -209,5 +213,127 @@ func TestMultiTermSearchAndPDFHandling(t *testing.T) {
 	h.ServeHTTP(wSharePDF, httptest.NewRequest(http.MethodGet, "/api/share/raw?id="+sh.ID+"&file=report.pdf", nil))
 	if wSharePDF.Code != http.StatusForbidden {
 		t.Fatalf("single-doc share must forbid sibling pdf, got %d", wSharePDF.Code)
+	}
+}
+
+func TestUserStateAsyncDebounceAndCloseFlush(t *testing.T) {
+	stateDir := t.TempDir()
+	us := NewUserStateManagerWithDebounce(stateDir, 120*time.Millisecond)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		idx := i
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := us.ApplyPatch(UserStatePatch{
+				ScrollPositions: map[string]UserScrollPos{
+					fmt.Sprintf("/docs/p%d.md", idx): {Top: float64(100 + idx*10), Ratio: 0.4, UpdatedAt: int64(5000 + idx)},
+				},
+			})
+			if err != nil {
+				t.Errorf("concurrent ApplyPatch %d failed: %v", idx, err)
+			}
+			_ = us.Snapshot()
+		}()
+	}
+	wg.Wait()
+
+	// Close 必须同步落盘全部脏状态
+	if err := us.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+
+	reloaded := NewUserStateManager(stateDir).Snapshot()
+	if len(reloaded.ScrollPositions) != 8 {
+		t.Fatalf("expected 8 persisted scroll positions after Close(), got %d", len(reloaded.ScrollPositions))
+	}
+	if reloaded.ScrollPositions["/docs/p7.md"].Top != 170 {
+		t.Fatalf("expected /docs/p7.md top=170, got %+v", reloaded.ScrollPositions["/docs/p7.md"])
+	}
+}
+
+func TestSearchH1FrontmatterSkillTitleUtilityExclusionAndRobotsTxt(t *testing.T) {
+	rootDir := t.TempDir()
+	kbDir := filepath.Join(rootDir, "kb")
+	utilDir := filepath.Join(rootDir, "util")
+	if err := os.MkdirAll(filepath.Join(kbDir, ".agents", "skills", "policy-decoder"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(utilDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	oldTS := time.Now().Add(-48 * time.Hour)
+	if err := os.WriteFile(filepath.Join(kbDir, "01.md"), []byte("---\ntitle: 宏观周期框架\ntags: [流动性, 美联储]\n---\n\n# 货币体系演进\n\n老文章正文包含关键模型。\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(filepath.Join(kbDir, "01.md"), oldTS, oldTS)
+
+	skillContent := "---\nname: policy-decoder\ndescription: 公共政策反向工程协议\n---\n\n# Policy Decoder\n\n五步反向工程闭环。\n"
+	if err := os.WriteFile(filepath.Join(kbDir, ".agents", "skills", "policy-decoder", "SKILL.md"), []byte(skillContent), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(utilDir, "secret-code.go"), []byte("package main\n// UTILITY_ONLY_TOKEN\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	repos := []RepoConfig{
+		{ID: "kb", Name: "知识库 (KB)", Path: kbDir, RoutePrefix: "/kb"},
+		{ID: "all-code", Name: "代码总览 (Root)", Path: utilDir, RoutePrefix: "/files", Role: "utility"},
+	}
+	rm := NewRepoManager(repos)
+	defer rm.Close()
+
+	// 1. RepoSummary 预计算 SkillCount
+	summaries := rm.GetRepoSummaries()
+	if summaries[0].SkillCount != 1 {
+		t.Fatalf("expected kb SkillCount=1, got %d", summaries[0].SkillCount)
+	}
+
+	// 2. SKILL.md 标题语义提取为 policy-decoder 且标注 IsSkill
+	skillRes, err := rm.Search("all", "policy-decoder", "title", 10)
+	if err != nil || len(skillRes) == 0 {
+		t.Fatalf("expected title search for policy-decoder to match, got %+v err=%v", skillRes, err)
+	}
+	if skillRes[0].Title != "policy-decoder" || !skillRes[0].IsSkill || skillRes[0].SkillName != "policy-decoder" {
+		t.Fatalf("expected semantic skill title & IsSkill=true, got %+v", skillRes[0])
+	}
+
+	// 3. H1 / Frontmatter title / tags 均可被 title 模式毫秒级命中
+	for _, q := range []string{"宏观周期框架", "货币体系演进", "美联储"} {
+		res, err := rm.Search("kb", q, "title", 10)
+		if err != nil || len(res) == 0 || res[0].Path != "01.md" {
+			t.Fatalf("expected title search for %q to match 01.md, got %+v err=%v", q, res, err)
+		}
+	}
+
+	// 4. repo=all 默认剥离 utility 仓，includeUtility=true 才包含
+	defRes, err := rm.Search("all", "UTILITY_ONLY_TOKEN", "content", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(defRes) != 0 {
+		t.Fatalf("expected repo=all to exclude utility repo by default, got %+v", defRes)
+	}
+	withUtilRes, err := rm.SearchWithOptions(context.Background(), "all", "UTILITY_ONLY_TOKEN", "content", 10, true)
+	if err != nil || len(withUtilRes) != 1 || withUtilRes[0].RepoID != "all-code" {
+		t.Fatalf("expected includeUtility=true to find utility repo match, got %+v err=%v", withUtilRes, err)
+	}
+
+	// 5. GET /robots.txt 返回纯文本 Disallow: / 而非 SPA index.html
+	app := &App{
+		cfg:      &Config{Repositories: repos, Auth: AuthConfig{SessionSecret: "s", PasswordHash: "h"}},
+		rm:       rm,
+		sessions: NewSessionEpochStore(t.TempDir()),
+	}
+	h := app.routes()
+	wRobots := httptest.NewRecorder()
+	h.ServeHTTP(wRobots, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))
+	if wRobots.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /robots.txt, got %d", wRobots.Code)
+	}
+	if !strings.Contains(wRobots.Header().Get("Content-Type"), "text/plain") || !strings.Contains(wRobots.Body.String(), "Disallow: /") {
+		t.Fatalf("unexpected /robots.txt response: ct=%q body=%q", wRobots.Header().Get("Content-Type"), wRobots.Body.String())
 	}
 }

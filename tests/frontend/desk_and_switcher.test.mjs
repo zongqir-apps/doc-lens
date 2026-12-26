@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { extractAgentSkillsFromTree, extractChaptersFromTree, extractRootSpecialDocs } from '../../web/js/modules/dashboard.js';
 import {
   LINEAR_SPINE_PALETTE,
+  deriveSkillDisplayName,
   getRepoAccent,
   getRepoIconName,
   getSpecialDocKind,
@@ -15,12 +16,21 @@ import {
   isDocVeryFresh,
   isMetaDocName,
   isRepoFresh,
+  isSkillDocPath,
   isUtilityRepo,
   matchesRepoQuery,
   parseRepoDisplay,
+  resolveDocDisplayTitle,
   shouldUseGlobalDesk,
   sortTreeChildrenWithMetaFirst
 } from '../../web/js/modules/repo-meta.js';
+import {
+  filterTreeNodes,
+  findTreeNodeByPath,
+  hasTruncatedDescendants,
+  mergeFetchedSubtree,
+  shouldUseLazySubtree
+} from '../../web/js/modules/tree-helpers.js';
 import { mergeRecentReadsLists } from '../../web/js/modules/user-state.js';
 import { extractDocExcerpt } from '../../web/js/modules/utils.js';
 import { computeWorkspaceSwitcherRect } from '../../web/js/modules/workspace-switcher.js';
@@ -437,4 +447,52 @@ test('extractAgentSkillsFromTree extracts, names, and sorts .agents/.agent skill
   const noSkills = extractAgentSkillsFromTree({ children: [{ name: 'README.md', path: 'README.md', is_dir: false }] }, '/fin');
   assert.deepEqual(noSkills.docs, []);
   assert.equal(noSkills.skillCount, 0);
+});
+
+test('SKILL.md semantic display title resolution and utility lazy subtree helpers', () => {
+  assert.equal(getSpecialDocKind('SKILL.md'), 'skill');
+  assert.equal(isSkillDocPath('.agents/skills/policy-decoder/SKILL.md'), true);
+  assert.equal(deriveSkillDisplayName('/world_lens/.agents/skills/policy-decoder/SKILL.md'), 'policy-decoder');
+  assert.equal(deriveSkillDisplayName('.agents/skills/nested/sub/SKILL.md'), 'nested / sub');
+  assert.equal(resolveDocDisplayTitle('SKILL.md', '/world_lens/.agents/skills/policy-decoder/SKILL.md'), 'policy-decoder');
+  assert.equal(resolveDocDisplayTitle('SKILL', '/world_lens/.agents/skills/policy-decoder/SKILL.md'), 'policy-decoder');
+  assert.equal(
+    resolveDocDisplayTitle('SKILL.md', '/world_lens/.agents/skills/foo/SKILL.md', { name: 'custom-skill' }),
+    'custom-skill'
+  );
+  assert.equal(resolveDocDisplayTitle('01_guide.md', '/kb/01_guide.md', { title: 'Guide Title' }), 'Guide Title');
+
+  assert.equal(shouldUseLazySubtree({ ID: 'all-code', Role: 'utility' }, { isStaticMode: false, isLocalFolder: false, isShareMode: false }), true);
+  assert.equal(shouldUseLazySubtree({ ID: 'all-code', Role: 'utility' }, { isStaticMode: true }), false);
+  assert.equal(shouldUseLazySubtree({ ID: 'kb', Role: '' }, {}), false);
+
+  const prunedRoot = {
+    name: 'Code Root',
+    path: '',
+    is_dir: true,
+    children: [
+      {
+        name: 'tool',
+        path: 'tool',
+        is_dir: true,
+        has_children: true,
+        children: [
+          { name: 'doc-lens', path: 'tool/doc-lens', is_dir: true, has_children: true, children_truncated: true }
+        ]
+      }
+    ]
+  };
+  assert.equal(hasTruncatedDescendants(prunedRoot), true);
+  const target = findTreeNodeByPath(prunedRoot, 'tool/doc-lens');
+  assert.equal(target?.path, 'tool/doc-lens');
+  mergeFetchedSubtree(target, {
+    name: 'doc-lens',
+    path: 'tool/doc-lens',
+    is_dir: true,
+    children: [{ name: 'README.md', path: 'tool/doc-lens/README.md', is_dir: false }]
+  });
+  assert.equal(target.children_truncated, false);
+  assert.equal(hasTruncatedDescendants(prunedRoot), false);
+  const filtered = filterTreeNodes(prunedRoot, 'readme');
+  assert.equal(filtered?.children?.[0]?.children?.[0]?.children?.[0]?.name, 'README.md');
 });

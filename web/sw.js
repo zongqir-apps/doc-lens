@@ -67,7 +67,9 @@ function isCoreAppAsset(pathname) {
     pathname === '/js/app.js' ||
     pathname === '/js/i18n.js' ||
     pathname === '/js/i18n-zh.js' ||
+    pathname === '/js/i18n-zh-extra.js' ||
     pathname === '/js/i18n-en.js' ||
+    pathname === '/js/i18n-en-extra.js' ||
     pathname === '/js/lucide.min.js' ||
     pathname === '/js/theme-boot.js' ||
     pathname.startsWith('/js/modules/') ||

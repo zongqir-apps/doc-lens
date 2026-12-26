@@ -24,7 +24,7 @@ import { cancelBackgroundPrefetch, scheduleSiblingDirectoryPrefetch } from './pr
 import { openMobileSidebar } from './preferences.js';
 import { cacheCurrentDocOffline } from './pwa-offline.js';
 import { pushAppHistory, replaceAppHistory, showPwaToast, updatePwaBackBtnVisibility } from './pwa.js';
-import { getSpecialDocKind, parseRepoDisplay } from './repo-meta.js';
+import { getSpecialDocKind, parseRepoDisplay, resolveDocDisplayTitle } from './repo-meta.js';
 import { clearSearchHighlights, highlightAndScrollToSearchMatch } from './search.js';
 import { openShareModal } from './share-admin.js';
 import { el, state } from './state.js';
@@ -500,8 +500,7 @@ export function renderDocument(doc) {
 
   const brandName = (typeof document !== 'undefined' && document.querySelector('.brand-name')?.textContent?.trim()) || 'DocLens';
   const rawName = (doc.rel_path || doc.path || '').split('/').pop() || '';
-  const fmTitle = doc.frontmatter && typeof doc.frontmatter.title === 'string' ? doc.frontmatter.title.trim() : '';
-  const docDisplayTitle = fmTitle || cleanDocTitle(rawName);
+  const docDisplayTitle = resolveDocDisplayTitle(rawName, doc.rel_path || doc.path, doc.frontmatter);
   if (typeof document !== 'undefined' && docDisplayTitle) {
     document.title = `${docDisplayTitle} - ${brandName}`;
   }
@@ -522,6 +521,8 @@ export function renderDocument(doc) {
     metaParts.push(`<span class="article-special-badge is-readme">${icon('book-open', { size: 12, strokeWidth: 2.1 })}<span>${escapeHtml(t('metaDocs.readmeDocRole'))}</span></span>`);
   } else if (specialKind === 'agents') {
     metaParts.push(`<span class="article-special-badge is-agents">${icon('bot', { size: 12, strokeWidth: 2.1 })}<span>${escapeHtml(t('metaDocs.agentsDocRole', { name: specialNameUpper }))}</span></span>`);
+  } else if (specialKind === 'skill') {
+    metaParts.push(`<span class="article-special-badge is-skill">${icon('sparkles', { size: 12, strokeWidth: 2.1 })}<span>${escapeHtml(t('metaDocs.skillDocRole', { name: docDisplayTitle }))}</span></span>`);
   }
   metaParts.push(`<span class="article-meta-item" title="${escapeHtml(fullDateStr)}">${SVG_ICONS.clock}<span>${escapeHtml(t('article.updatedAgo', { time: relTimeStr }))}</span></span>`);
   if (isMarkdown) {
@@ -542,10 +543,10 @@ export function renderDocument(doc) {
   const canShare = !state.isShareMode && state.capabilities?.share !== false;
   const canOffline = !state.isShareMode && !isLocalFolderActive() && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !isPdf;
   el.articleActions.innerHTML = `
-    ${specialKind === 'agents' && isMarkdown ? `
-    <button class="btn-ghost btn-agents-copy" id="copyAgentsRawBtn" title="${escapeHtml(t('metaDocs.copyFullAgentsTitle'))}">
+    ${(specialKind === 'agents' || specialKind === 'skill') && isMarkdown ? `
+    <button class="btn-ghost ${specialKind === 'skill' ? 'btn-skill-copy' : 'btn-agents-copy'}" id="copyAgentsRawBtn" title="${escapeHtml(t(specialKind === 'skill' ? 'metaDocs.copyFullSkillTitle' : 'metaDocs.copyFullAgentsTitle'))}">
       ${SVG_ICONS.copy}
-      <span>${escapeHtml(t('metaDocs.copyFullAgents'))}</span>
+      <span>${escapeHtml(t(specialKind === 'skill' ? 'metaDocs.copyFullSkill' : 'metaDocs.copyFullAgents'))}</span>
     </button>` : ''}
     <button class="btn-ghost btn-ghost-icon ${fav ? 'btn-favorite-active' : ''}" id="favoriteBtn" title="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}" aria-label="${escapeHtml(fav ? t('article.unstarDocTitle') : t('article.starDocTitle'))}">
       ${fav ? SVG_ICONS.starFilled : SVG_ICONS.star}

@@ -417,7 +417,7 @@ func buildWebAssetBundle(webFS fs.FS) (*webAssetBundle, error) {
 
 	lazyAssetHashes := make(map[string]string)
 	for assetPath, hash := range hashes {
-		if isLazyVendorAsset(strings.TrimPrefix(assetPath, "/")) || strings.HasPrefix(assetPath, "/icons/") || assetPath == "/js/i18n-en.js" {
+		if isLazyVendorAsset(strings.TrimPrefix(assetPath, "/")) || strings.HasPrefix(assetPath, "/icons/") || assetPath == "/js/i18n-en.js" || assetPath == "/js/i18n-en-extra.js" {
 			lazyAssetHashes[assetPath] = hash
 		}
 	}
@@ -574,6 +574,21 @@ func (a *App) routes() http.Handler {
 	// 5.1.1 未匹配 API 统一返回 JSON 404（防止回退到 SPA index.html）
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, "api endpoint not found")
+	})
+
+	// 5.1.2 私有知识库 robots.txt：拒绝搜索引擎爬虫抓穿 SPA 壳与字体资源
+	mux.HandleFunc("/robots.txt", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		_, _ = w.Write([]byte("User-agent: *\nDisallow: /\n"))
 	})
 
 	// 5.2 Service Worker 根路径分发（动态注入版本指纹 + 强制禁止浏览器与 CDN 缓存）

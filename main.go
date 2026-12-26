@@ -118,12 +118,12 @@ func main() {
 	metrics := NewMetricsRegistry()
 	sessions := NewSessionEpochStore(cfg.StateDir)
 	rm := NewRepoManagerWithContext(bgCtx, cfg.Repositories)
-	rm.StartWatcher(cfg.Watch, metrics.RecordWatchEvent)
+	rm.StartWatcherAsync(cfg.Watch, metrics.RecordWatchEvent)
 	tts := NewTTSManagerWithContext(bgCtx, cfg.StateDir, cfg.AudioCacheMaxMB, cfg.TTS)
 	tts.onMetric = metrics.RecordTTS
 	lq := NewListenQueueManagerWithContext(bgCtx, cfg.StateDir, rm, tts)
 	sm := NewShareManager(cfg.StateDir)
-	us := NewUserStateManager(cfg.StateDir)
+	us := NewUserStateManagerWithDebounce(cfg.StateDir, 1500*time.Millisecond)
 	am := NewAnnotationManager(cfg.StateDir)
 
 	app := &App{
@@ -149,12 +149,11 @@ func main() {
 		IdleTimeout:       180 * time.Second,
 	}
 
-	activeWatches, _ := rm.WatcherStats()
 	slog.Info("doc-lens starting",
 		"listen", "http://"+listenAddr,
 		"version", buildVersion,
 		"repos", len(cfg.Repositories),
-		"active_watches", activeWatches,
+		"watch_startup", "async",
 		"state_dir", cfg.StateDir,
 		"tts_provider", tts.ProviderName(),
 		"tts_enabled", tts.IsAvailable(),
@@ -190,6 +189,7 @@ func main() {
 		lq.Close()
 		tts.Close()
 		sm.Close()
+		_ = us.Close()
 		rm.Close()
 		limiter.Stop()
 		sharePassLimiter.Stop()

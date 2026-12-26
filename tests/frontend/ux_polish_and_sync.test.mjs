@@ -147,6 +147,12 @@ test('CSS integrity: no unscoped mermaid-viewport collision, zero undefined toke
     const lines = src.split('\n').length;
     assert.ok(lines <= 800, `${f} exceeds 800 lines (${lines})`);
   }
+  const topJsDir = path.join(repoRoot, 'web/js');
+  for (const f of fs.readdirSync(topJsDir).filter((x) => x.endsWith('.js') && !x.endsWith('.min.js'))) {
+    const src = fs.readFileSync(path.join(topJsDir, f), 'utf8');
+    const lines = src.split('\n').length;
+    assert.ok(lines <= 800, `web/js/${f} exceeds 800 lines (${lines})`);
+  }
 });
 
 test('UI icon consistency: zero stray decorative emojis in HTML, i18n, and first-party JS modules', () => {
@@ -155,7 +161,9 @@ test('UI icon consistency: zero stray decorative emojis in HTML, i18n, and first
     path.join(repoRoot, 'web/index.html'),
     path.join(repoRoot, 'web/js/i18n.js'),
     path.join(repoRoot, 'web/js/i18n-zh.js'),
+    path.join(repoRoot, 'web/js/i18n-zh-extra.js'),
     path.join(repoRoot, 'web/js/i18n-en.js'),
+    path.join(repoRoot, 'web/js/i18n-en-extra.js'),
     path.join(repoRoot, 'web/js/app.js'),
     ...fs.readdirSync(path.join(repoRoot, 'web/js/modules'))
       .filter((f) => f.endsWith('.js') && !['floating-ui.js', 'markdown-it-github-alerts.js'].includes(f))
@@ -683,13 +691,15 @@ test('unified reading column layout: pure geometry 3 width presets (700/780/960p
 });
 
 test('i18n integrity: every t() call and data-i18n attribute resolves in both zh-CN and en-US dictionaries', () => {
-  const loadDict = (relPath, globalKey) => {
+  const loadDict = (relPaths, globalKey) => {
     const ctx = { window: {} };
-    vm.runInNewContext(fs.readFileSync(path.join(repoRoot, relPath), 'utf8'), ctx);
+    for (const relPath of relPaths) {
+      vm.runInNewContext(fs.readFileSync(path.join(repoRoot, relPath), 'utf8'), ctx);
+    }
     return ctx.window[globalKey];
   };
-  const zh = loadDict('web/js/i18n-zh.js', '__DOCLENS_I18N_ZH__');
-  const en = loadDict('web/js/i18n-en.js', '__DOCLENS_I18N_EN__');
+  const zh = loadDict(['web/js/i18n-zh.js', 'web/js/i18n-zh-extra.js'], '__DOCLENS_I18N_ZH__');
+  const en = loadDict(['web/js/i18n-en.js', 'web/js/i18n-en-extra.js'], '__DOCLENS_I18N_EN__');
   const hasKey = (dict, key) => key.split('.').reduce((o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined), dict) !== undefined;
 
   const missing = [];
