@@ -108,7 +108,7 @@ function buildResumeSectionHtml(recentReads, t) {
           const rAccent = r ? getRepoAccent(r) : '#64748b';
           const title = cleanDocTitle(item.name || item.path.split('/').pop() || '');
           return `
-            <a href="${escapeHtml(item.path)}" class="desk-also-chip" data-desk-route="${escapeHtml(item.path)}" title="${escapeHtml(title)}">
+            <a href="${escapeHtml(item.path)}" class="desk-also-chip" data-desk-route="${escapeHtml(item.path)}" data-full-title="${escapeHtml(title)}" data-tooltip-target=".desk-also-chip-text">
               <span class="desk-micro-dot" style="background-color:${escapeHtml(rAccent)};"></span>
               <span class="desk-also-chip-text">${escapeHtml(title)}</span>
             </a>
@@ -190,7 +190,7 @@ function buildFeedRowsHtml(items, t) {
           <span class="desk-feed-title">${escapeHtml(cleanName)}</span>
           <span class="desk-feed-meta">
             <span class="desk-feed-repo">${escapeHtml(disp.shortName)}</span>
-            ${dirLabel ? `<span class="desk-feed-sep" aria-hidden="true">·</span><span class="desk-feed-dir" title="${escapeHtml(dirParts.join('/'))}">${escapeHtml(dirLabel)}</span>` : ''}
+            ${dirLabel ? `<span class="desk-feed-sep" aria-hidden="true">·</span><span class="desk-feed-dir" data-full-title="${escapeHtml(dirParts.join('/'))}"${dirParts.length > 1 ? ' data-tooltip-always="1"' : ''}>${escapeHtml(dirLabel)}</span>` : ''}
           </span>
         </span>
         <span class="desk-feed-time ${fresh ? 'is-fresh' : ''}">

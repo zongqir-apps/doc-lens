@@ -6,6 +6,7 @@
    ========================================================================== */
 
 :root {
+  color-scheme: light;
   /* 字体栈：现代多端原生中西排版栈，全面释放各操作系统最佳渲染引擎 */
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans", "MiSans", "OPPO Sans", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -84,6 +85,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   /* 深色主题 (纯净中性石墨暗室 - 零黄褐零电光蓝，顶部微光质感) */
   --bg-app: #121316;
   --bg-sidebar: #121316;
@@ -297,6 +299,7 @@ body.modal-open {
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   font-size: 13px;
   color: var(--text-secondary);
   overflow: hidden;
@@ -307,6 +310,7 @@ body.modal-open {
 .breadcrumb-item {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 4px;
   color: var(--text-secondary);
   text-decoration: none;
@@ -329,6 +333,7 @@ body.modal-open {
 }
 
 .breadcrumb-separator {
+  flex-shrink: 0;
   color: var(--text-muted);
   font-size: 11px;
   user-select: none;
@@ -336,10 +341,13 @@ body.modal-open {
 }
 
 .breadcrumb-current {
-  display: inline-flex;
-  align-items: center;
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--text-primary);
   font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;

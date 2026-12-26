@@ -373,8 +373,8 @@ body.is-resizing-toc .toc-sidebar {
   background-color: var(--bg-surface-hover);
 }
 
-/* 桌面端单行大纲截断悬浮预览卡片（替代丑陋的浏览器原生 title 白框） */
-.toc-hover-tooltip {
+/* 全站截断文本通用悬浮预览卡片（替代丑陋的浏览器原生 title 白框） */
+.doclens-floating-tooltip {
   position: fixed;
   top: 0;
   left: 0;
@@ -393,18 +393,18 @@ body.is-resizing-toc .toc-sidebar {
   white-space: normal;
   pointer-events: none;
   opacity: 0;
-  transform: translate3d(4px, 0, 0);
+  transform: scale(0.98);
   transition: opacity 0.14s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
   visibility: hidden;
 }
 
-.toc-hover-tooltip.visible {
+.doclens-floating-tooltip.visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: scale(1);
   visibility: visible;
 }
 
-:root[data-theme="dark"] .toc-hover-tooltip {
+:root[data-theme="dark"] .doclens-floating-tooltip {
   border-color: var(--border-strong);
   box-shadow: var(--shadow-lg);
 }

@@ -153,7 +153,7 @@ function renderShareItemHtml(item, nowSec) {
     ? `<button type="button" class="btn btn-xs btn-copy-share-safe-card" data-url="${escapeHtml(cleanShareUrl)}" title="${escapeHtml(t('share.copySafeShortTitle'))}">${SVG_ICONS.lock}<span>${escapeHtml(t('share.copySafeShortBtn'))}</span></button>`
     : '';
   const pathRowHtml = showPathRow
-    ? `<div class="share-card-path-row">${SVG_ICONS.folder}<span class="path-text" title="${escapeHtml(item.rel_path)}">${escapeHtml(item.rel_path)}</span></div>`
+    ? `<div class="share-card-path-row">${SVG_ICONS.folder}<span class="path-text" data-full-title="${escapeHtml(item.rel_path)}">${escapeHtml(item.rel_path)}</span></div>`
     : '';
 
   return `
@@ -173,7 +173,7 @@ function renderShareItemHtml(item, nowSec) {
           </a>
         </div>
         <div class="share-card-meta-tags">
-          <span class="share-card-repo-tag" title="${escapeHtml(repoName)}">${escapeHtml(repoName)}</span>
+          <span class="share-card-repo-tag" data-full-title="${escapeHtml(repoName)}">${escapeHtml(repoName)}</span>
           <span class="share-card-views-tag">${SVG_ICONS.eye}<span>${escapeHtml(t('share.viewCounter', { count: item.view_count || 0 }))}</span></span>
         </div>
       </div>

@@ -616,16 +616,46 @@
   padding: 0 1px;
 }
 
-.tree-dir-actions {
-  display: none;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-  flex-shrink: 0;
+.tree-dir-row:has(.tree-dir-star-btn.active) {
+  padding-right: 26px;
 }
 
-.tree-dir-row:hover .tree-dir-actions {
+.tree-dir-actions {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
   display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 3px;
+  border-radius: 6px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+
+.tree-dir-row:hover .tree-dir-actions,
+.tree-dir-row:focus-within .tree-dir-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tree-dir-row:not(:hover):not(:focus-within) .tree-dir-actions:has(.tree-dir-star-btn.active) {
+  opacity: 1;
+  pointer-events: auto;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+.tree-dir-row:not(:hover):not(:focus-within) .tree-dir-actions:has(.tree-dir-star-btn.active) .tree-dir-offline-btn,
+.tree-dir-row:not(:hover):not(:focus-within) .tree-dir-actions:has(.tree-dir-star-btn.active) .tree-dir-share-btn {
+  display: none;
 }
 
 .tree-dir-action-btn {
@@ -657,7 +687,6 @@
 }
 
 .tree-dir-action-btn.tree-dir-star-btn.active {
-  display: inline-flex;
   color: #f59e0b;
 }
 
@@ -666,55 +695,8 @@
   stroke: #f59e0b;
 }
 
-.tree-dir-row:not(:hover) .tree-dir-actions:has(.tree-dir-star-btn.active) {
-  display: inline-flex;
-}
-
-.tree-dir-row:not(:hover) .tree-dir-actions:has(.tree-dir-star-btn.active) .tree-dir-share-btn {
-  display: none;
-}
-
-.tree-dir-star-btn {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-xs);
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
-  margin-left: auto;
-  transition: color var(--transition-fast), transform var(--transition-fast);
-}
-
-.tree-dir-star-btn svg {
-  width: 13px;
-  height: 13px;
-  stroke: currentColor;
-  fill: none;
-}
-
-.tree-dir-row:hover .tree-dir-star-btn {
-  display: inline-flex;
-}
-
-.tree-dir-row .tree-dir-star-btn.active {
-  display: inline-flex;
+.tree-dir-action-btn.tree-dir-star-btn:hover {
   color: #f59e0b;
-}
-
-.tree-dir-row .tree-dir-star-btn.active svg {
-  fill: #f59e0b;
-  stroke: #f59e0b;
-}
-
-.tree-dir-star-btn:hover {
-  color: #f59e0b;
-  transform: scale(1.15);
 }
 
 /* README / AGENTS(CLAUDE) 目录树置顶特权与专属微标 */

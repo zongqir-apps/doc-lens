@@ -1,9 +1,9 @@
-import { computePosition, flip, offset, shift } from './floating-ui.js';
 import { icon } from './icons.js';
 import { scrollToAnchor } from './markdown.js';
 import { closeModal } from './preferences.js';
 import { replaceAppHistory, showPwaToast } from './pwa.js';
 import { el, state } from './state.js';
+import { hideFloatingTooltip } from './tooltip.js';
 import { copyTextToClipboard, escapeHtml } from './utils.js';
 
 let scrollSpyObserver = null;
@@ -219,105 +219,6 @@ function initResizablePanel({
   });
 }
 
-let tocTooltipEl = null;
-let tocTooltipTimer = null;
-let tocTooltipActiveLink = null;
-let tocTooltipSeq = 0;
-
-function getTocTooltipEl() {
-  if (tocTooltipEl && tocTooltipEl.isConnected) return tocTooltipEl;
-  if (typeof document === 'undefined') return null;
-  const tip = document.createElement('div');
-  tip.className = 'toc-hover-tooltip';
-  tip.setAttribute('role', 'tooltip');
-  tip.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(tip);
-  tocTooltipEl = tip;
-  return tip;
-}
-
-function hideTocTooltip() {
-  if (tocTooltipTimer) {
-    clearTimeout(tocTooltipTimer);
-    tocTooltipTimer = null;
-  }
-  tocTooltipSeq++;
-  tocTooltipActiveLink = null;
-  if (tocTooltipEl) {
-    tocTooltipEl.classList.remove('visible');
-    tocTooltipEl.setAttribute('aria-hidden', 'true');
-  }
-}
-
-function isTocLinkTruncated(link) {
-  const textEl = link?.querySelector('.toc-link-text') || link;
-  if (!textEl) return false;
-  return textEl.scrollWidth > textEl.clientWidth + 1;
-}
-
-async function showTocTooltipForLink(link) {
-  const fullTitle = link?.dataset?.fullTitle || '';
-  if (!fullTitle || !link.isConnected || !isTocLinkTruncated(link)) {
-    hideTocTooltip();
-    return;
-  }
-  const tip = getTocTooltipEl();
-  if (!tip) return;
-  const seq = ++tocTooltipSeq;
-  tocTooltipActiveLink = link;
-  tip.textContent = fullTitle;
-  const { x, y } = await computePosition(link, tip, {
-    strategy: 'fixed',
-    placement: 'left',
-    middleware: [offset(10), flip({ fallbackPlacements: ['top-end', 'bottom-end'] }), shift({ padding: 12 })]
-  });
-  if (seq !== tocTooltipSeq || !link.isConnected) return;
-  tip.style.left = `${Math.round(x)}px`;
-  tip.style.top = `${Math.round(y)}px`;
-  tip.classList.add('visible');
-  tip.setAttribute('aria-hidden', 'false');
-}
-
-function initDesktopTocTooltip() {
-  if (!el.tocList || el.tocList.dataset.tooltipBound === '1') return;
-  el.tocList.dataset.tooltipBound = '1';
-
-  el.tocList.addEventListener('pointerover', (e) => {
-    if (e.pointerType === 'touch') return;
-    const link = e.target.closest('.toc-link');
-    if (!link || !el.tocList.contains(link)) return;
-    if (link === tocTooltipActiveLink) return;
-    if (tocTooltipTimer) clearTimeout(tocTooltipTimer);
-    const delay = tocTooltipEl?.classList.contains('visible') ? 0 : 240;
-    tocTooltipTimer = setTimeout(() => {
-      tocTooltipTimer = null;
-      showTocTooltipForLink(link);
-    }, delay);
-  });
-
-  el.tocList.addEventListener('pointerout', (e) => {
-    const link = e.target.closest('.toc-link');
-    if (!link) return;
-    if (e.relatedTarget && link.contains(e.relatedTarget)) return;
-    hideTocTooltip();
-  });
-
-  el.tocList.addEventListener('focusin', (e) => {
-    const link = e.target.closest('.toc-link');
-    if (link && link.matches(':focus-visible')) showTocTooltipForLink(link);
-  });
-
-  el.tocList.addEventListener('focusout', hideTocTooltip);
-  el.tocList.addEventListener('pointerdown', hideTocTooltip);
-  el.tocList.addEventListener('click', hideTocTooltip);
-  if (el.tocSidebar) {
-    el.tocSidebar.addEventListener('scroll', hideTocTooltip, { passive: true });
-  }
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && tocTooltipActiveLink) hideTocTooltip();
-  });
-}
-
 export function initDesktopToc() {
   if (el.tocCollapseBtn) {
     el.tocCollapseBtn.addEventListener('click', () => toggleDesktopToc(true));
@@ -336,11 +237,10 @@ export function initDesktopToc() {
     direction: -1,
     onToggleCollapse: toggleDesktopToc
   });
-  initDesktopTocTooltip();
 }
 
 export function toggleDesktopToc(forceCollapse) {
-  hideTocTooltip();
+  hideFloatingTooltip();
   togglePanelCollapse(el.tocSidebar, 'toc-collapsed', 'doc_lens_toc_collapsed', forceCollapse);
 }
 
@@ -422,7 +322,7 @@ export function slugifyHeading(text, usedCounts = new Map()) {
 }
 
 export function generateTOC() {
-  hideTocTooltip();
+  hideFloatingTooltip();
   let headings = Array.from(el.articleBody.querySelectorAll('h2, h3, h4'));
   if (headings.length === 0) {
     headings = Array.from(el.articleBody.querySelectorAll('h1'));
@@ -502,6 +402,8 @@ export function generateTOC() {
     a.className = 'toc-link';
     a.href = '#' + id;
     a.dataset.fullTitle = text;
+    a.dataset.tooltipPlacement = 'left';
+    a.dataset.tooltipTarget = '.toc-link-text';
     const labelSpan = document.createElement('span');
     labelSpan.className = 'toc-link-text';
     labelSpan.textContent = text;
@@ -551,7 +453,7 @@ export function generateTOC() {
 // 主页模式专属“本页导航”体系 (精简为：最近阅读与动态 + 章节目录导航)
 // ==========================================================================
 export function buildHomeToc(lastRead, recentDocs, chapters) {
-  hideTocTooltip();
+  hideFloatingTooltip();
   if (!el.tocList || !el.mobileTocList) return;
   const t = window.t || ((k) => k);
 
@@ -575,6 +477,8 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
     a.className = 'toc-link';
     a.href = href;
     a.dataset.fullTitle = text;
+    a.dataset.tooltipPlacement = 'left';
+    a.dataset.tooltipTarget = '.toc-link-text';
     a.innerHTML = `<span class="toc-link-text">${iconSvg ? `<span class="toc-icon" style="margin-right:6px;display:inline-flex;align-items:center;vertical-align:-1px;">${iconSvg}</span>` : ''}<span>${escapeHtml(text)}</span></span>`;
     a.addEventListener('click', (e) => {
       e.preventDefault();
@@ -699,7 +603,7 @@ export function buildHomeToc(lastRead, recentDocs, chapters) {
 }
 
 export function buildDeskToc(hasResume, groups = []) {
-  hideTocTooltip();
+  hideFloatingTooltip();
   if (!el.tocList || !el.mobileTocList) return;
   const t = window.t || ((k) => k);
   el.tocList.innerHTML = '';
@@ -726,6 +630,8 @@ export function buildDeskToc(hasResume, groups = []) {
     a.className = 'toc-link';
     a.href = `#${targetId}`;
     a.dataset.fullTitle = text;
+    a.dataset.tooltipPlacement = 'left';
+    a.dataset.tooltipTarget = '.toc-link-text';
     a.innerHTML = `<span class="toc-link-text">${iconHtml}<span>${escapeHtml(text)}</span></span>`;
     a.addEventListener('click', (e) => { e.preventDefault(); scrollTarget(); });
     li.appendChild(a);

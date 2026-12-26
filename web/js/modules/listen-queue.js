@@ -214,7 +214,7 @@ export function renderListenCurrentDocCard() {
       <span>${escapeHtml(t('audio.currentDocLabel'))}</span>
       ${statusPill}
     </div>
-    <div class="listen-current-doc-title" title="${escapeHtml(docInfo.title)}">${escapeHtml(docInfo.title)}</div>
+    <div class="listen-current-doc-title" data-full-title="${escapeHtml(docInfo.title)}">${escapeHtml(docInfo.title)}</div>
     <div class="listen-current-doc-actions">
       <button type="button" class="btn btn-sm btn-primary" id="listenNowCurrentBtn">${playIcon}<span>${escapeHtml(docInfo.isCurrentPlaying ? t('audio.pauseCurrentBtn') : t('audio.playCurrentBtn'))}</span></button>
       <button type="button" class="btn btn-sm ${docInfo.isInQueue ? 'is-queued' : ''}" id="queueCurrentBtn" ${docInfo.isInQueue ? 'disabled' : ''}>${queueIcon}<span>${escapeHtml(docInfo.isInQueue ? t('audio.alreadyInQueueBtn') : t('audio.addToQueueBtn'))}</span></button>

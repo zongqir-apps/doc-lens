@@ -426,7 +426,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
     item.innerHTML = `
       <span class="tree-chevron ${isExpanded ? 'open' : ''}">${SVG_ICONS.chevronRight}</span>
       <span class="tree-item-icon">${isExpanded ? SVG_ICONS.folderOpen : iconSvg}</span>
-      <span class="tree-item-label" title="${escapeHtml(node.name)}">${renderHighlightedText(node.name, highlightQuery)}</span>
+      <span class="tree-item-label" data-full-title="${escapeHtml(node.name)}" data-tooltip-placement="right">${renderHighlightedText(node.name, highlightQuery)}</span>
       ${!node.is_repo ? `
       <div class="tree-dir-actions">
         ${canOfflineDir ? `
@@ -569,7 +569,7 @@ function createLazyTreeNodeElement(node, routePrefix, forceExpand = false, highl
 
     item.innerHTML = `
       ${leadingIconHtml}
-      <span class="tree-item-label" title="${escapeHtml(node.name)}">${renderHighlightedText(node.name, highlightQuery)}</span>
+      <span class="tree-item-label" data-full-title="${escapeHtml(node.name)}" data-tooltip-placement="right">${renderHighlightedText(node.name, highlightQuery)}</span>
       ${specialBadgeHtml}
     `;
 

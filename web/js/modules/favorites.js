@@ -236,14 +236,14 @@ export function renderFavorites() {
       ${iconHtml}
       <div class="recent-item-content">
         <div class="recent-item-top">
-          <span class="recent-item-title" title="${escapeHtml(item.name)}">
+          <span class="recent-item-title" data-full-title="${escapeHtml(item.name)}" data-tooltip-placement="right">
             ${escapeHtml(item.name)}
             ${typeBadge}
           </span>
           <span class="recent-item-time has-unfav">${timeAgo}</span>
           <button type="button" class="unfav-btn" aria-label="${escapeHtml(unfavTitle)}" title="${escapeHtml(unfavTitle)}" data-path="${escapeHtml(item.path)}">${icon('x', { size: 12, strokeWidth: 2.2 })}</button>
         </div>
-        <div class="recent-item-path" title="${displaySubtitle}">${displaySubtitle}</div>
+        <div class="recent-item-path" data-full-title="${displaySubtitle}" data-tooltip-placement="right">${displaySubtitle}</div>
       </div>
     `;
 
@@ -363,10 +363,10 @@ export function renderRecentReads() {
       <div class="recent-item-icon">${repoAccent && showGlobalRecent ? `<span class="desk-micro-dot" style="background-color:${escapeHtml(repoAccent)};width:8px;height:8px;"></span>` : SVG_ICONS.markdown}</div>
       <div class="recent-item-content">
         <div class="recent-item-top">
-          <span class="recent-item-title" title="${escapeHtml(item.name)}">${escapeHtml(cleanDocTitle(item.name))}</span>
+          <span class="recent-item-title" data-full-title="${escapeHtml(item.name)}" data-tooltip-placement="right">${escapeHtml(cleanDocTitle(item.name))}</span>
           <span class="recent-item-time">${timeAgo}</span>
         </div>
-        <div class="recent-item-path" title="${escapeHtml(subtitleText)}">${escapeHtml(subtitleText)}</div>
+        <div class="recent-item-path" data-full-title="${escapeHtml(subtitleText)}" data-tooltip-placement="right">${escapeHtml(subtitleText)}</div>
       </div>
     `;
 
@@ -439,10 +439,10 @@ export async function loadRecentCreated(repoID) {
         <div class="recent-item-icon">${SVG_ICONS.markdown}</div>
         <div class="recent-item-content">
           <div class="recent-item-top">
-            <span class="recent-item-title" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
+            <span class="recent-item-title" data-full-title="${escapeHtml(f.name)}" data-tooltip-placement="right">${escapeHtml(f.name)}</span>
             <span class="recent-item-time">${timeAgo}</span>
           </div>
-          <div class="recent-item-path" title="${escapeHtml(dirPath)}">${escapeHtml(dirPath)}</div>
+          <div class="recent-item-path" data-full-title="${escapeHtml(dirPath)}" data-tooltip-placement="right">${escapeHtml(dirPath)}</div>
         </div>
       `;
 

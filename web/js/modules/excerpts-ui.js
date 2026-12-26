@@ -234,7 +234,7 @@ export function renderExcerptCardHtml(item, { showDocMeta = false, showRepoPill 
   const timeStr = formatTimeAgo(item.created_at);
   const shortRepo = item.repo_name ? (parseRepoDisplay({ ID: item.repo_id || '', Name: item.repo_name }).shortName || item.repo_name) : '';
   const headingChip = item.heading_text
-    ? `<span class="excerpt-heading-chip" title="${escapeHtml(item.heading_text)}"># ${escapeHtml(item.heading_text)}</span>`
+    ? `<span class="excerpt-heading-chip" data-full-title="${escapeHtml(item.heading_text)}"># ${escapeHtml(item.heading_text)}</span>`
     : '';
   const repoEl = (showRepoPill && shortRepo)
     ? (clickableMeta
@@ -243,7 +243,7 @@ export function renderExcerptCardHtml(item, { showDocMeta = false, showRepoPill 
     : '';
   const docEl = clickableMeta
     ? `<button type="button" class="excerpt-doc-name is-clickable${activeDocRoute === item.route ? ' is-active' : ''}" data-excerpt-action="filter-doc" data-route="${escapeHtml(item.route)}" title="${escapeHtml(t('excerpts.filterByDocTitle', { path: item.route }))}">${escapeHtml(docTitle)}</button>`
-    : `<span class="excerpt-doc-name" title="${escapeHtml(item.route)}">${escapeHtml(docTitle)}</span>`;
+    : `<span class="excerpt-doc-name" data-full-title="${escapeHtml(item.route)}">${escapeHtml(docTitle)}</span>`;
   const metaHeader = showDocMeta
     ? `<div class="excerpt-card-doc">${repoEl}${docEl}<span class="excerpt-time">${escapeHtml(timeStr)}</span></div>`
     : (headingChip ? `<div class="excerpt-card-doc is-compact">${headingChip}</div>` : '');

@@ -309,7 +309,7 @@ export function renderWelcomeDashboard() {
              data-ctx-full-route="${escapeHtml(doc.fullRoute)}"
              data-ctx-repo-id="${escapeHtml(currentRepo.ID)}"
              data-ctx-name="${escapeHtml(doc.rawName || doc.name)}">
-            <span class="monograph-toc-title" title="${escapeHtml(doc.name)}">${escapeHtml(doc.name)}</span>
+            <span class="monograph-toc-title" data-full-title="${escapeHtml(doc.name)}">${escapeHtml(doc.name)}</span>
             <span class="monograph-toc-right">
               ${isDocActive
                 ? `<span class="monograph-toc-reading">${escapeHtml(t('dashboard.readingNow'))}</span>`
@@ -329,7 +329,7 @@ export function renderWelcomeDashboard() {
       return `
         <section class="monograph-chapter" id="chapter-card-${idx}" data-chapter-idx="${idx}" data-chapter-path="${escapeHtml(ch.path)}">
           <div class="monograph-ch-head">
-            <h2 class="monograph-ch-name" title="${escapeHtml(ch.name)}">${escapeHtml(ch.name)}</h2>
+            <h2 class="monograph-ch-name" data-full-title="${escapeHtml(ch.name)}">${escapeHtml(ch.name)}</h2>
             <span class="monograph-ch-count">${escapeHtml(t('dashboard.docsCount', { count: ch.docs.length }))}</span>
           </div>
           <div class="monograph-toc-list">

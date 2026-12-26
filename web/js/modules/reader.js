@@ -721,7 +721,7 @@ function updateBreadcrumbs(doc) {
   parts.forEach((p, idx) => {
     html += `<span class="breadcrumb-separator">/</span>`;
     if (idx === parts.length - 1) {
-      html += `<span class="breadcrumb-current" id="breadcrumbCurrentBtn" title="${escapeHtml(t('article.breadcrumbTopTitle', { name: p }))}" role="button" tabindex="0">${escapeHtml(p)}</span>`;
+      html += `<span class="breadcrumb-current" id="breadcrumbCurrentBtn" data-full-title="${escapeHtml(p)}" data-tooltip-placement="bottom" role="button" tabindex="0">${escapeHtml(p)}</span>`;
     } else {
       const dirRelPath = parts.slice(0, idx + 1).join('/');
       html += `<span class="breadcrumb-item breadcrumb-folder" data-dir="${escapeHtml(dirRelPath)}" title="${escapeHtml(t('article.breadcrumbFolderTitle', { name: p }))}" role="button" tabindex="0">${escapeHtml(p)}</span>`;

@@ -21,6 +21,7 @@ import { copyActiveSharePasscode, copyMainShareUrl, copySafeShareUrl, generateRa
 import { getStoredSharePasscode, handleGuestPasscodeSubmit, loadSharedDoc, setStoredSharePasscode, switchSharedChapter } from './modules/share-reader.js';
 import { el, state } from './modules/state.js';
 import { initDesktopSidebar, initDesktopToc, initTocLevelControl, toggleDesktopSidebar } from './modules/toc.js';
+import { initGlobalTooltips } from './modules/tooltip.js';
 import { checkAuth, clearSearch, closeRepoDropdown, collapseAllTreeNodes, handleLoginSubmit, loadRepos, loadTree, onSearchInput, selectRepo, toggleRepoDropdown } from './modules/tree.js';
 import { flushPendingScrollSync, syncUserStateFromServer } from './modules/user-state.js';
 import { copyTextToClipboard, safeDecodeURIComponent } from './modules/utils.js';
@@ -74,6 +75,7 @@ async function initApp() {
   initMermaidLightboxEvents();
   initTocLevelControl();
   initDesktopToc();
+  initGlobalTooltips();
   initDesktopSidebar();
   bindGlobalKeybindings();
   initAudioPlayer();

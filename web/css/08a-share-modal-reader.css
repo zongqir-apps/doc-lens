@@ -376,6 +376,12 @@
   box-shadow: 0 0 0 2px var(--accent-subtle);
 }
 
+.share-modern-select option,
+.share-inline-select option {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
 .share-control-date {
   font-size: 11.5px;
   color: var(--text-muted);
@@ -628,7 +634,7 @@ body.is-share-mode .toc-sidebar {
   }
   body.is-share-mode .toc-sidebar {
     width: 220px;
-    padding: 24px 8px 48px 12px;
+    padding: 0 10px 16px;
   }
 }
 

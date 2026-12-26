@@ -804,14 +804,42 @@ test('desktop TOC renders as matching rounded sheet with clean single-line ellip
   assert.ok(tocCss.includes('.toc-item:has(> .toc-link.active)::before'), '05a-toc-modals.css must render straight accent bar on active item');
   assert.ok((tocJs.match(/toc-link-text/g) || []).length >= 3, 'toc.js must wrap all 3 desktop TOC builders in .toc-link-text');
   assert.ok(tocJs.includes('DESKTOP_TOC_LEVEL_CYCLE'), 'toc.js must keep DESKTOP_TOC_LEVEL_CYCLE');
-  assert.ok(tocJs.includes("from './floating-ui.js'"), 'toc.js must use @floating-ui/dom for desktop TOC hover tooltip');
   assert.equal(/a\.title\s*=\s*text;/.test(tocJs), false, 'toc.js must not use ugly browser-native title tooltip on desktop .toc-link');
   assert.ok(
-    tocJs.includes('dataset.fullTitle = text') && tocJs.includes('scrollWidth > textEl.clientWidth') && tocJs.includes('toc-hover-tooltip'),
-    'toc.js must render .toc-hover-tooltip only for truncated desktop TOC items'
+    tocJs.includes("from './tooltip.js'") && tocJs.includes('dataset.fullTitle = text'),
+    'toc.js must delegate truncated hover tooltips to shared tooltip.js'
   );
   assert.ok(
-    /\.toc-hover-tooltip\s*\{[^}]*z-index:\s*var\(--z-popover\);[^}]*max-width:\s*min\(320px,\s*calc\(100vw - 24px\)\);/s.test(tocCss),
-    '05a-toc-modals.css must style .toc-hover-tooltip with --z-popover and bounded max-width'
+    /\.doclens-floating-tooltip\s*\{[^}]*z-index:\s*var\(--z-popover\);[^}]*max-width:\s*min\(320px,\s*calc\(100vw - 24px\)\);/s.test(tocCss),
+    '05a-toc-modals.css must style .doclens-floating-tooltip with --z-popover and bounded max-width'
   );
+});
+
+test('global UI polish guards: shared tooltip, breadcrumb ellipsis, share TOC padding, color-scheme, wrapping & tree hover overlay', () => {
+  const tooltipJs = fs.readFileSync(path.join(repoRoot, 'web/js/modules/tooltip.js'), 'utf8');
+  const appJs = fs.readFileSync(path.join(repoRoot, 'web/js/app.js'), 'utf8');
+  const treeJs = fs.readFileSync(path.join(repoRoot, 'web/js/modules/tree.js'), 'utf8');
+  const favJs = fs.readFileSync(path.join(repoRoot, 'web/js/modules/favorites.js'), 'utf8');
+  const dashJs = fs.readFileSync(path.join(repoRoot, 'web/js/modules/dashboard.js'), 'utf8');
+  const readerJs = fs.readFileSync(path.join(repoRoot, 'web/js/modules/reader.js'), 'utf8');
+  const baseCss = fs.readFileSync(path.join(repoRoot, 'web/css/01-base-header.css'), 'utf8');
+  const treeCss = fs.readFileSync(path.join(repoRoot, 'web/css/02b-sidebar-tree.css'), 'utf8');
+  const dashCss = fs.readFileSync(path.join(repoRoot, 'web/css/03b-welcome-dashboard.css'), 'utf8');
+  const searchCss = fs.readFileSync(path.join(repoRoot, 'web/css/07-search-audio.css'), 'utf8');
+  const shareCss = fs.readFileSync(path.join(repoRoot, 'web/css/08a-share-modal-reader.css'), 'utf8');
+
+  assert.ok(tooltipJs.includes("from './floating-ui.js'") && tooltipJs.includes('target.scrollWidth > target.clientWidth') && tooltipJs.includes('doclens-floating-tooltip'), 'tooltip.js must use @floating-ui/dom and truncation detection');
+  assert.ok(appJs.includes('initGlobalTooltips()'), 'app.js must initialize global tooltips');
+  assert.equal(/class="tree-item-label"\s+title=/.test(treeJs), false, 'tree.js must not put native title on .tree-item-label');
+  assert.equal(/class="recent-item-title"\s+title=/.test(favJs), false, 'favorites.js must not put native title on .recent-item-title');
+  assert.equal(/class="monograph-toc-title"\s+title=/.test(dashJs), false, 'dashboard.js must not put native title on .monograph-toc-title');
+  assert.equal(/class="breadcrumb-current"[^>]*\stitle=/.test(readerJs), false, 'reader.js must not put native title on .breadcrumb-current');
+
+  assert.ok(baseCss.includes('color-scheme: light;') && baseCss.includes('color-scheme: dark;'), '01-base-header.css must declare light/dark color-scheme');
+  assert.ok(/\.breadcrumb-current\s*\{[^}]*display:\s*block;[^}]*min-width:\s*0;[^}]*text-overflow:\s*ellipsis;/s.test(baseCss), '.breadcrumb-current must be display: block with min-width: 0 for ellipsis');
+  assert.ok(/body\.is-share-mode\s+\.toc-sidebar\s*\{[^}]*padding:\s*0\s+10px\s+16px;/s.test(shareCss), '08a-share-modal-reader.css must align share-mode TOC padding with sticky header');
+  assert.ok(shareCss.includes('.share-modern-select option') && searchCss.includes('.search-scope-select option'), 'select options must receive themed surface/text tokens');
+  assert.ok(/\.search-item-snippet\s*\{[^}]*overflow-wrap:\s*anywhere;/s.test(searchCss) && !/\.search-item-snippet\s*\{[^}]*word-break:\s*break-all;/s.test(searchCss), '.search-item-snippet must avoid break-all');
+  assert.ok(/\.recent-card-title\s*\{[^}]*overflow-wrap:\s*anywhere;/s.test(dashCss) && !/\.recent-card-title\s*\{[^}]*word-break:\s*break-all;/s.test(dashCss), '.recent-card-title must avoid break-all');
+  assert.ok(/\.tree-dir-actions\s*\{[^}]*position:\s*absolute;/s.test(treeCss), '.tree-dir-actions must overlay absolutely so folder names never jump on hover');
 });
