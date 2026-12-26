@@ -296,15 +296,19 @@ body.is-share-mode .session-popover-section {
 }
 
 .heading-anchor-btn {
+  position: absolute;
+  right: 100%;
+  top: 0.25em;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: 7px;
+  height: 1.3em;
   padding: 0 4px;
   color: var(--text-muted);
   text-decoration: none !important;
   font-weight: 500;
-  font-size: 0.82em;
+  font-size: 0.75em;
+  line-height: 1;
   opacity: 0;
   border-radius: var(--radius-xs);
   transition: opacity var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
@@ -323,6 +327,12 @@ body.is-share-mode .session-popover-section {
   opacity: 1 !important;
   color: var(--accent-color);
   background: var(--accent-subtle);
+}
+
+@media (max-width: 768px) {
+  .heading-anchor-btn {
+    display: none;
+  }
 }
 
 /* 6. 全文搜索命中定位横幅与正文高亮 */

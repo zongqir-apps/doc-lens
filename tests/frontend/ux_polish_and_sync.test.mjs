@@ -761,3 +761,21 @@ test('CSS architecture guards: @layer coverage, ratcheting !important cap, canon
   assert.equal(/\.header\s*\{/.test(articleCss), false, '03a-article-layout.css must not own .header rules');
   assert.equal(/\.header\s*\{/.test(respCss), false, '06b-responsive-skeleton.css must not own .header rules');
 });
+
+test('headings avoid text-wrap: balance and keep .heading-anchor-btn out of inline flow', () => {
+  const typoCss = fs.readFileSync(path.join(repoRoot, 'web/css/04a-markdown-typography.css'), 'utf8');
+  const polishCss = fs.readFileSync(path.join(repoRoot, 'web/css/11-polish-print.css'), 'utf8');
+
+  assert.equal(typoCss.includes('text-wrap: balance'), false, '04a-markdown-typography.css must not apply text-wrap: balance to headings');
+
+  const anchorRule = polishCss.match(/\.heading-anchor-btn\s*\{([^}]*)\}/s);
+  assert.ok(anchorRule, '11-polish-print.css must define .heading-anchor-btn');
+  assert.ok(anchorRule[1].includes('position: absolute;'), '.heading-anchor-btn must use position: absolute');
+  assert.ok(anchorRule[1].includes('right: 100%;'), '.heading-anchor-btn must sit in the left gutter via right: 100%');
+  assert.equal(anchorRule[1].includes('margin-left:'), false, '.heading-anchor-btn must not reserve inline margin-left');
+
+  assert.ok(
+    /@media\s*\(max-width:\s*768px\)\s*\{\s*\.heading-anchor-btn\s*\{\s*display:\s*none;\s*\}\s*\}/s.test(polishCss),
+    '11-polish-print.css must hide .heading-anchor-btn at max-width: 768px'
+  );
+});

@@ -16,7 +16,6 @@
   color: var(--text-primary);
   scroll-margin-top: calc(var(--header-height) + 24px);
   position: relative;
-  text-wrap: balance;
 }
 
 .markdown-body h1 {
