@@ -804,4 +804,14 @@ test('desktop TOC renders as matching rounded sheet with clean single-line ellip
   assert.ok(tocCss.includes('.toc-item:has(> .toc-link.active)::before'), '05a-toc-modals.css must render straight accent bar on active item');
   assert.ok((tocJs.match(/toc-link-text/g) || []).length >= 3, 'toc.js must wrap all 3 desktop TOC builders in .toc-link-text');
   assert.ok(tocJs.includes('DESKTOP_TOC_LEVEL_CYCLE'), 'toc.js must keep DESKTOP_TOC_LEVEL_CYCLE');
+  assert.ok(tocJs.includes("from './floating-ui.js'"), 'toc.js must use @floating-ui/dom for desktop TOC hover tooltip');
+  assert.equal(/a\.title\s*=\s*text;/.test(tocJs), false, 'toc.js must not use ugly browser-native title tooltip on desktop .toc-link');
+  assert.ok(
+    tocJs.includes('dataset.fullTitle = text') && tocJs.includes('scrollWidth > textEl.clientWidth') && tocJs.includes('toc-hover-tooltip'),
+    'toc.js must render .toc-hover-tooltip only for truncated desktop TOC items'
+  );
+  assert.ok(
+    /\.toc-hover-tooltip\s*\{[^}]*z-index:\s*var\(--z-popover\);[^}]*max-width:\s*min\(320px,\s*calc\(100vw - 24px\)\);/s.test(tocCss),
+    '05a-toc-modals.css must style .toc-hover-tooltip with --z-popover and bounded max-width'
+  );
 });

@@ -373,6 +373,42 @@ body.is-resizing-toc .toc-sidebar {
   background-color: var(--bg-surface-hover);
 }
 
+/* 桌面端单行大纲截断悬浮预览卡片（替代丑陋的浏览器原生 title 白框） */
+.toc-hover-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-popover);
+  max-width: min(320px, calc(100vw - 24px));
+  padding: 8px 12px;
+  border-radius: 10px;
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-md);
+  font-size: 12.5px;
+  line-height: 1.55;
+  font-weight: 450;
+  word-break: break-word;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(4px, 0, 0);
+  transition: opacity 0.14s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  visibility: hidden;
+}
+
+.toc-hover-tooltip.visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  visibility: visible;
+}
+
+:root[data-theme="dark"] .toc-hover-tooltip {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
 /* ==========================================================================
    模态弹窗系统 (Modals & Terminal)
    ========================================================================== */
